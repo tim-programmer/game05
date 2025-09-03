@@ -1,0 +1,149 @@
+#include <glad/gl.h>
+#include <spdlog/spdlog.h>
+
+#include "resource.h"
+#include "tr_pipeline_factory.h"
+
+namespace tr {
+
+    std::string gl_error_to_string(GLenum err)
+    {
+        switch (err) {
+        case GL_NO_ERROR:                       return "GL_NO_ERROR";
+        case GL_INVALID_ENUM:                   return "GL_INVALID_ENUM";
+        case GL_INVALID_INDEX:                  return "GL_INVALID_INDEX";
+        case GL_INVALID_VALUE:                  return "GL_INVALID_VALUE";
+        case GL_INVALID_OPERATION:              return "GL_INVALID_OPERATION";
+        case GL_STACK_OVERFLOW:                 return "GL_STACK_OVERFLOW";
+        case GL_STACK_UNDERFLOW:                return "GL_STACK_UNDERFLOW";
+        case GL_OUT_OF_MEMORY:                  return "GL_OUT_OF_MEMORY";
+        case GL_INVALID_FRAMEBUFFER_OPERATION:  return "GL_INVALID_FRAMEBUFFER_OPERATION";
+        case GL_TABLE_TOO_LARGE_EXT:            return "GL_TABLE_TOO_LARGE_EXT";
+        case GL_TEXTURE_TOO_LARGE_EXT:          return "GL_TEXTURE_TOO_LARGE_EXT";
+        case GL_CONTEXT_LOST:                   return "GL_CONTEXT_LOST";
+        default:
+            return fmt::format("Unrecognised opengl error 0x{:04x}", err);
+        }
+    }
+    void GLAPIENTRY gl_debug_callback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam)
+    {
+        (void)length; // Unused parameter
+        (void)userParam; // Unused parameter
+
+        std::string str_id{ gl_error_to_string(id) };
+
+        if(type == GL_DEBUG_TYPE_ERROR) {
+            spdlog::critical("** GL ERROR ** source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
+            std::exit(1);
+        } else {
+            spdlog::debug("source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
+        }
+    }
+
+    /// @note to future self, using braced initialisation of resources_ causes it to wrap the returned object as an json array
+    // https://json.nlohmann.me/home/faq/#brace-initialization-yields-arrays
+    pipeline_factory::pipeline_factory(std::string_view resource_file)
+        : m_resources(resource::load_json(resource_file))
+    {
+        m_api = m_resources["api"].get<std::string>();
+    }
+
+    window_object pipeline_factory::create_window(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen)
+    {
+        return window_object(caption, screen_width, screen_height, fullscreen);
+    }
+
+    framebuffer pipeline_factory::create_framebuffer(size_t width, size_t height)
+    {
+        return framebuffer::create(m_api, width, height);
+    }
+
+    vertex_object pipeline_factory::create_vertex_object()
+    {
+        return vertex_object::create(m_api);
+    }
+
+    texture_object_ptr pipeline_factory::create_texture(std::string_view filename)
+    {
+        return texture_object::create(m_api, filename);
+    }
+
+    texture_object_ptr pipeline_factory::create_texture_from_memory(const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt)
+    {
+        return texture_object::create_from_memory(m_api, data, width, height, channels, dfmt);
+    }
+
+    shader_map pipeline_factory::create_shaders(const nlohmann::json& cfg)
+    {
+        return shader_object::create(*this, cfg);
+    }
+
+    shader_object& pipeline_factory::get_shader(std::string_view name)
+    {
+        if(m_shaders.empty()) {
+            m_shaders = create_shaders(m_resources["shaders"]);
+        }
+        
+        auto it = m_shaders.find(std::string(name));
+        if(it != m_shaders.end()) {
+            return it->second;
+        } else {
+            spdlog::critical("Shader with name '{}' was not found.", name);
+            std::exit(1);
+        }
+    }
+
+    std::vector<std::string> pipeline_factory::list_extensions()
+    {
+        std::vector<std::string> extensions;
+        if(m_api == "opengl") {
+            GLint extension_cnt = 0; 
+            glGetIntegerv(GL_NUM_EXTENSIONS, &extension_cnt);
+            extensions.reserve(extension_cnt);
+
+            // Dump all OpenGL extensions
+            for(auto n = 0; n != extension_cnt; ++n) {
+                const GLubyte* ext = glGetStringi(GL_EXTENSIONS, n);
+                if(!ext) {
+                    spdlog::warn("Failed to get OpenGL extension {}: {}", n, glGetError() );
+                } else {
+                    extensions.emplace_back(reinterpret_cast<const char*>(ext));
+                }
+            }
+        }
+        return extensions;
+    }
+
+    void pipeline_factory::enable_debugging(bool en)
+    {
+        if(m_api == "opengl" && GLAD_GL_KHR_debug) {
+            if(en) {
+                glEnable(GL_DEBUG_OUTPUT);
+                glDebugMessageCallback(gl_debug_callback, 0);
+            } else {
+                glDisable(GL_DEBUG_OUTPUT);
+                glDebugMessageCallback(gl_debug_callback, 0);
+            }
+        }
+    }
+
+    void pipeline_factory::set_culling(cull_face f, winding w)
+    {
+        if(m_api == "opengl") {
+            glCullFace(f == cull_face::front_and_back ? GL_FRONT_AND_BACK : f == cull_face::back ? GL_BACK : GL_FRONT);
+            glFrontFace(w == winding::ccw ? GL_CCW : GL_CW);
+        }
+    }
+
+    void pipeline_factory::enable_culling(bool en)
+    {
+        if(m_api == "opengl") {
+            if(en) {
+                glEnable(GL_CULL_FACE);
+            } else {
+                glDisable(GL_CULL_FACE);
+            }
+        }
+    }
+
+}

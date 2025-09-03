@@ -1,0 +1,22 @@
+{
+    
+    "width": 80,
+    "height": 40,
+    "techniques": [{
+        "algorithm" : "voronoi",
+        "border": 4,
+        "point_scale": 0.01,
+        "points": 2,
+        "relaxations": 2,
+        "stamp": true,
+        "stamp_radius": 3,
+        "stamp_count": 1
+    }, {
+        "algorithm": "singles",
+        "border": 4,
+        "threshold": 6
+    }, {
+        "algorithm": "connect_areas",
+        "border": 4
+    }]
+}
