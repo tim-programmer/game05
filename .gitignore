@@ -37,4 +37,12 @@ imgui.ini
 .vs
 .idea
 
-build
+build*/**/*
+
+arial*.*
+last_font.png
+renderdoc_settings.cap
+*.rdc
+/*.json
+/*.png
+*.log

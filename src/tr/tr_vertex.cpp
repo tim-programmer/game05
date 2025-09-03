@@ -1,6 +1,7 @@
+#include <ranges>
+
 #include <glad/gl.h>
 #include <spdlog/spdlog.h>
-#include <ranges>
 
 #include "tr_vertex.h"
 
@@ -23,6 +24,7 @@ GLenum data_format_to_gl(data_format t)
         case data_format::UINT_2_10_10_10_REV:   return GL_UNSIGNED_INT_2_10_10_10_REV;
         case data_format::UINT_11F_10F_10F_REV:  return GL_UNSIGNED_INT_10F_11F_11F_REV;
         case data_format::BGRA:                  return GL_BGRA;
+        case data_format::MAT4:                  return GL_FLOAT;
     }
     spdlog::critical("Unable to convert from the given vertex format {}", static_cast<unsigned>(t));
     std::exit(1);
@@ -48,266 +50,396 @@ GLenum primitive_to_gl(primitive p)
 
 struct vertex_object_impl
 {
-    virtual bool build(bool indexed, size_t index_size_bytes, const std::vector<vertex_specifier>& fmts) { return false; }
-    virtual void draw(bool indexed, size_t instance_count) {}
-    virtual void update(vertex_object::update_type type, size_t index, const void* buffer, size_t length) {}
+    virtual ~vertex_object_impl() = default;
+    virtual bool build(bool indexed, data_format index_data_format, size_t index_size_bytes, const std::vector<vertex_specifier>& fmts) = 0;
+    virtual void draw(bool indexed, size_t instance_count) = 0;
+    virtual void update(vertex_object::update_type type, size_t index, const void* buffer, size_t count, size_t length) = 0;
+    virtual void bind() const = 0;
 };
 
 
 struct gl_vertex_object_impl : public vertex_object_impl
 {
-    std::vector<std::vector<uint8_t>> vertex_buffers_{ };
-    std::vector<size_t> cumulative_length_{ };
-    std::vector<uint8_t> index_buffer_{ };
+    enum class vertex_update
+    {
+        none,
+        dirty,
+        rebuild,
+    };
 
-    unsigned vao_{ 0 };
-    std::vector<unsigned> vbo_{ };
-    unsigned ibo_{ 0 };
-    GLenum primitive_{ GL_TRIANGLES };
-    GLenum index_format_{ GL_UNSIGNED_INT };
-    size_t indicies_{ 0 };
-    size_t vertex_count_{ 0 };
+    std::vector<std::vector<uint8_t>> m_vertex_buffers{ };
+    std::vector<size_t> m_cumulative_length{ };
+    std::vector<uint8_t> m_index_buffer{ };
+    std::vector<size_t> m_stride{ };
+
+    unsigned m_vao{ 0 };
+    std::vector<unsigned> m_vbo{ };
+    unsigned m_ibo{ 0 };
+    GLenum m_primitive{ GL_TRIANGLES };
+    GLenum m_index_format{ GL_UNSIGNED_INT };
+    size_t m_indicies{ 0 };
+    size_t m_vertex_count{ 0 };
+    bool m_index_built{ false };
 
     /// @brief If the vertex buffers have been populated with data.
-    bool buffers_populated_{ false };
+    bool m_buffers_populated{ false };
 
     /// @brief If the index buffer has been modified since the last draw call.
-    bool index_dirty_{ true };
+    bool m_index_dirty{ true };
     /// @brief If the vertex buffers have been modified since the last draw call.
-    std::vector<bool> vertex_dirty_{ };
+    std::vector<vertex_update> m_vertex_dirty{ vertex_update::none };
+
+    /// @brief Check VAO is bound before draw call.
+    mutable bool vao_bound{ false };
 
     gl_vertex_object_impl()
     {
-        // is seperate attribute format supported.
+        // GLAD_GL_ARB_direct_state_access = 0; 
+        // GLAD_GL_ARB_vertex_attrib_binding = 0; 
+        // GLAD_GL_ARB_buffer_storage = 0;
+
+        if(GLAD_GL_ARB_direct_state_access) {
+            spdlog::info("Direct state access support enabled.");
+        }
         if(GLAD_GL_ARB_vertex_attrib_binding) {
-            spdlog::info("Seperate attribute format support enabled.");
+            spdlog::info("Vertex attribute binding support enabled.");
+        }
+        if(GLAD_GL_ARB_buffer_storage) {
+            spdlog::info("Buffer storage support enabled.");
+     
         }
     }
-    ~gl_vertex_object_impl()
+    virtual ~gl_vertex_object_impl()
     {
-        glDeleteBuffers(1, &ibo_);
-        glDeleteBuffers(vertex_buffers_.size(), vbo_.data());
-        glDeleteVertexArrays(1, &vao_);
+        glDeleteBuffers(1, &m_ibo);
+        glDeleteBuffers(m_vertex_buffers.size(), m_vbo.data());
+        glDeleteVertexArrays(1, &m_vao);
     }
 
     // Abstract write structured data to the vertex buffer.
-    void update(vertex_object::update_type type, size_t index, const void* buffer, size_t length) override
+    void update(vertex_object::update_type type, size_t index, const void* buffer, size_t count, size_t length) override
     {
         if(type == vertex_object::update_type::vertex) {
             // should think of a better abstraction for writing the indicies.
-            vertex_buffers_[index].assign(static_cast<const uint8_t*>(buffer), static_cast<const uint8_t*>(buffer) + length);
-            vertex_dirty_[index] = true;
+            if(m_vertex_buffers[index].size() < count) {
+                m_vertex_dirty[index] = vertex_update::dirty;
+            } else {
+                m_vertex_dirty[index] = vertex_update::rebuild;
+            }
+            m_vertex_buffers[index].assign(static_cast<const uint8_t*>(buffer), static_cast<const uint8_t*>(buffer) + (length * count));
+            
+            // XXX m_vertex_count should be an array?!??!
+            m_vertex_count = count;
         } else if(type == vertex_object::update_type::index) {
-            index_dirty_ = true;
-            index_buffer_.assign(static_cast<const uint8_t*>(buffer), static_cast<const uint8_t*>(buffer) + length);
-            indicies_ = index;
+            m_index_dirty = true;
+            if(m_index_buffer.size() < count) {
+                m_index_built = false;
+            }
+            m_index_buffer.assign(static_cast<const uint8_t*>(buffer), static_cast<const uint8_t*>(buffer) + (length * count));
+            m_indicies = index;
         } else {
             spdlog::critical("Unknown update type specified: {}", static_cast<unsigned>(type));
             std::exit(1);
         }
     }
 
+    void bind() const override
+    {
+        vao_bound = true;
+        // Bind the vertex array object, so it is available for the draw call.
+        glBindVertexArray(m_vao);
+    }
+
     void draw(bool indexed, size_t instance_count) override
     {
+        // Bind the vertex array object, so it is available for the draw call.
+        if(!vao_bound) {
+            spdlog::critical("VAO must be bound before draw call.");
+            std::exit(1);
+        }
+        vao_bound = false;
+
         // We need to validate that the vertex buffers have been built before we can draw.
-        if(!buffers_populated_) {
-            buffers_populated_ = true;
-            for(size_t n = 0; n < vertex_buffers_.size(); ++n) {
-                if(vertex_buffers_[n].empty()) {
+        if(!m_buffers_populated) {
+            m_buffers_populated = true;
+            m_cumulative_length[0] = 0;
+            for(size_t n = 0; n < m_vertex_buffers.size(); ++n) {
+                if(m_vertex_buffers[n].empty()) {
                     spdlog::critical("Vertex buffer {} is empty, cannot draw.", n);
                     std::exit(1);
                 }
-                if(vertex_dirty_[n]) {
-                    cumulative_length_.emplace_back(vertex_buffers_[n].size());
+                if(m_vertex_dirty[n] != vertex_update::none) {
+                    m_cumulative_length[1 + n] = m_vertex_buffers[n].size();
                 } else {
-                    buffers_populated_ = false;
+                    m_buffers_populated = false;
                 }
-            }
-        }
 
-        if(!buffers_populated_) {
-            spdlog::critical("Vertex buffers have not been populated, cannot draw.");
-            std::exit(1);
+                m_vertex_dirty[n] = vertex_update::rebuild;
+            }
+
+            if(!m_buffers_populated) {
+                spdlog::critical("Vertex buffers have not been populated, cannot draw.");
+                std::exit(1);
+            }
+
+            // Buffer the vertex data, allocating the buffers.
+            // if(GLAD_GL_ARB_direct_state_access) {
+            //     for(size_t n = 0; n < m_vertex_buffers.size(); ++n) {
+            //         if(GLAD_GL_ARB_vertex_attrib_binding) {
+            //             glNamedBufferData(m_vbo[n], m_vertex_buffers[n].size(), m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+            //         } else {
+            //             glNamedBufferData(m_vbo[0], m_cumulative_length.back(), m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+            //         }
+            //         m_vertex_dirty[n] = vertex_update::none;
+            //     }
+            // } else {
+            //     for(size_t n = 0; n < m_vertex_buffers.size(); ++n) {
+            //         glBindBuffer(GL_ARRAY_BUFFER, m_vbo[n]);
+            //         if(GLAD_GL_ARB_vertex_attrib_binding) {
+            //             glBufferData(GL_ARRAY_BUFFER, m_vertex_buffers[n].size(), m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+            //         } else {
+            //             glBufferData(GL_ARRAY_BUFFER, m_cumulative_length.back(), m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+            //         }
+            //         m_vertex_dirty[n] = vertex_update::none;
+            //     }
+            // }
         }
 
         // Update the opengl vertex if buffers have been modified.
         // Either glBufferSubData() or glNamedBufferSubData()
-        for(size_t n= 0; n < vertex_buffers_.size(); ++n) {
-            if(vertex_dirty_[n]) {
+        for(size_t n = 0; n < m_vertex_buffers.size(); ++n) {
+            if(m_vertex_dirty[n] != vertex_update::none) {
                 // If we have GL_ARB_direct_state_access then we can use glNamedBufferSubData() to update the buffer.
                 if(GLAD_GL_ARB_direct_state_access) {
                     if(GLAD_GL_ARB_vertex_attrib_binding) {
-                        glNamedBufferSubData(vbo_[n], 0, vertex_buffers_[n].size(), vertex_buffers_[n].data());
+                        if(m_vertex_dirty[n] == vertex_update::rebuild) {
+                            glNamedBufferData(m_vbo[n], m_vertex_buffers[n].size(), m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+                        } else {
+                            glNamedBufferSubData(m_vbo[n], 0, m_vertex_buffers[n].size(), m_vertex_buffers[n].data());
+                        }
+                        
                     } else {
-                        glNamedBufferSubData(vbo_[0], cumulative_length_[n], vertex_buffers_[n].size(), vertex_buffers_[n].data());
+                        if(m_vertex_dirty[n] == vertex_update::rebuild) {
+                            glNamedBufferData(m_vbo[0], m_cumulative_length[n], m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+                        } else {
+                            glNamedBufferSubData(m_vbo[0], m_cumulative_length[n], m_vertex_buffers[n].size(), m_vertex_buffers[n].data());
+                        }
                     }
                 } else {
+                    glBindBuffer(GL_ARRAY_BUFFER, m_vbo[n]);
                     if(GLAD_GL_ARB_vertex_attrib_binding) {
-                        glBindBuffer(GL_ARRAY_BUFFER, vbo_[n]);
-                        glBufferSubData(GL_ARRAY_BUFFER, 0, vertex_buffers_[n].size(), vertex_buffers_[n].data());
+                        if(m_vertex_dirty[n] == vertex_update::rebuild) {
+                            glBufferData(GL_ARRAY_BUFFER, m_vertex_buffers[n].size(), m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+                        } else {
+                            glBufferSubData(GL_ARRAY_BUFFER, 0, m_vertex_buffers[n].size(), m_vertex_buffers[n].data());
+                        }
                     } else {
-                        glBindBuffer(GL_ARRAY_BUFFER, vbo_[0]);
-                        glBufferSubData(GL_ARRAY_BUFFER, cumulative_length_[n], vertex_buffers_[n].size(), vertex_buffers_[n].data());
+                        if(m_vertex_dirty[n] == vertex_update::rebuild) {
+                            glBufferData(GL_ARRAY_BUFFER, m_cumulative_length.back(), m_vertex_buffers[n].data(), GL_DYNAMIC_DRAW);
+                        } else {
+                            glBufferSubData(GL_ARRAY_BUFFER, m_cumulative_length[n], m_vertex_buffers[n].size(), m_vertex_buffers[n].data());
+                        }
                     }
                 }
-                vertex_dirty_[n] = false;
+                m_vertex_dirty[n] = vertex_update::none;
             }
         }
 
         // Update the index buffer if it has been modified.
-        if(indexed && index_dirty_) {
-            glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, index_buffer_.size(), index_buffer_.data());
-            index_dirty_ = false;
+        if(indexed && m_index_dirty) {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ibo);
+            if(GLAD_GL_ARB_direct_state_access) {
+                if(!m_index_built) {
+                    glNamedBufferData(m_ibo, m_index_buffer.size(), m_index_buffer.data(), GL_DYNAMIC_DRAW);
+                } else {
+                    glNamedBufferSubData(m_ibo, 0, m_index_buffer.size(), m_index_buffer.data());
+                }
+            } else {
+                if(!m_index_built) {
+                    glBufferData(GL_ELEMENT_ARRAY_BUFFER, m_index_buffer.size(), m_index_buffer.data(), GL_DYNAMIC_DRAW);
+                } else {
+                    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, m_index_buffer.size(), m_index_buffer.data());
+                }
+            }
+            m_index_dirty = false;
+            m_index_built = true;
         }        
 
         // Draw call, n.b. all draw calls use indexing.
         if(instance_count > 0) {
-            glBindVertexArray(vao_);
             if(indexed) {
-                glDrawElementsInstanced(primitive_, indicies_, index_format_, nullptr, instance_count);
+                glDrawElementsInstanced(m_primitive, m_indicies, m_index_format, nullptr, instance_count);
             } else {
-                glDrawArraysInstanced(primitive_, 0, vertex_count_, instance_count);
+                glDrawArraysInstanced(m_primitive, 0, m_vertex_count, instance_count);
             }
         } else {
-            glBindVertexArray(vao_); 
             if(indexed) {
-                glDrawElements(primitive_, indicies_, index_format_, nullptr);
+                glDrawElements(m_primitive, m_indicies, m_index_format, nullptr);
             } else {
-                glDrawArrays(primitive_, 0, vertex_count_);
+                glDrawArrays(m_primitive, 0, m_vertex_count);
             }
         }
     }
 
-    bool build(bool indexed, size_t index_size_bytes, const std::vector<vertex_specifier>& fmts) override
+    bool build(bool indexed, data_format index_data_format, size_t index_size_bytes, const std::vector<vertex_specifier>& fmts) override
     {
+        m_index_format = data_format_to_gl(index_data_format);
+
         // The calling function should garauntee that fmts isn't empty.
         // It's in the contract.
 
         // Generate buffers based on the number of format lists passed in.
         // should be one singular vertex buffer if no GLAD_GL_ARB_vertex_attrib_binding
         if(GLAD_GL_ARB_vertex_attrib_binding) {
-            vertex_buffers_.resize(fmts.size());
-            vertex_dirty_.resize(fmts.size());
-            vbo_.resize(fmts.size());
-            glGenBuffers(fmts.size(), vbo_.data());
+            m_cumulative_length.resize(fmts.size() + 1);
+            m_vertex_buffers.resize(fmts.size());
+            m_vertex_dirty.resize(fmts.size());
+            m_vbo.resize(fmts.size());
+            glGenBuffers(fmts.size(), m_vbo.data());
         } else {
-            vertex_buffers_.resize(1);
-            vertex_dirty_.resize(1);
-            vbo_.resize(1);
-            glGenBuffers(1, vbo_.data());
+            m_cumulative_length.resize(2);
+            m_vertex_buffers.resize(1);
+            m_vertex_dirty.resize(1);
+            m_vbo.resize(1);
+            glGenBuffers(1, m_vbo.data());
         }
-
+        
         // Create a Vertex Array
-        glGenVertexArrays(1, &vao_);
-        if(!GLAD_GL_ARB_direct_state_access) {
-            glBindVertexArray(vao_);
-        }
-   
+        glGenVertexArrays(1, &m_vao);
+        glBindVertexArray(m_vao);
+
         // if we had GL_ARB_buffer_storage and we knew the size of the index buffer in advance we can
         // create the buffer and optionally assign data to it.
         // Would require passing in the data size from the interface api though, which is doable.
         // N.B. if we needed to change the buffer size then we would need to destroy the buffer index and re-create it.
         if(indexed) {
             if(GLAD_GL_ARB_buffer_storage) {
-                glCreateBuffers(1, &ibo_);
+                glCreateBuffers(1, &m_ibo);
                 if(index_size_bytes > 0) {
                     if(GLAD_GL_ARB_direct_state_access) {
-                        glNamedBufferStorage(ibo_, index_size_bytes, NULL, GL_DYNAMIC_STORAGE_BIT);
+                        glVertexArrayElementBuffer(m_vao, m_ibo);
+                        glNamedBufferStorage(m_ibo, index_size_bytes, NULL, GL_DYNAMIC_STORAGE_BIT);
                     } else {
+                        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ibo);
                         glBufferStorage(GL_ELEMENT_ARRAY_BUFFER, index_size_bytes, NULL, GL_DYNAMIC_STORAGE_BIT);
+                    }
+                    m_index_built = true;
+                } else {
+                    if(GLAD_GL_ARB_direct_state_access) {
+                        glVertexArrayElementBuffer(m_vao, m_ibo);
+                    } else {
+                        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ibo);
                     }
                 }
             } else {
-                glGenBuffers(1, &ibo_);
+                glGenBuffers(1, &m_ibo);
                 if(GLAD_GL_ARB_direct_state_access) {
-                    glVertexArrayElementBuffer(vao_, ibo_);
+                    glVertexArrayElementBuffer(m_vao, m_ibo);
                 } else {
-                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo_);
+                    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ibo);
                 }
             }
 
             // Resize the underlying index buffer if we know the size
             if(index_size_bytes > 0) {
-                index_buffer_.resize(index_size_bytes);
+                m_index_buffer.resize(index_size_bytes);
             }
         }
 
-        for (auto [fmt, buff, vbuffer] : std::views::zip(fmts, vbo_, vertex_buffers_)) {
-
+        for (auto [fmt, buff, vbuffer] : std::views::zip(fmts, m_vbo, m_vertex_buffers)) {
+            m_stride.emplace_back(fmt.m_stride);
             // Resize the individual buffers if the elements are specified.
             if(GLAD_GL_ARB_vertex_attrib_binding) {
-                if(fmt.elements_ != 0) {
-                    vbuffer.resize(fmt.elements_ * fmt.stride_);
+                if(fmt.m_elements != 0) {
+                    vbuffer.resize(fmt.m_elements * fmt.m_stride);
                 }
             }
 
+            glBindBuffer(GL_ARRAY_BUFFER, buff);
+
             if(GLAD_GL_ARB_direct_state_access && GLAD_GL_ARB_vertex_attrib_binding) {
                 // Direct state access means not binding the buffer before use.
-                for(auto& attrib : fmt.vformats_) {
-                    GLenum atype = data_format_to_gl(attrib.type_);
-                    glEnableVertexArrayAttrib(vao_, attrib.attrib_);
-                    if(attrib.conversion_ == vertex_format_conversion::integer) {
-                        glVertexAttribIFormat(attrib.attrib_, 
-                        attrib.count_, 
-                        atype, 
-                        attrib.offset_);
-                    } else {
-                        glVertexArrayAttribFormat(vao_, 
-                            attrib.attrib_, 
-                            attrib.count_, 
-                            atype, 
-                            attrib.conversion_ == vertex_format_conversion::float_range ? GL_TRUE : GL_FALSE, 
-                            attrib.offset_);
+                for(auto& attrib : fmt.m_vformats) {
+                    GLenum atype = data_format_to_gl(attrib.m_type);
+                    size_t iterations = 1;
+                    if(attrib.m_type == data_format::MAT4) {
+                        // special handling for mat4, as it takes up 4 attributes.
+                        // n.b. data_format_to_gl will convert it to the float type already.
+                        iterations = 4;
                     }
-                    glVertexArrayVertexBuffer(vao_, attrib.binding_index_, buff, 0, fmt.stride_);
-                    glVertexArrayBindingDivisor(vao_, attrib.attrib_, attrib.divisor_);
+                    for(size_t n = 0; n != iterations; ++n) {
+                        glEnableVertexArrayAttrib(m_vao, attrib.m_attrib + n);
+                        if(attrib.m_conversion == vertex_format_conversion::integer) {
+                            glVertexAttribIFormat(attrib.m_attrib, 
+                            attrib.m_count,
+                            atype, 
+                            attrib.m_offset);
+                        } else {
+                            glVertexArrayAttribFormat(m_vao, 
+                                attrib.m_attrib + n, 
+                                (attrib.m_type == data_format::MAT4) ? 4 : attrib.m_count, 
+                                atype, 
+                                attrib.m_conversion == vertex_format_conversion::float_range ? GL_TRUE : GL_FALSE, 
+                                attrib.m_offset + n * sizeof(float) * 4);
+                        }
+                        glVertexArrayAttribBinding(m_vao, attrib.m_attrib + n, attrib.m_binding_index + n);
+                        spdlog::debug("For '{}' binding attribute {} to {}", attrib.m_name, attrib.m_attrib, attrib.m_binding_index);
+                        glVertexArrayVertexBuffer(m_vao, attrib.m_binding_index + n, buff, 0, fmt.m_stride);
+                        spdlog::debug("For '{}' binding VBO {} to binding index {} with stride {}", attrib.m_name, buff, attrib.m_binding_index, fmt.m_stride);
+                        glVertexArrayBindingDivisor(m_vao, attrib.m_binding_index + n, attrib.m_divisor);
+                        spdlog::debug("For '{}' setting binding index {} divisor to {}", attrib.m_name, attrib.m_binding_index, attrib.m_divisor);
+                    }
                 }
 
             } else if(GLAD_GL_ARB_vertex_attrib_binding) {
                 // seperate attribute binding, but no direct state access.
-                glBindVertexBuffer(0, buff, 0, fmt.stride_);
-                for(auto& attrib : fmt.vformats_) {
-                    GLenum atype = data_format_to_gl(attrib.type_);
-                    glEnableVertexAttribArray(attrib.attrib_);
-                    if(attrib.conversion_ == vertex_format_conversion::integer) {
-                        glVertexAttribIFormat(attrib.attrib_, 
-                        attrib.count_, 
+                for(auto& attrib : fmt.m_vformats) {
+                    GLenum atype = data_format_to_gl(attrib.m_type);
+                    glEnableVertexAttribArray(attrib.m_attrib);
+                    if(attrib.m_conversion == vertex_format_conversion::integer) {
+                        glVertexAttribIFormat(attrib.m_attrib, 
+                        attrib.m_count, 
                         atype, 
-                        attrib.offset_);
+                        attrib.m_offset);
                     } else {
-                        glVertexAttribFormat(attrib.attrib_, 
-                            attrib.count_, 
+                        glVertexAttribFormat(attrib.m_attrib, 
+                            attrib.m_count, 
                             atype, 
-                            attrib.conversion_ == vertex_format_conversion::float_range ? GL_TRUE : GL_FALSE, 
-                            attrib.offset_);
+                            attrib.m_conversion == vertex_format_conversion::float_range ? GL_TRUE : GL_FALSE, 
+                            attrib.m_offset);
                     }
-                    glVertexBindingDivisor(attrib.attrib_, attrib.divisor_);
+                    glVertexAttribBinding(attrib.m_attrib, attrib.m_binding_index);
+                    spdlog::debug("For '{}' binding attribute {} to {}", attrib.m_name, attrib.m_attrib, attrib.m_binding_index);
+                    glVertexBindingDivisor(attrib.m_binding_index, attrib.m_divisor);
+                    spdlog::debug("For '{}' setting binding index {} divisor to {}", attrib.m_name, attrib.m_binding_index, attrib.m_divisor);
+                    glBindVertexBuffer(attrib.m_binding_index, buff, 0, fmt.m_stride);
+                    spdlog::debug("For '{}' binding VBO {} to binding index {} with stride {}", attrib.m_name, buff, attrib.m_binding_index, fmt.m_stride);
                 }
-                glBindBuffer(GL_ARRAY_BUFFER, 0);
-            } else if(GLAD_GL_ARB_direct_state_access) {
-                // direct state access, but no seperate attribute binding.
+                //glBindBuffer(GL_ARRAY_BUFFER, 0);
             } else {
+                // direct state access, but no seperate attribute binding. *or*
                 // no direct state access and no seperate attribute binding.
                 glBindBuffer(GL_ARRAY_BUFFER, buff);
-                for(auto& attrib : fmt.vformats_) {
-                    GLenum atype = data_format_to_gl(attrib.type_);
-                    glEnableVertexAttribArray(attrib.attrib_);
-
-                    if(attrib.conversion_ == vertex_format_conversion::integer) {
-                        glVertexAttribIFormat(attrib.attrib_, 
-                        attrib.count_, 
-                        atype, 
-                        attrib.offset_);
+                for(auto& attrib : fmt.m_vformats) {
+                    GLenum atype = data_format_to_gl(attrib.m_type);
+                    glEnableVertexAttribArray(attrib.m_attrib);
+                    if(attrib.m_conversion == vertex_format_conversion::integer) {
+                        glVertexAttribIPointer(attrib.m_attrib, 
+                            (atype == GL_BGRA) ? atype : attrib.m_count, 
+                            (atype == GL_BGRA) ? GL_UNSIGNED_BYTE : atype, 
+                            fmt.m_stride,
+                            reinterpret_cast<const void*>(attrib.m_offset));
                     } else {
-                        glVertexAttribFormat(attrib.attrib_, 
-                        attrib.count_, 
-                        atype, 
-                        attrib.conversion_ == vertex_format_conversion::float_range ? GL_TRUE : GL_FALSE, 
-                        attrib.offset_);
+                        glVertexAttribPointer(attrib.m_attrib, 
+                            (atype == GL_BGRA) ? atype : attrib.m_count, 
+                            (atype == GL_BGRA) ? GL_UNSIGNED_BYTE : atype, 
+                            attrib.m_conversion == vertex_format_conversion::float_range ? GL_TRUE : GL_FALSE, 
+                            fmt.m_stride,
+                            reinterpret_cast<const void*>(attrib.m_offset));
                     }
-                    glVertexAttribDivisor(attrib.attrib_, attrib.divisor_);
+                    // glVertexAttribDivisor(attrib.m_attrib, attrib.m_divisor);
                 }
-                glBindBuffer(GL_ARRAY_BUFFER, 0);
+                //glBindBuffer(GL_ARRAY_BUFFER, 0);
             }
         }
         return true;
@@ -318,25 +450,15 @@ vertex_object vertex_object::create(std::string_view pipeline)
 {
     if(pipeline == "opengl") {
         auto impl = std::unique_ptr<gl_vertex_object_impl>(new gl_vertex_object_impl);
-        return vertex_object(pipeline, std::move(impl));
-    } else if(pipeline == "vulkan") {
-        /// XXX
-        return vertex_object(pipeline, nullptr);
+        return vertex_object(std::move(impl));
     } else {
         spdlog::critical("Unrecognised graphics pipeline given {}.", pipeline);
         std::exit(1);
     }
 }
 
-vertex_object::vertex_object()
-    : api_("none") 
-    , pimpl_(new vertex_object_impl())
-{
-}
-
-vertex_object::vertex_object(std::string_view api, std::unique_ptr<vertex_object_impl> impl)
-    : api_(api)
-    , pimpl_(std::move(impl))
+vertex_object::vertex_object(std::unique_ptr<vertex_object_impl> impl)
+    : m_pimpl(std::move(impl))
 {
 }
 
@@ -344,77 +466,55 @@ vertex_object::~vertex_object()
 {
 }
 
-vertex_object::vertex_object(vertex_object && rhs) noexcept = default;
-vertex_object& vertex_object::operator=(vertex_object && rhs) noexcept = default;
-
-vertex_object::vertex_object(const vertex_object& rhs)
-    : pimpl_(new vertex_object_impl(*rhs.pimpl_))
-{
-}
-
-vertex_object& vertex_object::operator=(const vertex_object& rhs)
-{
-    if(this != &rhs) {
-        pimpl_.reset(new vertex_object_impl(*rhs.pimpl_));
-    }
-
-    return *this;
-}
-
 void vertex_object::bind() const
 {
-    // XXX
-}
-
-void vertex_object::add(size_t stride, const vertex_format_list_t& fmts, size_t elements)
-{
-    fmts_.emplace_back(stride, fmts, elements);
+    m_pimpl->bind();
 }
 
 void vertex_object::draw(size_t instance_count) const
 {
-    pimpl_->draw(indexed_, instance_count);
+    m_pimpl->draw(m_indexed, instance_count);
 }
 
 bool vertex_object::build(bool indexed, data_format dfmt, size_t index_size)
 {
-    indexed_ = indexed;
+    m_indexed = indexed;
 
     // No format data is an error.
-    if(fmts_.empty()) {
+    if(m_fmts.empty()) {
         spdlog::critical("No formats specified for vertex object.");
         std::exit(1);
     }
 
     size_t index_size_bytes = 0;
 
-    if(indexed_) {
+    if(m_indexed) {
         // Data format not unsigned 8, 16 or 32-bit is an error.
         switch(dfmt) {
             case data_format::UINT8:
-                index_size_bytes = index_size = sizeof(uint8_t);
+                index_size_bytes = index_size * sizeof(uint8_t);
                 break;
             case data_format::UINT16:
-                index_size_bytes = index_size = sizeof(uint16_t);
+                index_size_bytes = index_size * sizeof(uint16_t);
                 break;
             case data_format::UINT32:
-                index_size_bytes = index_size = sizeof(uint32_t);
+                index_size_bytes = index_size * sizeof(uint32_t);
                 break;
             default:
                 spdlog::critical("Data format must be unsigned char, short or integer.");
                 std::exit(1);
         }
     }
-    data_format_ = dfmt;
-    index_size_ = index_size;
+    m_index_data_format = dfmt;
+    m_index_size = index_size;
 
-    return pimpl_->build(indexed_, index_size_bytes, fmts_);
+    return m_pimpl->build(m_indexed, m_index_data_format, index_size_bytes, m_fmts);
 }
 
-void vertex_object::update(update_type type, size_t index, const void *buffer, size_t length)
+void vertex_object::update(update_type type, size_t index, const void *buffer, size_t count, size_t length)
 {
-    if(type == update_type::vertex && index >= fmts_.size()) {
-        spdlog::critical("Index {} exceeds maximum vertex index {}", index, fmts_.size());
+    if(type == update_type::vertex && index >= m_fmts.size()) {
+        spdlog::critical("Index {} exceeds maximum vertex index {}", index, m_fmts.size());
         std::exit(1);
     }
 
@@ -422,31 +522,35 @@ void vertex_object::update(update_type type, size_t index, const void *buffer, s
         spdlog::critical("Neither vertex or index was given for the update type: {}", static_cast<unsigned>(type));
         std::exit(1);
     }        
-    pimpl_->update(type, index, buffer, length);
+    m_pimpl->update(type, index, buffer, count, length);
 }
 
 
-vertex_format::vertex_format(int attrib, int count, data_format type, int offset)
-    : attrib_(attrib)
-    , count_(count)
-    , type_(type)
-    , conversion_(vertex_format_conversion::float_direct)
-    , offset_(offset)
+vertex_format::vertex_format(std::string_view name, int attrib, int count, data_format type, int offset)
+    : m_name(name)
+    , m_attrib(attrib)
+    , m_count(count)
+    , m_type(type)
+    , m_conversion(vertex_format_conversion::float_direct)
+    , m_offset(offset)
+    , m_binding_index(attrib)
 {
-    if(!(type == data_format::FLOAT16 || type == data_format::FLOAT32 || type == data_format::FIXED16)) {
+    if(!(type == data_format::FLOAT16 || type == data_format::FLOAT32 || type == data_format::FIXED16 || type == data_format::MAT4)) {
         spdlog::critical("Non-supported floating type specified without normalisation.");
         std::exit(1);
     }
 }
 
-vertex_format::vertex_format(int attrib, int count, data_format type, vertex_format_conversion conversion, int offset)
-    : attrib_(attrib)
-    , count_(count)
-    , type_(type)
-    , conversion_(conversion)
-    , offset_(offset)
+vertex_format::vertex_format(std::string_view name, int attrib, int count, data_format type, vertex_format_conversion conversion, int offset)
+    : m_name(name)
+    , m_attrib(attrib)
+    , m_count(count)
+    , m_type(type)
+    , m_conversion(conversion)
+    , m_offset(offset)
+    , m_binding_index(attrib)
 {
-    if(conversion_ == vertex_format_conversion::integer) {
+    if(m_conversion == vertex_format_conversion::integer) {
         // direct integer use only supported for certain types.
         if(!(type == data_format::INT8 
             || type == data_format::UINT8 
@@ -461,9 +565,9 @@ vertex_format::vertex_format(int attrib, int count, data_format type, vertex_for
 }
 
 vertex_specifier::vertex_specifier(size_t stride, const vertex_format_list_t& fmts, size_t elements)
-    : stride_(stride)
-    , vformats_(fmts)
-    , elements_(elements)
+    : m_stride(stride)
+    , m_elements(elements)
+    , m_vformats(fmts)
 {
 }
 

@@ -1,8 +1,6 @@
 #include <filesystem>
 #include <fstream>
 #include <spdlog/spdlog.h>
-#include <ryml_std.hpp>
-#include <c4/format.hpp>
 #include "resource.h"
 
 namespace tr {
@@ -88,11 +86,10 @@ nlohmann::json load_json(std::string_view filename)
     }
 }
 
-ryml::Tree load_structured(std::string_view filename)
+std::string get_stem(std::string_view filename)
 {
-    ryml::Tree t;
-    ryml::parse_in_arena(ryml::to_csubstr(load(filename)), &t);
-    return t;
+    fs::path p(filename);
+    return p.stem().string();
 }
 
 }

@@ -20,6 +20,7 @@ enum class data_format
     UINT_2_10_10_10_REV,
     UINT_11F_10F_10F_REV,
     BGRA,
+    MAT4,
 };
 
 enum class primitive

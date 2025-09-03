@@ -44,24 +44,35 @@ std::string set_gl_version_attributes()
 
 namespace tr {
 
-    tr_window::tr_window()
+    window_object::window_object()
     {
+        init();
     }
 
-    tr_window::tr_window(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen)
+    window_object::window_object(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen)
         : caption_(caption)
         , screen_width_(screen_width)
         , screen_height_(screen_height)
         , fullscreen_(fullscreen)
     {
+        init();
     }
 
-    tr_window::~tr_window()
+    window_object::~window_object()
     {
         destroy();
     }
 
-    bool tr_window::create()
+    void window_object::init()
+    {
+        if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+            spdlog::critical("SDL could not initialize! SDL error: {}\n", SDL_GetError());
+            std::exit(1);
+        }
+        initialised_ = true;
+    }
+
+    bool window_object::create()
     {
         glsl_version_ = set_gl_version_attributes();
 
@@ -105,7 +116,7 @@ namespace tr {
         return false;
     }
 
-    void tr_window::destroy()
+    void window_object::destroy()
     {
         if(window_ != nullptr) {
             if(context_ != nullptr) {
@@ -119,17 +130,7 @@ namespace tr {
         quit();
     }
 
-    bool tr_window::init()
-    {
-        if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
-            spdlog::critical("SDL could not initialize! SDL error: {}\n", SDL_GetError());
-            return false;
-        }
-        initialised_ = true;
-        return true;
-    }
-
-    void tr_window::quit()
+    void window_object::quit()
     {
         if(initialised_)
         {
@@ -138,17 +139,44 @@ namespace tr {
         }
     }
 
-    void tr_window::swap()
+    void window_object::swap()
     {
         SDL_GL_SwapWindow(window_);
     }
 
-    std::unique_ptr<tr_texture> tr_window::create_texture_from_file(std::string_view filename)
+    void window_object::set_clear_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
     {
-        //auto tex = std::make_unique<tr_texture>();
-        // if(tex->load_from_file(renderer_, filename)) {
-        //     return tex;
-        // }
-        return nullptr;
+        m_clear_color[0] = r / 256.f;
+        m_clear_color[1] = g / 256.f;
+        m_clear_color[2] = b / 256.f;
+        m_clear_color[3] = a / 256.f;
+        // XXX pimpl idiom here
+        glClearColor(m_clear_color[0] * m_clear_color[3], m_clear_color[1] * m_clear_color[3], m_clear_color[2] * m_clear_color[3], m_clear_color[3]);
+    }
+
+    void window_object::set_clear_color(float r, float g, float b, float a)
+    {
+        m_clear_color[0] = r;
+        m_clear_color[1] = g;
+        m_clear_color[2] = b;
+        m_clear_color[3] = a;
+        // XXX pimpl idiom here
+        glClearColor(m_clear_color[0] * m_clear_color[3], m_clear_color[1] * m_clear_color[3], m_clear_color[2] * m_clear_color[3], m_clear_color[3]);
+    }
+
+    void window_object::clear() const
+    {
+        // XXX pimpl idiom here
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+
+    void window_object::set_view_port(size_t x, size_t y, size_t width, size_t height)
+    {
+        m_view_port[0] = x;
+        m_view_port[1] = y;
+        m_view_port[2] = width;
+        m_view_port[3] = height;
+        // XXX pimpl idiom here
+        glViewport(static_cast<GLint>(m_view_port[0]), static_cast<GLint>(m_view_port[1]), static_cast<GLsizei>(m_view_port[2]), static_cast<GLsizei>(m_view_port[3]));
     }
 }

@@ -96,18 +96,11 @@ FetchContent_Declare(flecs
 )
 FetchContent_MakeAvailable(flecs)
 
-FetchContent_Declare(ryml
-    GIT_REPOSITORY https://github.com/biojppm/rapidyaml.git
-    GIT_TAG        v0.9.0
-    GIT_SHALLOW    TRUE
-    GIT_PROGRESS   TRUE
-)
-FetchContent_MakeAvailable(ryml)
-
-
 add_executable(${PROJECT_NAME} 
     ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
- "src/tr/tr_vertex.cpp")
+    ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/map_render.cpp
+)
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/include)
 
 add_library(imgui-lib)
@@ -117,6 +110,7 @@ target_sources(imgui-lib PUBLIC
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
  )
@@ -127,30 +121,57 @@ target_include_directories(imgui-lib PUBLIC
 target_link_libraries(imgui-lib PUBLIC SDL3::SDL3)
 
 add_library(tr STATIC
-    src/tr/tr_window.cpp
-    src/tr/tr_texture.cpp
-    src/tr/tr_shader.cpp
-    src/tr/tr_scope.cpp
-    src/tr/tr_framebuffer.cpp
-    src/tr/tr_vertex.cpp
-    src/tr/resource.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_camera.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_color.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_color_target.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_window.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_texture.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_shader.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_scope.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_framebuffer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_vertex.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_font.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_render.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/resource.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_pipeline_factory.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/utf8_decode.cpp
     ${CMAKE_CURRENT_LIST_DIR}/external/src/gl.c
     #${CMAKE_CURRENT_LIST_DIR}/external/src/gles2.c
  )
 target_include_directories(tr INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src/tr)
 target_include_directories(tr PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/include)
-target_link_libraries(tr SDL3::SDL3-static SDL3_image::SDL3_image-static spdlog OpenGL::GL ryml::ryml)
+target_link_libraries(tr SDL3::SDL3-static SDL3_image::SDL3_image-static spdlog OpenGL::GL)
 
+add_library(rl STATIC
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/rl_map.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/rng.cpp
+)
+target_include_directories(rl INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src/rl)
+
+# Enable extra compiler warnings and treat them as errors, but just for tr and the main project. 
+# If we apply them globally, it might break the build of some dependencies.
+target_compile_options(tr PRIVATE
+  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
+  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
+)
+target_compile_options(rl PRIVATE
+  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
+  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
+)
+target_compile_options(${PROJECT_NAME} PRIVATE
+  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
+  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
+)
 
 target_link_libraries(${PROJECT_NAME} 
     tr
+    rl
     argparse
     assimp
     gtest
     spdlog   
     imgui-lib
     glm
-    flecs
-    ryml::ryml
+    flecs::flecs_static
     SDL3::SDL3-static
 )
