@@ -36,6 +36,7 @@ namespace tr {
 
         void render(tr::shader_object& shader) override;
         void push(const glm::vec2& pos, const glm::vec2& dim, const glm::vec4& tc, const glm::u8vec4& color);
+        void push(const glm::vec4& pos, const glm::vec4& tc, const glm::u8vec4& color);
         void push(const glm::vec2& pos, const glm::vec2& dim, const glm::vec4& tc, const std::array<glm::u8vec4, 4>& color);
     private:
         tr::vertex_object m_vto;

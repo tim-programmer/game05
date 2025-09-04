@@ -929,9 +929,12 @@ int main(int argc, char* argv[])
     int verbosity{ 0 };
     std::string resource_path;
 
-    int sdf_padding{ 5 };
+    // int sdf_padding{ 5 };
+    // int sdf_edge{ 128 };
+    // float sdf_scale{ 26.5f };
+    int sdf_padding{ 3 };
     int sdf_edge{ 128 };
-    float sdf_scale{ 26.5f };
+    float sdf_scale{ 64.f };
 
     argparse::ArgumentParser program(argv[0], "1.0", argparse::default_arguments::none);
     program.add_argument("--help")
@@ -1085,7 +1088,7 @@ int main(int argc, char* argv[])
 
     tr::font square_font = tr::font::load(graphics_engine, "fonts/arial.ttf", sdf_padding, sdf_edge, sdf_scale);
     //tr::font square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
-    //tr::font square_font = tr::font::load(graphics_engine, "fonts/roboto/Roboto-VariableFont_wdth,wght.ttf", 32, 5, 180);
+    //tr::font square_font = tr::font::load(graphics_engine, "fonts/roboto/Roboto-VariableFont_wdth,wght.ttf", sdf_padding, sdf_edge, sdf_scale);
     tr::shader_object sdf_shader{ graphics_engine.get_shader("sdf_text") };
 
     // Load a font, should be specified from config file. 
@@ -1180,7 +1183,7 @@ int main(int argc, char* argv[])
     // Time in nanoseconds that we last ran the game update loop.
     std::uint64_t last_time_ns = 0;
 
-    float font_pixel_size = 2.f;
+    float font_pixel_size = 1.f;
     std::string render_text = "AaaaaAVAAA123@#.@@##";
 
     //The event data
@@ -1325,14 +1328,14 @@ int main(int argc, char* argv[])
         //     point_size = 20.f;
         // }
         sb_sdf.begin();
-        //square_font.draw(sb_sdf, 30, 150, 1.0f, "A single line of text!嗨嗨嗨");
+        square_font.draw(sb_sdf, 30, 200, font_pixel_size, "A single line of text!嗨嗨嗨");
         if(!render_text.empty()) {
             square_font.draw(sb_sdf, 30, 100, font_pixel_size, render_text);
         }
-        // square_font.draw(sb_sdf, 0, 500, 0.9f, "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. \n"
-        //     "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. \n"
-        //     "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. \n"
-        //      "Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+        square_font.draw(sb_sdf, 0, 500, font_pixel_size, "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. \n"
+            "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. \n"
+            "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. \n"
+             "Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
         sb_sdf.render(sdf_shader);
         }
        
@@ -1380,18 +1383,22 @@ int main(int argc, char* argv[])
 
             ImGui::InputText("Text", &render_text);
 
-            if(ImGui::SliderFloat("SDF Scale", &sdf_scale, 8.f, 128.f, "%.1f", ImGuiSliderFlags_ClampOnInput)) {
-                square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
-                sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
+            if(ImGui::Button("Trigger Font Debug")) {
+                square_font.trigger_debug();
             }
-            if(ImGui::SliderInt("SDF Padding", &sdf_padding, 0, 32, "%d", ImGuiSliderFlags_ClampOnInput)) {
-                square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
-                sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
-            }
-            if(ImGui::SliderInt("SDF Edge", &sdf_edge, 32, 255, "%d", ImGuiSliderFlags_ClampOnInput)) {
-                square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
-                sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
-            }
+
+            // if(ImGui::SliderFloat("SDF Scale", &sdf_scale, 8.f, 128.f, "%.1f", ImGuiSliderFlags_ClampOnInput)) {
+            //     square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
+            //     sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
+            // }
+            // if(ImGui::SliderInt("SDF Padding", &sdf_padding, 0, 32, "%d", ImGuiSliderFlags_ClampOnInput)) {
+            //     square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
+            //     sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
+            // }
+            // if(ImGui::SliderInt("SDF Edge", &sdf_edge, 32, 255, "%d", ImGuiSliderFlags_ClampOnInput)) {
+            //     square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
+            //     sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
+            // }
 
             ImGui::End();
 

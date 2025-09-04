@@ -42,6 +42,17 @@ namespace tr {
         m_data.emplace_back(glm::vec2(pos.x        , pos.y        ), glm::vec2(tc.x, tc.w), color);
     }
 
+    void sprite_batcher_2d::push(const glm::vec4& pos, const glm::vec4& tc, const glm::u8vec4& color)
+    {
+        m_data.emplace_back(glm::vec2(pos.x, pos.y), glm::vec2(tc.x, tc.w), color);
+        m_data.emplace_back(glm::vec2(pos.x, pos.w), glm::vec2(tc.x, tc.y), color);
+        m_data.emplace_back(glm::vec2(pos.z, pos.w), glm::vec2(tc.z, tc.y), color);
+
+        m_data.emplace_back(glm::vec2(pos.z, pos.w), glm::vec2(tc.z, tc.y), color);
+        m_data.emplace_back(glm::vec2(pos.z, pos.y), glm::vec2(tc.z, tc.w), color);
+        m_data.emplace_back(glm::vec2(pos.x, pos.y), glm::vec2(tc.x, tc.w), color);
+    }
+
     void sprite_batcher_2d::push(const glm::vec2& pos, const glm::vec2& dim, const glm::vec4& tc, const std::array<glm::u8vec4, 4>& color)
     {
         m_data.emplace_back(glm::vec2(pos.x        , pos.y        ), glm::vec2(tc.x       , tc.y + tc.w), color[0]);
