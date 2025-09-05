@@ -63,9 +63,9 @@ namespace tr {
         return vertex_object::create(m_api);
     }
 
-    texture_object_ptr pipeline_factory::create_texture(std::string_view filename)
+    texture_object_ptr pipeline_factory::create_texture(std::string_view filename, bool inverted)
     {
-        return texture_object::create(m_api, filename);
+        return texture_object::create(m_api, filename, inverted);
     }
 
     texture_object_ptr pipeline_factory::create_texture_from_memory(const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt)

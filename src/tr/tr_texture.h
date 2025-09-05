@@ -20,7 +20,7 @@ class texture_object
 public:
     ~texture_object();
 
-    bool load_from_file(std::string_view filename);
+    bool load_from_file(std::string_view filename, bool inverted);
     bool load_from_files(const std::vector<std::string>& filenames);
     void bind();
     void destroy();
@@ -42,10 +42,10 @@ public:
 
     friend class pipeline_factory;
 private:
-    static texture_object_ptr create(std::string_view api, std::string_view filename);
+    static texture_object_ptr create(std::string_view api, std::string_view filename, bool inverted);
     static texture_object_ptr create_from_memory(std::string_view api, const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt);
     explicit texture_object(std::unique_ptr<texture_object_impl> impl, const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt);
-    explicit texture_object(std::unique_ptr<texture_object_impl> impl, std::string_view filename);
+    explicit texture_object(std::unique_ptr<texture_object_impl> impl, std::string_view filename, bool inverted);
 
     std::unique_ptr<texture_object_impl> m_pimpl{ };
     size_t m_width{ 0 };

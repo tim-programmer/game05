@@ -1,7 +1,8 @@
 #pragma once
 
-#include <vector>
 #include <string>
+#include <tuple>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -18,6 +19,33 @@ struct map_location
 class dungeon_map 
 {
 public:
+    using iterator_value_t = std::tuple<int, int, int>;
+    class const_iterator
+    {
+    public:
+        const_iterator(const dungeon_map& map, size_t offset = 0) 
+            : m_map(map)
+            , m_it(map.get_map_data().begin() + offset) 
+            , m_x(offset % map.get_width())
+            , m_y(offset / map.get_width())
+        {
+        }
+        const_iterator operator++() 
+        { 
+            ++m_it; 
+            if(++m_x >= m_map.get_width()) {
+                m_x = 0; ++m_y;
+            }
+            return *this; 
+        }
+        bool operator!=(const const_iterator& other) const { return m_it != other.m_it; }
+        const iterator_value_t operator*() const { return std::make_tuple(m_x, m_y, *m_it); }
+    private:
+        const dungeon_map& m_map;
+        std::vector<int>::const_iterator m_it{ };
+        int m_x{ 0 };
+        int m_y{ 0 };
+    };
     dungeon_map() = default;
     virtual ~dungeon_map() = default;
     void generate(location_t w, location_t h, const nlohmann::json& params);
@@ -31,6 +59,9 @@ public:
     const std::vector<map_location>& get_spawn_points() const { return spawn_points_; }
     const std::vector<map_location>& get_exit_points() const { return exit_points_; }
     const std::vector<int>& get_map_data() const { return map_data_; }
+
+    const_iterator begin() const { return const_iterator(*this); };
+    const_iterator end() const { return const_iterator(*this, map_data_.size()); };
 private:
     // Map data, stored as a single vector for simplicity.
     std::vector<int> map_data_; 

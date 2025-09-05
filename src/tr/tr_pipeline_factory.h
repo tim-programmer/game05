@@ -39,7 +39,7 @@ namespace tr {
         shader_object& get_shader(std::string_view name);
 
         framebuffer create_framebuffer(size_t width, size_t height);
-        texture_object_ptr create_texture(std::string_view filename);
+        texture_object_ptr create_texture(std::string_view filename, bool inverted = true);
         texture_object_ptr create_texture_from_memory(const std::vector<uint8_t>& data, size_t width, size_t height, size_t depth, tr::data_format dfmt);
         vertex_object create_vertex_object();
         window_object create_window(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen);

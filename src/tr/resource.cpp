@@ -92,5 +92,77 @@ std::string get_stem(std::string_view filename)
     return p.stem().string();
 }
 
+std::string get_relative_path(std::string_view filename)
+{
+    fs::path p(filename);
+    return p.relative_path().string();
+}
+
+std::string parent_path_and_stem(std::string_view filename)
+{
+    fs::path p(filename);
+    return p.parent_path().string() + "/" + p.stem().string();
+}
+
+/// @brief Writes out a json file from a nlohmann::json object.
+///
+/// @param filename The name of the file to write to.
+/// @param json A json object to write.
+/// @param override If true, will not perform the resource path check
+///
+/// @return true if the write was successful, 
+/// @return false if the write failed.
+bool write_json(std::string_view filename, const nlohmann::json& json, bool override)
+{
+    fs::path p{ filename };
+    if(!override) {
+        if(!resource_path.empty()) {
+            p = fs::path(resource_path) / filename;
+        } else {
+            spdlog::critical("No resource path set. Will only write files('{}') relative to the resource path.", filename);
+            std::exit(1);
+        }
+    }
+
+    try {
+        // Write out the json file
+        std::ofstream ofs( std::string{ p }, std::ios::out | std::ios::trunc );
+        ofs << json.dump(4);
+        ofs.close();
+    } catch(std::exception& e) {
+        spdlog::critical("Error writing json to file \"{}\". Error was: {}", filename, e.what());
+        return false;
+    }
+    return true;
+}
+
+/// @brief Writes out a binary file from a vector of uint8_t data.
+///
+/// @param filename The filename to write to
+/// @param data The data to write to the file
+///
+/// @return true if the write was successful, 
+/// @return false if the write failed.
+bool write_binary(std::string_view filename, const std::vector<uint8_t>& data)
+{
+    fs::path p;
+    if(!resource_path.empty()) {
+        p = fs::path(resource_path) / filename;
+    } else {
+        spdlog::critical("No resource path set. Will only write files('{}') relative to the resource path.", filename);
+        std::exit(1);
+    }
+
+    try {
+        std::ofstream ofs( std::string{ p }, std::ios::binary | std::ios::out | std::ios::trunc );
+        std::copy(data.begin(), data.end(), std::ostream_iterator<uint8_t>(ofs));
+        ofs.close();
+    } catch(std::exception& e) {
+        spdlog::critical("Error writing binary file \"{}\". Error was: {}", filename, e.what());
+        return false;
+    }
+    return true;
+}
+
 }
 }

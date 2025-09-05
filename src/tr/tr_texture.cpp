@@ -39,7 +39,7 @@ struct gl_texure_object_impl final : public texture_object_impl
     std::vector<unsigned> m_id_list{ };
     std::vector<unsigned> m_bindpoints{ };
 
-    gl_texure_object_impl() { stbi_set_flip_vertically_on_load(true); }
+    gl_texure_object_impl() {}
 
     virtual ~gl_texure_object_impl()
     {
@@ -116,10 +116,10 @@ texture_object::texture_object(std::unique_ptr<texture_object_impl> impl, const 
     }
 }
 
-texture_object::texture_object(std::unique_ptr<texture_object_impl> impl, std::string_view filename)
+texture_object::texture_object(std::unique_ptr<texture_object_impl> impl, std::string_view filename, bool inverted)
     : m_pimpl(std::move(impl))
 {
-    bool load_result{ load_from_file(filename) };
+    bool load_result{ load_from_file(filename, inverted) };
     if(!load_result) {
         spdlog::critical("Failed to load texture '{}'", filename);
         std::exit(1);
@@ -139,7 +139,7 @@ void texture_object::bind()
     m_pimpl->bind();
 }
 
-bool texture_object::load_from_file(std::string_view filename)
+bool texture_object::load_from_file(std::string_view filename, bool inverted)
 {
     if(m_pimpl == nullptr) {
         spdlog::critical("implementation was null in texture object.");
@@ -148,6 +148,10 @@ bool texture_object::load_from_file(std::string_view filename)
 
     // load file data
     auto data = resource::load_binary(filename);
+
+    if(inverted) {
+        stbi_set_flip_vertically_on_load(true);
+    }
 
     int width, height, channel_cnt;
     // load and generate the texture
@@ -184,11 +188,11 @@ std::any texture_object::bindpoint() const
     return m_pimpl->bindpoint();
 }
 
-texture_object_ptr texture_object::create(std::string_view api, std::string_view filename)
+texture_object_ptr texture_object::create(std::string_view api, std::string_view filename, bool inverted)
 {
     if(api == "opengl") {
         auto impl = std::unique_ptr<gl_texure_object_impl>(new gl_texure_object_impl);
-        return std::make_shared<texture_object>(texture_object(std::move(impl), filename));
+        return std::make_shared<texture_object>(texture_object(std::move(impl), filename, inverted));
     } else {
         spdlog::critical("Unrecognised graphics pipeline given {}.", api);
         std::exit(1);

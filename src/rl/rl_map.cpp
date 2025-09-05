@@ -826,6 +826,15 @@ void dungeon_map::generate(location_t w, location_t h, const nlohmann::json& par
         return map_data[x + y * w] == 1 && neighbours_match(x, y, w, h, clone_map, 1);
     });
     //dump();
+    
+    // place a spawn point in the map.
+    // random choose a place in the map data that is a floor tile.
+    while(spawn_points_.empty()) {
+        auto index{ rng::randomize(0, map_data_.size() - 1) };
+        if(map_data_[index] == 0) {
+            spawn_points_.emplace_back(index % w , index / w);
+        }
+    }
 }
 
 void dungeon_map::dump() const

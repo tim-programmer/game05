@@ -16,120 +16,120 @@ namespace tr {
 
     namespace {
 
-        unsigned gl_uniform_size(GLenum type)
-        {
-            switch(type) {
-                case GL_FLOAT:                  return sizeof(float);
-                case GL_FLOAT_VEC2:             return sizeof(glm::vec2);
-                case GL_FLOAT_VEC3:             return sizeof(glm::vec3);
-                case GL_FLOAT_VEC4:             return sizeof(glm::vec4);
-                case GL_DOUBLE:                 return sizeof(double);
-                case GL_DOUBLE_VEC2:            return sizeof(glm::dvec2);
-                case GL_DOUBLE_VEC3:            return sizeof(glm::dvec3);
-                case GL_DOUBLE_VEC4:            return sizeof(glm::dvec4);
-                case GL_INT:                    return sizeof(glm::i32vec1);
-                case GL_INT_VEC2:               return sizeof(glm::i32vec2);
-                case GL_INT_VEC3:               return sizeof(glm::i32vec3);
-                case GL_INT_VEC4:               return sizeof(glm::i32vec4);
-                case GL_UNSIGNED_INT:           return sizeof(glm::u32vec1);
-                case GL_UNSIGNED_INT_VEC2:      return sizeof(glm::u32vec2);
-                case GL_UNSIGNED_INT_VEC3:      return sizeof(glm::u32vec3);
-                case GL_UNSIGNED_INT_VEC4:      return sizeof(glm::u32vec4);
-                case GL_BOOL:                   return sizeof(glm::bvec1);
-                case GL_BOOL_VEC2:              return sizeof(glm::bvec2);
-                case GL_BOOL_VEC3:              return sizeof(glm::bvec3);
-                case GL_BOOL_VEC4:              return sizeof(glm::bvec4);
-                case GL_FLOAT_MAT2:             return sizeof(glm::mat2);
-                case GL_FLOAT_MAT3:             return sizeof(glm::mat3);
-                case GL_FLOAT_MAT4:             return sizeof(glm::mat4);
-                case GL_FLOAT_MAT2x3:           return sizeof(glm::mat2x3);
-                case GL_FLOAT_MAT2x4:           return sizeof(glm::mat2x4);
-                case GL_FLOAT_MAT3x2:           return sizeof(glm::mat3x2);
-                case GL_FLOAT_MAT3x4:           return sizeof(glm::mat3x4);
-                case GL_FLOAT_MAT4x2:           return sizeof(glm::mat4x2);
-                case GL_FLOAT_MAT4x3:           return sizeof(glm::mat4x3);
-                case GL_DOUBLE_MAT2:            return sizeof(glm::dmat2);
-                case GL_DOUBLE_MAT3:            return sizeof(glm::dmat3);
-                case GL_DOUBLE_MAT4:            return sizeof(glm::dmat4);
-                case GL_DOUBLE_MAT2x3:          return sizeof(glm::dmat2x3);
-                case GL_DOUBLE_MAT2x4:          return sizeof(glm::dmat2x4);
-                case GL_DOUBLE_MAT3x2:          return sizeof(glm::dmat3x2);
-                case GL_DOUBLE_MAT3x4:          return sizeof(glm::dmat3x4);
-                case GL_DOUBLE_MAT4x2:          return sizeof(glm::dmat4x2);
-                case GL_DOUBLE_MAT4x3:          return sizeof(glm::dmat4x3);
-                case GL_SAMPLER_1D:
-                case GL_SAMPLER_2D:
-                case GL_SAMPLER_3D:
-                case GL_SAMPLER_CUBE:
-                case GL_SAMPLER_1D_SHADOW:
-                case GL_SAMPLER_2D_SHADOW:
-                case GL_SAMPLER_1D_ARRAY:
-                case GL_SAMPLER_2D_ARRAY:
-                case GL_SAMPLER_1D_ARRAY_SHADOW:
-                case GL_SAMPLER_2D_ARRAY_SHADOW:
-                case GL_SAMPLER_2D_MULTISAMPLE:
-                case GL_SAMPLER_2D_MULTISAMPLE_ARRAY:
-                case GL_SAMPLER_CUBE_SHADOW:
-                case GL_SAMPLER_BUFFER:
-                case GL_SAMPLER_2D_RECT:
-                case GL_SAMPLER_2D_RECT_SHADOW:
-                case GL_INT_SAMPLER_1D:
-                case GL_INT_SAMPLER_2D:
-                case GL_INT_SAMPLER_3D:
-                case GL_INT_SAMPLER_CUBE:
-                case GL_INT_SAMPLER_1D_ARRAY:
-                case GL_INT_SAMPLER_2D_ARRAY:
-                case GL_INT_SAMPLER_2D_MULTISAMPLE:
-                case GL_INT_SAMPLER_2D_MULTISAMPLE_ARRAY:
-                case GL_INT_SAMPLER_BUFFER:
-                case GL_INT_SAMPLER_2D_RECT:
-                case GL_UNSIGNED_INT_SAMPLER_1D:
-                case GL_UNSIGNED_INT_SAMPLER_2D:
-                case GL_UNSIGNED_INT_SAMPLER_3D:
-                case GL_UNSIGNED_INT_SAMPLER_CUBE:
-                case GL_UNSIGNED_INT_SAMPLER_1D_ARRAY:
-                case GL_UNSIGNED_INT_SAMPLER_2D_ARRAY:
-                case GL_UNSIGNED_INT_SAMPLER_2D_MULTISAMPLE:
-                case GL_UNSIGNED_INT_SAMPLER_2D_MULTISAMPLE_ARRAY:
-                case GL_UNSIGNED_INT_SAMPLER_BUFFER:
-                case GL_UNSIGNED_INT_SAMPLER_2D_RECT:
-                case GL_IMAGE_1D:
-                case GL_IMAGE_2D:
-                case GL_IMAGE_3D:
-                case GL_IMAGE_2D_RECT:
-                case GL_IMAGE_CUBE:
-                case GL_IMAGE_BUFFER:
-                case GL_IMAGE_1D_ARRAY:
-                case GL_IMAGE_2D_ARRAY:
-                case GL_IMAGE_2D_MULTISAMPLE:
-                case GL_IMAGE_2D_MULTISAMPLE_ARRAY:
-                case GL_INT_IMAGE_1D:
-                case GL_INT_IMAGE_2D:
-                case GL_INT_IMAGE_3D:
-                case GL_INT_IMAGE_2D_RECT:
-                case GL_INT_IMAGE_CUBE:
-                case GL_INT_IMAGE_BUFFER:
-                case GL_INT_IMAGE_1D_ARRAY:
-                case GL_INT_IMAGE_2D_ARRAY:
-                case GL_INT_IMAGE_2D_MULTISAMPLE:
-                case GL_INT_IMAGE_2D_MULTISAMPLE_ARRAY:
-                case GL_UNSIGNED_INT_IMAGE_1D:
-                case GL_UNSIGNED_INT_IMAGE_2D:
-                case GL_UNSIGNED_INT_IMAGE_3D:
-                case GL_UNSIGNED_INT_IMAGE_2D_RECT:
-                case GL_UNSIGNED_INT_IMAGE_CUBE:
-                case GL_UNSIGNED_INT_IMAGE_BUFFER:
-                case GL_UNSIGNED_INT_IMAGE_1D_ARRAY:
-                case GL_UNSIGNED_INT_IMAGE_2D_ARRAY:
-                case GL_UNSIGNED_INT_IMAGE_2D_MULTISAMPLE:
-                case GL_UNSIGNED_INT_IMAGE_2D_MULTISAMPLE_ARRAY:
-                case GL_UNSIGNED_INT_ATOMIC_COUNTER:
-                default:
-                    spdlog::critical("fixme");
-                    std::exit(1);
-            }
-            return 0;
-        }
+        // unsigned gl_uniform_size(GLenum type)
+        // {
+        //     switch(type) {
+        //         case GL_FLOAT:                  return sizeof(float);
+        //         case GL_FLOAT_VEC2:             return sizeof(glm::vec2);
+        //         case GL_FLOAT_VEC3:             return sizeof(glm::vec3);
+        //         case GL_FLOAT_VEC4:             return sizeof(glm::vec4);
+        //         case GL_DOUBLE:                 return sizeof(double);
+        //         case GL_DOUBLE_VEC2:            return sizeof(glm::dvec2);
+        //         case GL_DOUBLE_VEC3:            return sizeof(glm::dvec3);
+        //         case GL_DOUBLE_VEC4:            return sizeof(glm::dvec4);
+        //         case GL_INT:                    return sizeof(glm::i32vec1);
+        //         case GL_INT_VEC2:               return sizeof(glm::i32vec2);
+        //         case GL_INT_VEC3:               return sizeof(glm::i32vec3);
+        //         case GL_INT_VEC4:               return sizeof(glm::i32vec4);
+        //         case GL_UNSIGNED_INT:           return sizeof(glm::u32vec1);
+        //         case GL_UNSIGNED_INT_VEC2:      return sizeof(glm::u32vec2);
+        //         case GL_UNSIGNED_INT_VEC3:      return sizeof(glm::u32vec3);
+        //         case GL_UNSIGNED_INT_VEC4:      return sizeof(glm::u32vec4);
+        //         case GL_BOOL:                   return sizeof(glm::bvec1);
+        //         case GL_BOOL_VEC2:              return sizeof(glm::bvec2);
+        //         case GL_BOOL_VEC3:              return sizeof(glm::bvec3);
+        //         case GL_BOOL_VEC4:              return sizeof(glm::bvec4);
+        //         case GL_FLOAT_MAT2:             return sizeof(glm::mat2);
+        //         case GL_FLOAT_MAT3:             return sizeof(glm::mat3);
+        //         case GL_FLOAT_MAT4:             return sizeof(glm::mat4);
+        //         case GL_FLOAT_MAT2x3:           return sizeof(glm::mat2x3);
+        //         case GL_FLOAT_MAT2x4:           return sizeof(glm::mat2x4);
+        //         case GL_FLOAT_MAT3x2:           return sizeof(glm::mat3x2);
+        //         case GL_FLOAT_MAT3x4:           return sizeof(glm::mat3x4);
+        //         case GL_FLOAT_MAT4x2:           return sizeof(glm::mat4x2);
+        //         case GL_FLOAT_MAT4x3:           return sizeof(glm::mat4x3);
+        //         case GL_DOUBLE_MAT2:            return sizeof(glm::dmat2);
+        //         case GL_DOUBLE_MAT3:            return sizeof(glm::dmat3);
+        //         case GL_DOUBLE_MAT4:            return sizeof(glm::dmat4);
+        //         case GL_DOUBLE_MAT2x3:          return sizeof(glm::dmat2x3);
+        //         case GL_DOUBLE_MAT2x4:          return sizeof(glm::dmat2x4);
+        //         case GL_DOUBLE_MAT3x2:          return sizeof(glm::dmat3x2);
+        //         case GL_DOUBLE_MAT3x4:          return sizeof(glm::dmat3x4);
+        //         case GL_DOUBLE_MAT4x2:          return sizeof(glm::dmat4x2);
+        //         case GL_DOUBLE_MAT4x3:          return sizeof(glm::dmat4x3);
+        //         case GL_SAMPLER_1D:
+        //         case GL_SAMPLER_2D:
+        //         case GL_SAMPLER_3D:
+        //         case GL_SAMPLER_CUBE:
+        //         case GL_SAMPLER_1D_SHADOW:
+        //         case GL_SAMPLER_2D_SHADOW:
+        //         case GL_SAMPLER_1D_ARRAY:
+        //         case GL_SAMPLER_2D_ARRAY:
+        //         case GL_SAMPLER_1D_ARRAY_SHADOW:
+        //         case GL_SAMPLER_2D_ARRAY_SHADOW:
+        //         case GL_SAMPLER_2D_MULTISAMPLE:
+        //         case GL_SAMPLER_2D_MULTISAMPLE_ARRAY:
+        //         case GL_SAMPLER_CUBE_SHADOW:
+        //         case GL_SAMPLER_BUFFER:
+        //         case GL_SAMPLER_2D_RECT:
+        //         case GL_SAMPLER_2D_RECT_SHADOW:
+        //         case GL_INT_SAMPLER_1D:
+        //         case GL_INT_SAMPLER_2D:
+        //         case GL_INT_SAMPLER_3D:
+        //         case GL_INT_SAMPLER_CUBE:
+        //         case GL_INT_SAMPLER_1D_ARRAY:
+        //         case GL_INT_SAMPLER_2D_ARRAY:
+        //         case GL_INT_SAMPLER_2D_MULTISAMPLE:
+        //         case GL_INT_SAMPLER_2D_MULTISAMPLE_ARRAY:
+        //         case GL_INT_SAMPLER_BUFFER:
+        //         case GL_INT_SAMPLER_2D_RECT:
+        //         case GL_UNSIGNED_INT_SAMPLER_1D:
+        //         case GL_UNSIGNED_INT_SAMPLER_2D:
+        //         case GL_UNSIGNED_INT_SAMPLER_3D:
+        //         case GL_UNSIGNED_INT_SAMPLER_CUBE:
+        //         case GL_UNSIGNED_INT_SAMPLER_1D_ARRAY:
+        //         case GL_UNSIGNED_INT_SAMPLER_2D_ARRAY:
+        //         case GL_UNSIGNED_INT_SAMPLER_2D_MULTISAMPLE:
+        //         case GL_UNSIGNED_INT_SAMPLER_2D_MULTISAMPLE_ARRAY:
+        //         case GL_UNSIGNED_INT_SAMPLER_BUFFER:
+        //         case GL_UNSIGNED_INT_SAMPLER_2D_RECT:
+        //         case GL_IMAGE_1D:
+        //         case GL_IMAGE_2D:
+        //         case GL_IMAGE_3D:
+        //         case GL_IMAGE_2D_RECT:
+        //         case GL_IMAGE_CUBE:
+        //         case GL_IMAGE_BUFFER:
+        //         case GL_IMAGE_1D_ARRAY:
+        //         case GL_IMAGE_2D_ARRAY:
+        //         case GL_IMAGE_2D_MULTISAMPLE:
+        //         case GL_IMAGE_2D_MULTISAMPLE_ARRAY:
+        //         case GL_INT_IMAGE_1D:
+        //         case GL_INT_IMAGE_2D:
+        //         case GL_INT_IMAGE_3D:
+        //         case GL_INT_IMAGE_2D_RECT:
+        //         case GL_INT_IMAGE_CUBE:
+        //         case GL_INT_IMAGE_BUFFER:
+        //         case GL_INT_IMAGE_1D_ARRAY:
+        //         case GL_INT_IMAGE_2D_ARRAY:
+        //         case GL_INT_IMAGE_2D_MULTISAMPLE:
+        //         case GL_INT_IMAGE_2D_MULTISAMPLE_ARRAY:
+        //         case GL_UNSIGNED_INT_IMAGE_1D:
+        //         case GL_UNSIGNED_INT_IMAGE_2D:
+        //         case GL_UNSIGNED_INT_IMAGE_3D:
+        //         case GL_UNSIGNED_INT_IMAGE_2D_RECT:
+        //         case GL_UNSIGNED_INT_IMAGE_CUBE:
+        //         case GL_UNSIGNED_INT_IMAGE_BUFFER:
+        //         case GL_UNSIGNED_INT_IMAGE_1D_ARRAY:
+        //         case GL_UNSIGNED_INT_IMAGE_2D_ARRAY:
+        //         case GL_UNSIGNED_INT_IMAGE_2D_MULTISAMPLE:
+        //         case GL_UNSIGNED_INT_IMAGE_2D_MULTISAMPLE_ARRAY:
+        //         case GL_UNSIGNED_INT_ATOMIC_COUNTER:
+        //         default:
+        //             spdlog::critical("fixme");
+        //             std::exit(1);
+        //     }
+        //     return 0;
+        // }
 
         struct gl_shader final
         {
@@ -368,8 +368,9 @@ namespace tr {
                 info = std::any_cast<gl_uniform_info>(id);
             }
 
-            const size_t computed_size = gl_uniform_size(info.type) * info.size;
-            spdlog::info("Uniform({}) computed_size = {}, passed in size = {}", info.name, computed_size, length);
+            (void) length;
+            //const size_t computed_size = gl_uniform_size(info.type) * info.size;
+            //spdlog::info("Uniform({}) computed_size = {}, passed in size = {}", info.name, computed_size, length);
 
             switch(info.type) {
                 case GL_FLOAT:

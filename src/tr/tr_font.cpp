@@ -73,7 +73,7 @@ std::unordered_map<char32_t, int> map_index_to_codepoints(const stbtt_fontinfo& 
             }
         }
     } else {
-        spdlog::critical("Expected format 4 for cmap table, got {}", format);
+        spdlog::critical("Expected format 4, 12 or 13 for cmap table, got {}", format);
         std::exit(1);
     }
 
@@ -81,11 +81,6 @@ std::unordered_map<char32_t, int> map_index_to_codepoints(const stbtt_fontinfo& 
 }
 
 namespace tr {
-
-    glyph::glyph()
-    {
-    }
-
     font font::generate_sdf(std::string_view font_name, const std::vector<uint8_t>& font_data, int sdf_padding, int sdf_edge, float pixel_scale)
     {
         font fo;
@@ -97,6 +92,8 @@ namespace tr {
             spdlog::critical("Unable to initialise font engine for '{}'", font_name);
             std::exit(1);
         }
+
+        fo.m_pixel_scale = pixel_scale;
 
         spdlog::debug("Font loaded: {}; Padding: {}; Edginess: {}, Pixel Scale: {}", font_name, sdf_padding, sdf_edge, pixel_scale);
 
@@ -111,6 +108,7 @@ namespace tr {
         fo.m_line_gap = static_cast<float>(line_gap) / fo.m_font_height;
 
         fo.m_scale = stbtt_ScaleForPixelHeight(&font_info, pixel_scale);
+        fo.m_padding = sdf_padding;
 
         fo.m_is_kerned = font_info.kern ? true : false;
         spdlog::debug("    Kerning: {}; Glyph Count: {}, Font Height: {}; Ascent: {}, Descent: {}, Line Gap: {}; Scale: {}", fo.m_is_kerned, font_info.numGlyphs, font_height, ascent, descent, line_gap, fo.m_scale );
@@ -166,42 +164,33 @@ namespace tr {
                 continue;
             }
 
-            // spdlog::debug("    Glyph: {}; Width: {}; Height: {}; xoffs: {}; yoffs: {}", n, gw, gh, xoffs, yoffs);
-
             glyph& g = fo.m_glyphs[n];
             g.m_index = n;
-            g.m_glyph_width = gw;
-            g.m_glyph_height = gh;
-            g.m_xoffs = static_cast<float>(xoffs + sdf_padding);
-            g.m_yoffs = static_cast<float>(yoffs + sdf_padding);
-            g.m_padding = sdf_padding;
 
             int advance{ 0 };
-            int left_side_bearing{ 0 };
-            stbtt_GetGlyphHMetrics(&font_info, n, &advance, &left_side_bearing);
+            stbtt_GetGlyphHMetrics(&font_info, n, &advance, nullptr);
             g.m_advance_width = static_cast<float>(advance) * fo.m_scale;
-            g.m_left_side_bearing = static_cast<float>(left_side_bearing) * fo.m_scale;
 
             // Note to future me the bounding box does not include the padding
             int bb_x0{ 0 }, bb_y0{ 0 }, bb_x1{ 0 }, bb_y1{ 0 };
             stbtt_GetGlyphBox(&font_info, n, &bb_x0, &bb_y0, &bb_x1, &bb_y1);
-            g.m_bb_x0 = static_cast<float>(bb_x0) * fo.m_scale;
-            g.m_bb_y0 = static_cast<float>(bb_y0) * fo.m_scale;
-            g.m_bb_x1 = static_cast<float>(bb_x1) * fo.m_scale;
-            g.m_bb_y1 = static_cast<float>(bb_y1) * fo.m_scale;
-
-            // spdlog::debug("    Advance: {}; Left Side Bearing: {}", advance, left_side_bearing);
+            // convert to scaled bounding box co-ordinates
+            const float sbb_x0 = static_cast<float>(bb_x0) * fo.m_scale - sdf_padding;
+            const float sbb_y1 = static_cast<float>(bb_y0) * fo.m_scale - sdf_padding;
+            const float sbb_x1 = static_cast<float>(bb_x1) * fo.m_scale + sdf_padding;
+            const float sbb_y0 = static_cast<float>(bb_y1) * fo.m_scale + sdf_padding;
+            g.m_position = glm::vec4{ sbb_x0, -sbb_y0, sbb_x1, -sbb_y1 };
 
             stbrp_rect rect {
                 .id = n,
-                .w = static_cast<stbrp_coord>(g.m_glyph_width),
-                .h = static_cast<stbrp_coord>(g.m_glyph_height),
+                .w = static_cast<stbrp_coord>(gw + sdf_padding * 2),
+                .h = static_cast<stbrp_coord>(gh + sdf_padding * 2),
                 .x = 0,
                 .y = 0,
                 .was_packed = 0
             };            
             rects.emplace_back(rect);
-            glyph_pixel_data[n].assign(glyph_data, glyph_data + g.m_glyph_width * g.m_glyph_height);
+            glyph_pixel_data[n].assign(glyph_data, glyph_data + gw * gh);
 
             STBTT_free(glyph_data, font_info.userdata);
         }
@@ -257,13 +246,13 @@ namespace tr {
 
             // spdlog::debug("    Glyph: {} at {},{} {}x{}; TexCoords: {}, {}, {}, {}", r.id, r.x, r.y, r.w, r.h, g.m_x1 * surface_n, g.m_y1 * surface_n, g.m_x2 * surface_n, g.m_y2 * surface_n);
 
-            const int max_y = r.h;
-            const int max_x = r.w;
+            const int max_y = r.h - sdf_padding * 2;
+            const int max_x = r.w - sdf_padding * 2;
 
             for(int y = 0; y != max_y; ++y) {
                 for(int x = 0; x != max_x; ++x) {
-                    const int sx = r.x + x;
-                    const int sy = r.y + y;
+                    const int sx = r.x + x + sdf_padding;
+                    const int sy = r.y + y + sdf_padding;
                     fo.m_pixel_data[sy * surface_n + sx] = glyph_pixel_data[r.id][y * max_x + x];
                 }
             }
@@ -296,9 +285,9 @@ namespace tr {
         return fo;
     }
 
-    std::optional<glyph> font::codepoint_to_glyph(uint32_t codepoint)
+    std::optional<glyph> font::get_glyph(uint32_t cp) const
     {
-        auto it = m_cp_to_glyph_index.find(codepoint);
+        auto it = m_cp_to_glyph_index.find(cp);
         if(it != m_cp_to_glyph_index.end()) {
             auto g_it = m_glyphs.find(it->second);
             if(g_it != m_glyphs.end()) {
@@ -310,70 +299,20 @@ namespace tr {
 
     void font::generate_sdf_image(std::string_view input_file, std::string_view output_file, int sdf_padding, int sdf_edge, float pixel_scale)
     {
-        auto font_data{ tr::resource::load_binary(input_file) };
-        font fo = generate_sdf(tr::resource::get_stem(input_file), font_data, sdf_padding, sdf_edge, pixel_scale);
+        auto font_data{ resource::load_binary(input_file) };
+        font fo = generate_sdf(resource::get_stem(input_file), font_data, sdf_padding, sdf_edge, pixel_scale);
         // debug writing out of the generated pixels to check for validity.
         stbi_write_png(std::string(output_file).c_str(), fo.m_surface_n, fo.m_surface_n, 1, fo.m_pixel_data.data(), fo.m_surface_n * fo.m_bits_per_pixel / 8);
         // Next we write out a json file with the font metrics and glyph positions.
         nlohmann::json j;
-        j["ascent"] = fo.m_ascent;
-        j["descent"] = fo.m_descent;
-        j["line_gap"] = fo.m_line_gap;
-        j["is_kerned"] = fo.m_is_kerned;
-        j["scale"] = fo.m_scale;
-        j["surface_n"] = fo.m_surface_n;
-        j["bits_per_pixel"] = fo.m_bits_per_pixel;
-        j["glyphs"] = nlohmann::json::array();
-        for(const auto& [index, g] : fo.m_glyphs) {
-            nlohmann::json jg;
-            jg["index"] = g.m_index;
-            jg["xoffs"] = g.m_xoffs;
-            jg["yoffs"] = g.m_yoffs;
-            jg["width"] = g.m_glyph_width;
-            jg["height"] = g.m_glyph_height;
-            jg["advance"] = g.m_advance_width;
-            jg["left_side_bearing"] = g.m_left_side_bearing;
-            jg["x1"] = g.m_x1;
-            jg["y1"] = g.m_y1;
-            jg["x2"] = g.m_x2;
-            jg["y2"] = g.m_y2;
-            jg["padding"] = g.m_padding;
-            jg["bb_x0"] = g.m_bb_x0;
-            jg["bb_y0"] = g.m_bb_y0;
-            jg["bb_x1"] = g.m_bb_x1;
-            jg["bb_y1"] = g.m_bb_y1;
-            j["glyphs"].emplace_back(jg);
-        }
-        // Add the kerning table
-        if(fo.m_is_kerned) {
-            j["kerning"] = nlohmann::json::array();
-            for(const auto& [glyph_pair, adjust] : fo.m_kerning) {
-                nlohmann::json jk;
-                jk["left_glyph"] = glyph_pair.first;
-                jk["right_glyph"] = glyph_pair.second;
-                jk["adjust"] = adjust;
-                j["kerning"].emplace_back(jk);
-            }
-        }
-        // Add the codepoint to glyph index map
-        j["codepoint_to_glyph_index"] = nlohmann::json::array();
-        for(const auto& [cp, gi] : fo.m_cp_to_glyph_index) {
-            nlohmann::json jcg;
-            jcg["codepoint"] = cp;
-            jcg["glyph_index"] = gi;
-            j["codepoint_to_glyph_index"].emplace_back(jcg);
-        }
-        // Write out the json file
-        std::string ostem{ tr::resource::get_stem(output_file) };
-        std::ofstream ofs(ostem + ".json");
-        ofs << j.dump(4);
-        ofs.close();    
+        fo.serialize(j);
+        resource::write_json(resource::parent_path_and_stem(output_file) + ".json", j, true);
     }
 
     font font::load(pipeline_factory& engine, std::string_view filename, int sdf_padding, int sdf_edge, float pixel_scale)
     {
-        auto font_data = tr::resource::load_binary(filename);
-        font fo = generate_sdf(tr::resource::get_stem(filename), font_data, sdf_padding, sdf_edge, pixel_scale);
+        auto font_data = resource::load_binary(filename);
+        font fo = generate_sdf(resource::get_stem(filename), font_data, sdf_padding, sdf_edge, pixel_scale);
         // Generate the texture
         fo.m_tex_ptr = engine.create_texture_from_memory(fo.m_pixel_data, fo.m_surface_n, fo.m_surface_n, 1, data_format::UINT8); // tr::data_format::R8 is more accurate
         stbi_write_png("last_font.png", fo.m_surface_n, fo.m_surface_n, 1, fo.m_pixel_data.data(), fo.m_surface_n * fo.m_bits_per_pixel / 8);
@@ -383,17 +322,124 @@ namespace tr {
         return fo;
     }
 
-    font::font()
+    void font::serialize(nlohmann::json& j) const
     {
+        j["pixel_scale"] = m_pixel_scale;
+        j["padding"] = m_padding;
+        j["scale"] = m_scale;
+        j["ascent"] = m_ascent;
+        j["descent"] = m_descent;
+        j["line_gap"] = m_line_gap;
+        j["font_height"] = m_font_height;
+        j["is_kerned"] = m_is_kerned;
+        j["surface_n"] = m_surface_n;
+        j["bits_per_pixel"] = m_bits_per_pixel;
+        j["space_advance"] = m_space_advance;
+        j["spaces_per_tab"] = m_spaces_per_tab;
+        j["glyphs"] = nlohmann::json::array();
+        for(const auto& [index, g] : m_glyphs) {
+            nlohmann::json jg;
+            jg["index"] = g.m_index;
+            jg["advance"] = g.m_advance_width;
+            jg["x1"] = g.m_x1;
+            jg["y1"] = g.m_y1;
+            jg["x2"] = g.m_x2;
+            jg["y2"] = g.m_y2;
+            jg["bb_x0"] = g.m_position.x;
+            jg["bb_y0"] = g.m_position.y;
+            jg["bb_x1"] = g.m_position.z;
+            jg["bb_y1"] = g.m_position.w;
+            j["glyphs"].emplace_back(jg);
+        }
+        // Add the kerning table
+        if(m_is_kerned) {
+            j["kerning"] = nlohmann::json::array();
+            for(const auto& [glyph_pair, adjust] : m_kerning) {
+                nlohmann::json jk;
+                jk["left_glyph"] = glyph_pair.first;
+                jk["right_glyph"] = glyph_pair.second;
+                jk["adjust"] = adjust;
+                j["kerning"].emplace_back(jk);
+            }
+        }
+        // Add the codepoint to glyph index map
+        j["codepoint_to_glyph_index"] = nlohmann::json::array();
+        for(const auto& [cp, gi] : m_cp_to_glyph_index) {
+            nlohmann::json jcg;
+            jcg["codepoint"] = cp;
+            jcg["glyph_index"] = gi;
+            j["codepoint_to_glyph_index"].emplace_back(jcg);
+        }
     }
 
-    void font::draw(sprite_batcher_2d& renderer, int x, int y, float size, uint32_t c)
+    void font::deserialize(const nlohmann::json& json)
     {
-        (void) x; (void) y; (void) c; (void) size;
-        glm::vec2 pos{};
-        glm::vec2 dim{};
-        glm::vec4 tex{};
-        renderer.push(pos, dim, tex, m_color);
+        m_pixel_scale = json["pixel_scale"];
+        m_padding = json["padding"];
+        m_scale = json["scale"];
+        m_ascent = json["ascent"];
+        m_descent = json["descent"];
+        m_line_gap = json["line_gap"];
+        m_font_height = json["font_height"];
+        m_is_kerned = json["is_kerned"];
+        m_surface_n = json["surface_n"];
+        m_bits_per_pixel = json["bits_per_pixel"];
+        m_space_advance = json["space_advance"];
+        m_spaces_per_tab = json["spaces_per_tab"];
+        for(const auto& jg : json["glyphs"]) {
+            glyph g;
+            g.m_index = jg["index"];
+            g.m_advance_width = jg["advance"];
+            g.m_x1 = jg["x1"];
+            g.m_y1 = jg["y1"];
+            g.m_x2 = jg["x2"];
+            g.m_y2 = jg["y2"];
+            g.m_position.x = jg["bb_x0"];
+            g.m_position.y = jg["bb_y0"];
+            g.m_position.z = jg["bb_x1"];
+            g.m_position.w = jg["bb_y1"];
+            m_glyphs[g.m_index] = g;
+        }
+        if(m_is_kerned) {
+            for(const auto& jk : json["kerning"]) {
+                m_kerning[{jk["left_glyph"], jk["right_glyph"]}] = jk["adjust"];
+            }
+        }
+        for(const auto& jcg : json["codepoint_to_glyph_index"]) {
+            m_cp_to_glyph_index[jcg["codepoint"]] = jcg["glyph_index"];
+        }
+    }
+
+    font font::load(pipeline_factory& engine, std::string_view img_filename, std::string_view json_filename)
+    {
+        font fo;
+        fo.deserialize(resource::load_json(json_filename));
+        // Generate the texture
+        fo.m_tex_ptr = engine.create_texture(img_filename, false);
+        return fo;
+    }
+
+    void font::draw(sprite_batcher_2d& renderer, int baseline_x, int baseline_y, float size, uint32_t cp, glm::u8vec4 color)
+    {
+        const float x = static_cast<float>(baseline_x);
+        const float y = static_cast<float>(baseline_y);
+
+        auto it = m_cp_to_glyph_index.find(cp);
+        if(it == m_cp_to_glyph_index.end()) {
+            spdlog::critical("Unable to map codepoint {}", cp);
+            std::exit(1);
+        }
+        const int glyph_index = it->second;
+        if(m_glyphs.find(glyph_index) == m_glyphs.end()) {
+            spdlog::critical("Unable to find glyph {}", cp);
+            std::exit(1);
+        } 
+        const glyph& g = m_glyphs.at(glyph_index);
+
+        glm::vec4 tex{ g.m_x1, g.m_y1, g.m_x2, g.m_y2 };
+        glm::vec4 baseline{ x, y, x, y };
+        
+        renderer.push(baseline + g.m_position * size, tex, color);
     }
 
     /**
@@ -410,10 +456,6 @@ namespace tr {
         float x = static_cast<float>(baseline_x);
         float y = static_cast<float>(baseline_y);
 
-        if(m_debug_trigger) {
-            spdlog::debug("**** Scale: {}; size: {}, font_height: {}; ascent: {}; descent: {}; line_gap: {}", m_scale, size, m_font_height, m_ascent, m_descent, m_line_gap);
-        }
-
         auto codepoints = utf8_to_cp(str_utf8);
         int last_index = -1;
         for(auto cp : codepoints) {
@@ -427,11 +469,19 @@ namespace tr {
             } else if(cp == '\r') {
                 // ignore carriage returns
                 continue;
-            } else if(cp == ' ' || cp == 0x2003 /* em space */ || cp == 0x2002 /* en space */ || cp == 0x00A0 /* non-breaking space */) {
-                // handle spaces
-                // XXX em space should be a space of the font height in pixels. more or less.
-                // XXX en space should be half an em space
+            } else if(cp == ' ' || cp == 0x00A0) {
+                // handle spaces, both standard and non-breaking.
                 x += m_space_advance * size;
+                last_index = -1;
+                continue;
+            } else if(cp == 0x2003) {
+                // em space - should be the font height
+                x += m_font_height * size;
+                last_index = -1;
+                continue;
+            } else if(cp == 0x2002) {
+                // en space should be half an em space
+                x += m_font_height * size / 2.0f;
                 last_index = -1;
                 continue;
             } else if(cp == '\t') {
@@ -462,38 +512,13 @@ namespace tr {
                 }
             }
 
-            // Compute position and texture coordinates
-            glm::vec4 pos{ x + g.m_bb_x0 * size, y - g.m_bb_y1 * size, x + g.m_bb_x1 * size, y - g.m_bb_y0 * size };
             glm::vec4 tex{ g.m_x1, g.m_y1, g.m_x2, g.m_y2 };
-            renderer.push(pos, tex, m_color);
-
-            // spdlog::debug("Codepoint: {}; Glyph: {}; TexCoords: {}, {}, {}, {}", cp, glyph_index, g.m_x1 * m_surface_n, g.m_y1 * m_surface_n, g.m_x2 * m_surface_n, g.m_y2 * m_surface_n);
-            if(m_debug_trigger) {
-                //spdlog::debug("Codepoint: {}; pos: {}, {}; dim: {}, {}; advance(scaled): {}; xoffs: {}; yoffs: {}", static_cast<char>(cp), pos.x, pos.y, dim.x, dim.y, g.m_advance_width * size, g.m_xoffs, g.m_yoffs);
-                spdlog::debug("Codepoint: {}; Codepoint: {}, GlyphIndex: {}; x: {}, xoffs: {}, y:{}; yoffs: {}; left_side_bearing: {}; bb_x0: {}; bb_x1: {}; bb_y0: {}; bb_y1: {}; advance: {}", 
-                    static_cast<char>(cp), 
-                    static_cast<uint32_t>(cp), 
-                    glyph_index, 
-                    x, 
-                    g.m_xoffs, 
-                    y, 
-                    g.m_yoffs, 
-                    g.m_left_side_bearing * size, 
-                    g.m_bb_x0 * size, 
-                    g.m_bb_x1 * size, 
-                    g.m_bb_y0 * size, 
-                    g.m_bb_y1 * size,
-                    g.m_advance_width * size);
-                spdlog::debug("    pos: {}, {}; {}, {}", pos.x, pos.y, pos.w, pos.z);
-            }
+            glm::vec4 baseline{ x, y, x, y };
+            renderer.push(baseline + g.m_position * size, tex, m_color);
 
             last_index = glyph_index;
 
             x += g.m_advance_width * size;
-        }
-
-        if(m_debug_trigger) {
-            m_debug_trigger = false;
         }
     }
 

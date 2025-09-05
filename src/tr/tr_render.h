@@ -27,6 +27,12 @@ namespace tr {
         glm::vec2 tex;
         glm::u8vec4 col;
     };
+    
+    struct sprite_pt
+    {
+        glm::vec2 pos;
+        glm::vec2 tex;
+    };
 
     class sprite_batcher_2d : public batch_renderer
     {
@@ -37,11 +43,16 @@ namespace tr {
         void render(tr::shader_object& shader) override;
         void push(const glm::vec2& pos, const glm::vec2& dim, const glm::vec4& tc, const glm::u8vec4& color);
         void push(const glm::vec4& pos, const glm::vec4& tc, const glm::u8vec4& color);
-        void push(const glm::vec2& pos, const glm::vec2& dim, const glm::vec4& tc, const std::array<glm::u8vec4, 4>& color);
+        void push(const std::array<glm::vec4, 4>& color);
+        void push(const glm::vec4& pos, const glm::vec4& tc);
+        void push(const glm::vec4* color);
     private:
         tr::vertex_object m_vto;
         tr::texture_object_ptr m_tex;
-        std::vector<sprite_ptc> m_data;
+        std::vector<sprite_pt> m_data;
+        std::vector<glm::u8vec4> m_color_data;
+        bool m_vertex_updated{ false };
+        bool m_color_updated{ false };
     };
 
 }
