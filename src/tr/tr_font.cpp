@@ -235,13 +235,13 @@ namespace tr {
         for(auto& r : rects) {
 
             glyph& g = fo.m_glyphs[r.id];
-            g.m_x1 = static_cast<float>(r.x) / static_cast<float>(surface_n);
-            g.m_y1 = static_cast<float>(r.y) / static_cast<float>(surface_n);
-            g.m_x2 = static_cast<float>(r.w + r.x - 1) / static_cast<float>(surface_n);
-            g.m_y2 = static_cast<float>(r.h + r.y - 1) / static_cast<float>(surface_n);
+            g.m_tex_coords.x = static_cast<float>(r.x) / static_cast<float>(surface_n);
+            g.m_tex_coords.y = static_cast<float>(r.y) / static_cast<float>(surface_n);
+            g.m_tex_coords.z = static_cast<float>(r.w + r.x - 1) / static_cast<float>(surface_n);
+            g.m_tex_coords.w = static_cast<float>(r.h + r.y - 1) / static_cast<float>(surface_n);
 
             if(fo.m_texture_inverted) {
-                std::swap(g.m_y1, g.m_y2);
+                std::swap(g.m_tex_coords.y, g.m_tex_coords.w);
             }
 
             // spdlog::debug("    Glyph: {} at {},{} {}x{}; TexCoords: {}, {}, {}, {}", r.id, r.x, r.y, r.w, r.h, g.m_x1 * surface_n, g.m_y1 * surface_n, g.m_x2 * surface_n, g.m_y2 * surface_n);
@@ -341,10 +341,10 @@ namespace tr {
             nlohmann::json jg;
             jg["index"] = g.m_index;
             jg["advance"] = g.m_advance_width;
-            jg["x1"] = g.m_x1;
-            jg["y1"] = g.m_y1;
-            jg["x2"] = g.m_x2;
-            jg["y2"] = g.m_y2;
+            jg["x1"] = g.m_tex_coords.x;
+            jg["y1"] = g.m_tex_coords.y;
+            jg["x2"] = g.m_tex_coords.z;
+            jg["y2"] = g.m_tex_coords.w;
             jg["bb_x0"] = g.m_position.x;
             jg["bb_y0"] = g.m_position.y;
             jg["bb_x1"] = g.m_position.z;
@@ -390,10 +390,10 @@ namespace tr {
             glyph g;
             g.m_index = jg["index"];
             g.m_advance_width = jg["advance"];
-            g.m_x1 = jg["x1"];
-            g.m_y1 = jg["y1"];
-            g.m_x2 = jg["x2"];
-            g.m_y2 = jg["y2"];
+            g.m_tex_coords.x = jg["x1"];
+            g.m_tex_coords.y = jg["y1"];
+            g.m_tex_coords.z = jg["x2"];
+            g.m_tex_coords.w = jg["y2"];
             g.m_position.x = jg["bb_x0"];
             g.m_position.y = jg["bb_y0"];
             g.m_position.z = jg["bb_x1"];
@@ -421,9 +421,6 @@ namespace tr {
 
     void font::draw(sprite_batcher_2d& renderer, int baseline_x, int baseline_y, float size, uint32_t cp, glm::u8vec4 color)
     {
-        const float x = static_cast<float>(baseline_x);
-        const float y = static_cast<float>(baseline_y);
-
         auto it = m_cp_to_glyph_index.find(cp);
         if(it == m_cp_to_glyph_index.end()) {
             spdlog::critical("Unable to map codepoint {}", cp);
@@ -436,10 +433,8 @@ namespace tr {
         } 
         const glyph& g = m_glyphs.at(glyph_index);
 
-        glm::vec4 tex{ g.m_x1, g.m_y1, g.m_x2, g.m_y2 };
-        glm::vec4 baseline{ x, y, x, y };
-        
-        renderer.push(baseline + g.m_position * size, tex, color);
+        glm::vec4 baseline{ baseline_x, baseline_y, baseline_x, baseline_y };
+        renderer.push((baseline + g.m_position) * size, g.m_tex_coords, color);
     }
 
     /**
@@ -512,9 +507,8 @@ namespace tr {
                 }
             }
 
-            glm::vec4 tex{ g.m_x1, g.m_y1, g.m_x2, g.m_y2 };
             glm::vec4 baseline{ x, y, x, y };
-            renderer.push(baseline + g.m_position * size, tex, m_color);
+            renderer.push(baseline + g.m_position * size, g.m_tex_coords, m_color);
 
             last_index = glyph_index;
 

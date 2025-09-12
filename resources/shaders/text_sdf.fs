@@ -28,13 +28,13 @@ float contour(float dist, float edge, float width)
 
 float getSample(vec2 texCoords, float edge, float width)
 {
-    return contour(texture2D(sdf, texCoords).a, edge, width);
+    return contour(texture2D(sdf, texCoords).r, edge, width);
 }
 
 void main()
 {
     vec4 tex = texture2D(sdf, interpolatedTexCoord);
-    float dist  = tex.a;
+    float dist  = tex.r;
     float width = fwidth(dist);
     vec4 textColor = clamp(interpolatedColor, 0.0, 1.0);
     float outerEdge = glyphEdge;

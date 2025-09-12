@@ -103,6 +103,8 @@ public:
 
     void update(update_type type, size_t index, const void *buffer, size_t count, size_t stride);
 
+    void set_primitive(primitive prim);
+
     // moveable
     vertex_object(vertex_object && rhs) noexcept = default;
     vertex_object& operator=(vertex_object && rhs) noexcept = default;

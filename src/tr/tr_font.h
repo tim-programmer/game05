@@ -21,14 +21,8 @@ namespace tr {
         int m_index{ 0 };
         /// Amount to move the position forward by when rendering
         float m_advance_width{ 0 };
-        /// left position within the texture
-        float m_x1{ 0 };
-        /// top position within the texture
-        float m_y1{ 0 };
-        /// right position within the texture
-        float m_x2{ 0 };
-        /// bottom position within the texture
-        float m_y2{ 0 };
+        // Texture co-ordinates, normalised to texture size.
+        glm::vec4 m_tex_coords{ 0 };
         // bounding box, including padding.
         glm::vec4 m_position{ 0 };
     };

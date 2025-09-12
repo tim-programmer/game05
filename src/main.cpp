@@ -36,6 +36,7 @@
 #include "tr_pipeline_factory.h"
 #include "tr_font.h"
 #include "tr_render.h"
+#include "ez_texture_render.h"
 
 #include "rng.h"
 
@@ -43,9 +44,13 @@
 
 #include "rl/rl_map.h"
 
+#include "ui/skia_instance.h"
+#include "ui/user_interface.h"
 #include "map_render.h"
 
-void CheckGLError(const char* function) {
+
+void CheckGLError(const char* function)
+{
     GLenum err;
     while((err = glGetError()) != GL_NO_ERROR) {
         std::cerr << "OpenGL Error in " << function << ": " << err << std::endl;
@@ -88,16 +93,6 @@ void load_scene_file(std::string_view scene_file)
         aiProcess_JoinIdenticalVertices  |
         aiProcess_SortByPType);
     (void) scene;
-}
-
-void test(tr::framebuffer& fbo)
-{
-    tr::scope buffer(fbo);
-    // seeing as we only have a single VAO there's no need to bind it every time, but we'll do so to keep things a bit more organized
-    glBindVertexArray(VAO); 
-    // set the count to 6 since we're drawing 6 vertices now (2 triangles); not 3!
-    //glDrawArrays(GL_TRIANGLES, 0, 6);
-    glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
 }
 
 void init_imgui(tr::window_object& wnd)
@@ -484,66 +479,6 @@ struct sprite_pt
     glm::vec2 tex;
 };
 
-template<typename T>
-struct point
-{
-    using value_type = T;
-    point() = default;
-    explicit point(value_type x, value_type y) : m_x(x), m_y(y) {}
-    template<typename S = T> S x() const { return static_cast<S>(m_x); }
-    template<typename S = T> S y() const { return static_cast<S>(m_y); }
-    T m_x{ 0 };
-    T m_y{ 0 };
-};
-
-template<typename T>
-struct rect
-{
-    using value_type = T;
-    rect() = default;
-    explicit rect(value_type left, value_type top, value_type right, value_type bottom) 
-        : m_x1(left <= right ? left : right)
-        , m_y1(top <= bottom ? top : bottom)
-        , m_x2(left <= right ? right : left)
-        , m_y2(top <= bottom ? bottom : top)
-    {
-    }
-    static rect<T> from(value_type left, rect::value_type top, value_type width, value_type height)
-    {
-        return rect<T>(left, top, left + width - 1, top + height - 1);
-    }
-    template<typename S>
-    rect<S> scale(S x_scale, S y_scale) const
-    {
-        return rect<S>{ static_cast<S>(m_x1) * x_scale, static_cast<S>(m_y1) * y_scale, static_cast<S>(m_x2) * x_scale, static_cast<S>(m_y2) * y_scale };
-    }
-    
-    template<typename S = T> S x1() const { return static_cast<S>(m_x1); }
-    template<typename S = T> S y1() const { return static_cast<S>(m_y1); }
-    template<typename S = T> S x2() const { return static_cast<S>(m_x2); }
-    template<typename S = T> S y2() const { return static_cast<S>(m_y2); }
-
-    template<typename S = T> S left() const { return static_cast<S>(m_x1); }
-    template<typename S = T> S top() const { return static_cast<S>(m_y1); }
-    template<typename S = T> S right() const { return static_cast<S>(m_x2); }
-    template<typename S = T> S bottom() const { return static_cast<S>(m_y2); }
-
-    // template<> float width() const { return static_cast<float>(m_x2 - m_x1); }
-    // template<> float height() const { return static_cast<float>(m_y2 - m_y1); }
-
-    template<typename S = T> S width() const { return static_cast<S>(m_x2 - m_x1 + 1); }
-    template<typename S = T> S height() const { return static_cast<S>(m_y2 - m_y1 + 1); }
-
-    value_type m_x1{ };
-    value_type m_y1{ };
-    value_type m_x2{ };
-    value_type m_y2{ };
-};
-template<typename T, typename S>
-static rect<S> scale(const rect<T>& r, S x_scale, S y_scale)
-{
-    return rect<S>{ static_cast<S>(r.m_x1) * x_scale, static_cast<S>(r.m_y1) * y_scale, static_cast<S>(r.m_x2) * x_scale, static_cast<S>(r.m_y2) * y_scale };
-}
 
 struct sprite_inst
 {
@@ -775,113 +710,113 @@ private:
 //     std::vector<sprite_ptc> m_data;
 // };
 
-class sprite
-{
-public:
-    explicit sprite(const point<int>& pos, const rect<int>& r, size_t tw, size_t th)
-        : m_dim{ static_cast<float>(r.width()), static_cast<float>(r.height()) }
-        , m_half_dim{ static_cast<float>(r.width()) / 2.0f, static_cast<float>(r.height()) / 2.0f }
-        , m_pos(pos.x<float>(), pos.y<float>())
-    {
-        const float wscale = 1.0f / static_cast<float>(tw);
-        const float hscale = 1.0f / static_cast<float>(th);
+// class sprite
+// {
+// public:
+//     explicit sprite(const point<int>& pos, const rect<int>& r, size_t tw, size_t th)
+//         : m_dim{ static_cast<float>(r.width()), static_cast<float>(r.height()) }
+//         , m_half_dim{ static_cast<float>(r.width()) / 2.0f, static_cast<float>(r.height()) / 2.0f }
+//         , m_pos(pos.x<float>(), pos.y<float>())
+//     {
+//         const float wscale = 1.0f / static_cast<float>(tw);
+//         const float hscale = 1.0f / static_cast<float>(th);
 
-        m_tc = glm::vec4(
-            r.left<float>() * wscale,
-            r.top<float>() * hscale,
-            static_cast<float>(r.left() + r.width()  - 1) * wscale,
-            static_cast<float>(r.top()  + r.height() - 1) * hscale
-        );
-    }
+//         m_tc = glm::vec4(
+//             r.left<float>() * wscale,
+//             r.top<float>() * hscale,
+//             static_cast<float>(r.left() + r.width()  - 1) * wscale,
+//             static_cast<float>(r.top()  + r.height() - 1) * hscale
+//         );
+//     }
 
-    virtual ~sprite()
-    {
-    }
+//     virtual ~sprite()
+//     {
+//     }
 
-    virtual void draw(tr::sprite_batcher_2d& batch)
-    {
-        if(m_model_dirty) {
-            m_model_dirty = false;
+//     virtual void draw(tr::sprite_batcher_2d& batch)
+//     {
+//         if(m_model_dirty) {
+//             m_model_dirty = false;
 
-            m_model = glm::scale(glm::mat4{ 1.f }, m_scale);
-            m_model = glm::translate(m_model, glm::vec3(m_half_dim.x() + m_pos.x(), m_half_dim.y() + m_pos.y(), 0));
-            m_model = glm::rotate(m_model, m_rotation, glm::vec3(0, 0, 1.0f));
-        }
+//             m_model = glm::scale(glm::mat4{ 1.f }, m_scale);
+//             m_model = glm::translate(m_model, glm::vec3(m_half_dim.x() + m_pos.x(), m_half_dim.y() + m_pos.y(), 0));
+//             m_model = glm::rotate(m_model, m_rotation, glm::vec3(0, 0, 1.0f));
+//         }
 
-        //batch.push(m_model, m_sprite_color, m_tc);
-        batch.push(glm::vec2{ m_pos.x(), m_pos.y() }, glm::vec2{ m_dim.x * m_scale.x, m_dim.y * m_scale.y}, m_tc, m_sprite_color);
-    }
+//         //batch.push(m_model, m_sprite_color, m_tc);
+//         batch.push(glm::vec2{ m_pos.x(), m_pos.y() }, glm::vec2{ m_dim.x * m_scale.x, m_dim.y * m_scale.y}, m_tc, m_sprite_color);
+//     }
 
-    void set_position(int x, int y)
-    {
-        m_model_dirty = true;
-        m_pos.m_x = static_cast<float>(x);
-        m_pos.m_y = static_cast<float>(y);
-    }
-    void set_rotation(float r)
-    {
-        m_model_dirty = true;
-        m_rotation = glm::radians(r);
-    }
-    void set_scale(float sx, float sy)
-    {
-        m_scale.x = sx;
-        m_scale.y = sy;
-    }
-    void set_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
-    {
-        m_sprite_color.r = r;
-        m_sprite_color.g = g;
-        m_sprite_color.b = b;
-        m_sprite_color.a = a;
-    }
-    void set_color(const glm::u8vec4& c) { m_sprite_color = c; }
+//     void set_position(int x, int y)
+//     {
+//         m_model_dirty = true;
+//         m_pos.m_x = static_cast<float>(x);
+//         m_pos.m_y = static_cast<float>(y);
+//     }
+//     void set_rotation(float r)
+//     {
+//         m_model_dirty = true;
+//         m_rotation = glm::radians(r);
+//     }
+//     void set_scale(float sx, float sy)
+//     {
+//         m_scale.x = sx;
+//         m_scale.y = sy;
+//     }
+//     void set_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
+//     {
+//         m_sprite_color.r = r;
+//         m_sprite_color.g = g;
+//         m_sprite_color.b = b;
+//         m_sprite_color.a = a;
+//     }
+//     void set_color(const glm::u8vec4& c) { m_sprite_color = c; }
 
-    void update(std::uint64_t delta_time) 
-    {
-        (void) delta_time;
-        if(m_animate_alpha) {
-            m_sprite_color.a += 5;
-        }
-    }
+//     void update(std::uint64_t delta_time) 
+//     {
+//         (void) delta_time;
+//         if(m_animate_alpha) {
+//             m_sprite_color.a += 5;
+//         }
+//     }
 
-    void animate_alpha(bool enable) { m_animate_alpha = enable; }
-private:
-    glm::vec4 m_tc{ 0.f, 0.f, 1.0f, 1.0f };
+//     void animate_alpha(bool enable) { m_animate_alpha = enable; }
+// private:
+//     glm::vec4 m_tc{ 0.f, 0.f, 1.0f, 1.0f };
 
-    glm::vec2 m_dim{ };
-    point<float> m_half_dim{ };
+//     glm::vec2 m_dim{ };
+//     point<float> m_half_dim{ };
 
-    // position
-    point<float> m_pos{ };
-    // center of rotation
-    point<float> m_rot_pos{ };
+//     // position
+//     point<float> m_pos{ };
+//     // center of rotation
+//     point<float> m_rot_pos{ };
 
-    glm::u8vec4 m_sprite_color{ 255, 255, 255, 255 };
-    bool m_animate_alpha{ false };
-    //glm::vec3 m_sprite_color{ 1.0f, 0.5f, 0.5f };
+//     glm::u8vec4 m_sprite_color{ 255, 255, 255, 255 };
+//     bool m_animate_alpha{ false };
+//     //glm::vec3 m_sprite_color{ 1.0f, 0.5f, 0.5f };
 
-    float m_rotation{ 0 };
-    glm::vec3 m_scale{ 1.0f };
+//     float m_rotation{ 0 };
+//     glm::vec3 m_scale{ 1.0f };
 
-    glm::mat4 m_model{ 1.0f };
-    bool m_model_dirty{ true };
-};
+//     glm::mat4 m_model{ 1.0f };
+//     bool m_model_dirty{ true };
+// };
 
-std::map<int, rect<int>>& create_test_tilemap()
-{
-    static std::map<int, rect<int>> tilemap;
-    if(tilemap.empty()) {
-        int ch = 0;
-        for(int y = 0; y != 22; ++y) {
-            for(int x = 0; x != 49; ++x) {
-                //tilemap.emplace(std::make_pair(c++, rect<int>::from(x * 32, y * 32, 32, 32)));
-                tilemap.emplace(std::make_pair(ch++, rect<int>::from(x * 16, y * 16, 16, 16)));
-            }
-        }
-    }
-    return tilemap;
-}
+// std::map<int, rect<int>>& create_test_tilemap()
+// {
+//     static std::map<int, rect<int>> tilemap;
+//     if(tilemap.empty()) {
+//         int ch = 0;
+//         for(int y = 0; y != 22; ++y) {
+//             for(int x = 0; x != 49; ++x) {
+//                 //tilemap.emplace(std::make_pair(c++, rect<int>::from(x * 32, y * 32, 32, 32)));
+//                 tilemap.emplace(std::make_pair(ch++, rect<int>::from(x * 16, y * 16, 16, 16)));
+//             }
+//         }
+//     }
+//     return tilemap;
+// }
 
 template<int N>
 class average_time final : public tr::scoped_object
@@ -919,6 +854,128 @@ private:
     std::uint64_t m_accumulator{ 0 };
 };
 
+
+
+glm::mat4 calc_view_matrix(const flecs::entity& player, float scaling)
+{
+    glm::vec3 pos{ 
+        player.get<rl::map_location>().x * scaling,
+        player.get<rl::map_location>().y * scaling,
+        0.f 
+    };
+    return glm::lookAt(pos, pos + glm::vec3(0, 0, -1.f), glm::vec3(0, 1.f, 0));
+}
+
+
+
+void draw(SkCanvas* canvas)
+{
+    const SkScalar scale = 256.0f;
+    const SkScalar R = 0.45f * scale;
+    const SkScalar TAU = 6.2831853f;
+    SkPath path;
+    path.moveTo(R, 0.0f);
+    for (int i = 1; i < 7; ++i) {
+        SkScalar theta = 3 * i * TAU / 7;
+        path.lineTo(R * cos(theta), R * sin(theta));
+    }
+    path.close();
+    SkPaint p;
+    p.setAntiAlias(true);
+    p.setColor(SK_ColorLTGRAY);
+    canvas->translate(0.5f * scale, 0.5f * scale);
+    canvas->drawPath(path, p);
+}
+
+#include "include/gpu/ganesh/gl/GrGLAssembleInterface.h"
+#include "include/gpu/ganesh/gl/GrGLDirectContext.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnested-anon-types"
+#  include "include/gpu/ganesh/GrBackendSurface.h"
+#pragma clang diagnostic pop
+#include "include/gpu/ganesh/gl/GrGLBackendSurface.h"
+
+static GrGLFuncPtr sdl3_get(void* ctx, const char name[])
+{
+    // Avoid calling for EGL procs.
+    // We don't expect it to ever succeed, but somtimes it returns non-null anyway.
+    if (0 == SDL_strncmp(name, "egl", 3)) {
+        return nullptr;
+    }
+
+    SkASSERT(nullptr == ctx);
+    return SDL_GL_GetProcAddress(name);
+}
+
+sk_sp<const GrGLInterface> MakeGLAD()
+{
+    return GrGLMakeAssembledInterface(nullptr, sdl3_get);
+}
+
+void skia_test(tr::window_object& main_window, tr::pipeline_factory& engine, int width, int height)
+{
+    tr::ez_texture_renderer ez_render(engine);
+    auto to{ engine.create_empty_texture(width, height, tr::data_format::RGBA) };
+
+    main_window.set_view_port(0, 0, width, height);
+    main_window.set_clear_color(0.2f, 0.2f, 0.2f, 1.0f);
+
+    glBlendEquation(GL_FUNC_ADD);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_BLEND);
+
+    auto surface = getSkiaInstance().CreateSurface(width, height);
+
+    bool running{ true };
+    while(running) {
+        SDL_Event e;
+        while(SDL_PollEvent(&e)) {
+            if(e.type == SDL_EVENT_QUIT) {
+                //End the main loop
+                running = false;
+            } else if(e.type == 4) {
+                width = e.window.data1;
+                height = e.window.data2;
+
+                main_window.set_view_port(0, 0, width, height);
+                surface->Resize(width, height);
+
+            } else if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(main_window.window())) {
+                running = false;
+            }
+        }
+
+        auto canvas = surface->getCanvas();
+
+        canvas->clear(SK_ColorTRANSPARENT);
+
+        draw(canvas);
+
+        SkPaint p2;
+        p2.setAntiAlias(true);
+        p2.setColor(SK_ColorCYAN);
+        p2.setStyle(SkPaint::kFill_Style);
+        canvas->drawRect(SkRect{ 200, 200, 300, 250 }, p2);
+
+        // Update texture with new canvas data.
+        to->update(width, height, surface->getPixels());
+
+        // clear main window.
+        main_window.clear();
+
+        // Render texture.
+        ez_render.render(to);
+
+        //glFlush();
+        main_window.swap();
+    }
+    // Release the resources held.
+    ez_render.release();
+
+    std::exit(0);
+}
+
 int main(int argc, char* argv[])
 {
     auto console = spdlog::stdout_color_mt("console");
@@ -929,9 +986,6 @@ int main(int argc, char* argv[])
     int verbosity{ 0 };
     std::string resource_path;
 
-    // int sdf_padding{ 5 };
-    // int sdf_edge{ 128 };
-    // float sdf_scale{ 26.5f };
     int sdf_padding{ 3 };
     int sdf_edge{ 128 };
     float sdf_scale{ 64.f };
@@ -996,35 +1050,33 @@ int main(int argc, char* argv[])
         std::exit(0);
     }
 
-    // Load resources here
-    tr::resource::set_resource_path(resource_path);
-    nlohmann::json game_data(tr::resource::load_json("game.cfg"));
 
-    // Create graphics api factory
-    tr::pipeline_factory graphics_engine{ "graphics.cfg" };
-    graphics_engine.enable_debugging(true);
+    //main_window.set_clear_color(0.2f, 0.2f, 0.2f, 1.f);
 
-    const auto& window_name{ game_data["window_name"].get<std::string>() };    
-    tr::window_object main_window{ graphics_engine.create_window(window_name, width, height, !windowed) };
+    //auto skia = getSkiaInstance();
+    skia_test(main_window, graphics_engine, width, height);
+    //auto surface = getSkiaInstance().CreateSurface(width, height);
 
-    const float update_rate{ game_data["update_rate"].get<float>() };
-    // Time, in nanoseconds, to wait between runs of the game update loop.
-    const std::uint64_t update_tick{ static_cast<std::uint64_t>(1000000000.0 / update_rate) };
+    // auto m_interface = MakeGLAD();
+    // if(!m_interface) {
+    //     spdlog::critical("GrGLMakeNativeInterface() returned null\n");
+    //     std::exit(1);
+    // }
+    
+    // auto m_context = GrDirectContexts::MakeGL(m_interface);
+    // if(!m_context) {
+    //     spdlog::critical("GrDirectContext returned null\n");
+    //     std::exit(1);
+    // }
 
-    if(!main_window.create()) {
-        std::exit(1);
-    }
-
-    if(verbosity > 3) {
-        auto extentions = graphics_engine.list_extensions();
-        spdlog::info("Number of graphics API extensions: {}", extentions.size());
-        size_t n = 0;
-        for(auto& ext : extentions) {
-            spdlog::info("Extension {}: {}", n++, ext);
-        }
-    }
-
-    main_window.set_clear_color(0.2f, 0.2f, 0.2f, 1.f);
+    // SkImageInfo info = SkImageInfo::MakeN32Premul(width, height);
+    // auto surface = SkSurfaces::RenderTarget(m_context.get(), skgpu::Budgeted::kNo, info);
+    // if(!surface) {
+    //     spdlog::critical("SkSurfaces::RenderTarget returned null\n");
+    //     std::exit(1);
+    // }
+    // auto canvas = surface->getCanvas();
+    
 
     ///////////////////////////////////////////////////////////
     ///////////////////////////////////////////////////////////
@@ -1053,12 +1105,12 @@ int main(int argc, char* argv[])
 
     flecs::world ecs;
 
-    ecs.system<position, const velocity>("Move")
-        .each([](flecs::entity e, position& pos, const velocity& vel) {
-            pos.x += vel.x;
-            pos.y += vel.y;
-            spdlog::info("Entity {} moved to ({}, {})", e.id(), pos.x, pos.y);
-        });
+    // ecs.system<position, const velocity>("Move")
+    //     .each([](flecs::entity e, position& pos, const velocity& vel) {
+    //         pos.x += vel.x;
+    //         pos.y += vel.y;
+    //         spdlog::info("Entity {} moved to ({}, {})", e.id(), pos.x, pos.y);
+    //     });
 
     ecs.system<health, int>("Damage")
         .each([](flecs::entity e, health& h, int damage) {
@@ -1091,30 +1143,30 @@ int main(int argc, char* argv[])
     //tr::font square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
     tr::font square_font = tr::font::load(graphics_engine, "fonts/square.png", "fonts/square.json");
     //tr::font square_font = tr::font::load(graphics_engine, "fonts/roboto/Roboto-VariableFont_wdth,wght.ttf", sdf_padding, sdf_edge, sdf_scale);
-    tr::shader_object sdf_shader{ graphics_engine.get_shader("sdf_text") };
+    tr::shader_ptr sdf_shader{ graphics_engine.get_shader("sdf_text") };
 
-    // Load a font, should be specified from config file. 
-    //auto rl_font_data = tr::resource::load_binary("square_font.png");
-    auto texobj{ graphics_engine.create_texture("kenny-1-bit.png") };
-    auto shader{ graphics_engine.get_shader("sprite") };
-    /// XXX how can we combine this with set_uniform?
-    shader.bind_texture({ "image" }, *texobj);
+    // glm::mat4 camera = tr::camera_create_ortho(0.0f, main_window.width<float>(), main_window.height<float>(), 0.0f, -1.0f, 1.0f);
+    glm::mat4 camera = tr::camera_create_ortho(-main_window.width<float>()/2.f, main_window.width<float>()/2.f, main_window.height<float>()/2.0f, -main_window.height<float>()/2.0f, -1.0f, 1.0f);
+    sdf_shader->apply();
+    sdf_shader->set_uniform("projection", camera, sizeof(glm::mat4));
+    
+    sdf_shader->set_uniform("model", glm::mat4{ 1.0 }, sizeof(glm::mat4));
+    auto mr_model_id = sdf_shader->get_uniform_id("model");
 
-    glm::mat4 camera = tr::camera_create_ortho(0.0f, main_window.width<float>(), main_window.height<float>(), 0.0f, -1.0f, 1.0f);
-    //glm::mat4 camera{ 1.0 };
-    //glm::mat4 model{ 1.0 };
-    shader.set_uniform(std::string("projection"), camera, sizeof(glm::mat4));
-    //shader.set_uniform(std::string("model"), model, sizeof(glm::mat4));
-    // glm::vec3 sprite_color{ 1.0, 0.5, 0.5 };
-    // auto u_sprite_color = shader.get_uniform_id(std::string("sprite_color"));
-    // shader.set_uniform(u_sprite_color, sprite_color, sizeof(glm::vec3));
-    sdf_shader.apply();
-    sdf_shader.set_uniform(std::string("projection"), camera, sizeof(glm::mat4));
-    sdf_shader.set_uniform(std::string("model"), glm::mat4{ 1.0 }, sizeof(glm::mat4));
-
-    auto mr_model_id = sdf_shader.get_uniform_id("model");
-
-    tr::color_target_description color_target_desc{
+    // Render stuff to the display, basic vertex/texture shader for the moment.
+    tr::shader_ptr screen_shader{ graphics_engine.get_shader("basic_texture") };
+    tr::shader_ptr ui_shader{ graphics_engine.get_shader("ui_shader") };
+    ui_shader->apply();
+    ui_shader->set_uniform("projection", camera, sizeof(glm::mat4));
+    {
+        //const glm::vec3 pos{ 0.0f };
+        //auto model_view = glm::lookAt(pos, pos + glm::vec3(0, 0, -1.f), glm::vec3(0, 1.f, 0));
+        //auto model_view = glm::translate(glm::mat4{ 1.0 }, glm::vec3(-width/2.f, -height/2.f, 0)); 
+        glm::mat4 model_view{ 1.0 };
+        ui_shader->set_uniform("model_view", model_view, sizeof(glm::mat4));
+    }
+    
+    tr::color_target_description alpha_blend_desc {
         .m_blend_enabled = true,
         .m_src_color_blend_factor = tr::blend_factor::src_alpha,
         .m_dst_color_blend_factor = tr::blend_factor::one_minus_src_alpha,
@@ -1123,63 +1175,67 @@ int main(int argc, char* argv[])
         .m_color_blend_op = tr::blend_op::add,
         .m_alpha_blend_op = tr::blend_op::add,
     };
-    shader.set_color_target(color_target_desc);
+    tr::color_target_ptr alpha_blend_ct{ graphics_engine.create_color_target(alpha_blend_desc) };
 
-    //auto tex1{ tf.create("square_font.png") };
+    tr::color_target_description no_alpha_blend_desc {
+        .m_blend_enabled = true,
+        .m_src_color_blend_factor = tr::blend_factor::src_alpha,
+        .m_dst_color_blend_factor = tr::blend_factor::zero,
+        .m_src_alpha_blend_factor = tr::blend_factor::one_minus_src_alpha,
+        .m_dst_alpha_blend_factor = tr::blend_factor::one,
+        .m_color_blend_op = tr::blend_op::add,
+        .m_alpha_blend_op = tr::blend_op::add,
+    };
+    tr::color_target_ptr no_alpha_blend_ct{ graphics_engine.create_color_target(no_alpha_blend_desc) };
 
-    // size_t visible_width{ width };
-    // size_t visible_height{ height };
-    // size_t logical_width{ visible_width / 32 };
-    // size_t logical_height{ visible_height / 32 };
-    //size_t logical_center_x{ logical_width / 2 };
-    //size_t logical_center_y{ logical_height / 2 };
     map_render mr(map1, square_font);
 
-    // details for kenny-1-bit asset
-    const int tiles_x = 49;
-    const int tiles_y = 22;
-    const int tile_w = 784 / tiles_x;
-    const int tile_h = 352 / tiles_y;
+    tr::sprite_batcher_2d sb_entities{ graphics_engine, square_font.texture() };
+    tr::sprite_batcher_2d sb_map{ graphics_engine, square_font.texture() };
 
-    std::map<int, rect<int>>& tilemap = create_test_tilemap();
-
-    std::vector<sprite> sprite_list;
-    sprite_list.reserve(1000000);
-
-    const size_t sprite_count{ 1 };
-    for(size_t n = 0; n != sprite_count; ++n) {
-        const int ch{ n == 0 ? 1054 : static_cast<int>(rng::randomize(static_cast<size_t>(0), static_cast<size_t>(tiles_x * tiles_y))) };
-        const int x{ n == 0 ? 0 : (static_cast<int>(rng::randomize(0, width)) % tile_w) * tile_w };
-        const int y{ n == 0 ? 0 : (static_cast<int>(rng::randomize(0, height)) % tile_h) * tile_h };
-        const rect<int>& r = tilemap[ch];
-        sprite_list.emplace_back(point<int>(x, y), r, texobj->width(), texobj->height());
-        sprite_list.back().set_scale(3.0f, 3.0f);
-        if(rng::randomize(1, 6) == 1) {
-            sprite_list.back().animate_alpha(true);
-        }
-    }
-
-    tr::sprite_batcher_2d sb{ graphics_engine, texobj };
-    tr::sprite_batcher_2d sb_sdf{ graphics_engine, square_font.texture() };
-
-    sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
+    sdf_shader->bind_texture({ "sdf" }, square_font.texture());
 
     graphics_engine.set_culling(tr::cull_face::back, tr::winding::ccw);
     bool cull{ false };
 
-    average_time<100> draw_time, render_time, color_time, overall_time;
-
-    // Time in nanoseconds that we last ran the game update loop.
-    std::uint64_t last_time_ns = 0;
     float font_pixel_size = 0.55f;
-    std::string render_text = "AaaaaAVAAA123@#.@@##iill";
 
-    //auto pc_spawn{ map1.get_spawn_points().front() };
-    rl::map_location pc_spawn{ 0, 0 };
-    spdlog::debug("Spawn Location: {},{}", pc_spawn.x, pc_spawn.y);
+    auto player = ecs.entity("Player")
+        .set<rl::map_location>( map1.get_spawn_points().front() )
+        .set<health>({ 100, 100 })
+        //.set<font_sprite>({ square_font, '@' })
+    ;
 
-    glm::mat4 map_model{ glm::translate(glm::mat4{ 1.0 }, glm::vec3{ pc_spawn.x * 32 * font_pixel_size, pc_spawn.y * 32 * font_pixel_size, 0 } ) };
+    spdlog::debug("Spawn Location: {},{}", player.get<rl::map_location>().x, player.get<rl::map_location>().y);
+
+    glm::mat4 map_model{ 1.0 };
     bool map_model_changed{ true };
+
+    // re-calc the view matrix on start
+    map_model = calc_view_matrix(player, square_font.pixel_scale() * font_pixel_size);
+
+    // UI::user_interface ui{ graphics_engine, "ui.cfg", static_cast<int>(width), static_cast<int>(height) };
+    // Create a window to render the log information.
+    // ui.create_widget("border", glm::vec4{ 0.0f, height * 0.8f, width, height }, glm::u8vec4{ 210, 180, 140, 255 }, 3.0f); // rgba(210, 180, 140, 1)
+    
+    // ui.create_widget("border", tr::rect{  0, static_cast<int>(height * 0.8f), static_cast<int>(width * 0.8f), static_cast<int>(height) }, 0, UI::border_widget_desc{ glm::u8vec4{ 210, 180, 140, 255 }, 3.f });
+    // UI::widget_ptr log_window = ui.create_widget("text", tr::rect{  0, static_cast<int>(height * 0.8f), static_cast<int>(width * 0.8f), static_cast<int>(height) }.inset(12), 1);
+
+    // log_window->message("Testing 1 2 3.");
+    // log_window->message("a. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("b. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("c. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("e. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("f. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("g. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("h. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("i. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("j. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    // log_window->message("k. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+    
+    tr::scoped_object_ptr map_clip_scope{ graphics_engine.create_clip_scope(0, height * 0.2f, width, height * 0.8f) };
+
+    // auto surface = get_skia_instance().create_surface(100, 100);
 
     //The event data
     SDL_Event e;
@@ -1194,51 +1250,68 @@ int main(int argc, char* argv[])
     while(running) {
 #endif // __EMSCRIPTEN__
 
-        { // overall time scope
-        tr::scope fps(overall_time);
-
         //Get event data
         while(SDL_PollEvent(&e)) {
             
-            ImGui_ImplSDL3_ProcessEvent(&e);
+            // if(!ui.handle_event(e)) {
+            if(true) {
 
-            //If event is quit type
-            if(e.type == SDL_EVENT_QUIT) {
-                //End the main loop
-                running = false;
-            } else if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(main_window.window())) {
-                running = false;
-            } else if(e.type == SDL_EVENT_WINDOW_RESIZED) {
-                width = e.window.data1;
-                height = e.window.data2;
-                resize = true;
-            } else if(e.type == SDL_EVENT_WINDOW_MAXIMIZED) {
-                // width and height don't come from e.window.data1/data2
-                int w, h;
-                SDL_GetWindowSize(main_window.window(), &w, &h);
-                width = static_cast<size_t>(w);
-                height = static_cast<size_t>(h);
-                resize = true;
-            } else if(e.type == SDL_EVENT_KEY_UP) {
-                if(e.key.scancode == SDL_SCANCODE_GRAVE) {
-                    show_imgui = !show_imgui;
-                } else if(e.key.scancode == SDL_SCANCODE_C) {
-                    cull = !cull;
-                    graphics_engine.enable_culling(cull);
-                } else if(e.key.scancode == SDL_SCANCODE_W || e.key.scancode == SDL_SCANCODE_UP) {
-                    pc_spawn.y -= 1;
-                } else if(e.key.scancode == SDL_SCANCODE_S || e.key.scancode == SDL_SCANCODE_DOWN) {
-                    pc_spawn.y += 1;
-                } else if(e.key.scancode == SDL_SCANCODE_A || e.key.scancode == SDL_SCANCODE_LEFT) {
-                    pc_spawn.x -= 1;
-                } else if(e.key.scancode == SDL_SCANCODE_D || e.key.scancode == SDL_SCANCODE_RIGHT) {
-                    pc_spawn.x += 1;
-                }
-            } else if(e.type == SDL_EVENT_MOUSE_WHEEL) {
-                if(e.wheel.y > 0) {
-                    font_pixel_size *= 1.05f;
-                } else if(e.wheel.y < 0) {
-                    font_pixel_size /= 1.05f;
+                ImGui_ImplSDL3_ProcessEvent(&e);
+
+                //If event is quit type
+                if(e.type == SDL_EVENT_QUIT) {
+                    //End the main loop
+                    running = false;
+                } else if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(main_window.window())) {
+                    running = false;
+                } else if(e.type == SDL_EVENT_WINDOW_RESIZED) {
+                    width = e.window.data1;
+                    height = e.window.data2;
+                    resize = true;
+                } else if(e.type == SDL_EVENT_WINDOW_MAXIMIZED) {
+                    // width and height don't come from e.window.data1/data2
+                    int w, h;
+                    SDL_GetWindowSize(main_window.window(), &w, &h);
+                    width = static_cast<size_t>(w);
+                    height = static_cast<size_t>(h);
+                    resize = true;
+                } else if(e.type == SDL_EVENT_KEY_UP) {
+                    if(e.key.scancode == SDL_SCANCODE_GRAVE) {
+                        show_imgui = !show_imgui;
+                    } else if(e.key.scancode == SDL_SCANCODE_C) {
+                        cull = !cull;
+                        graphics_engine.enable_culling(cull);
+                    } else if(e.key.scancode == SDL_SCANCODE_W || e.key.scancode == SDL_SCANCODE_UP) {
+                        player.get_mut<rl::map_location>().y -= 1;
+                    } else if(e.key.scancode == SDL_SCANCODE_S || e.key.scancode == SDL_SCANCODE_DOWN) {
+                        player.get_mut<rl::map_location>().y += 1;
+                    } else if(e.key.scancode == SDL_SCANCODE_A || e.key.scancode == SDL_SCANCODE_LEFT) {
+                        player.get_mut<rl::map_location>().x -= 1;
+                    } else if(e.key.scancode == SDL_SCANCODE_D || e.key.scancode == SDL_SCANCODE_RIGHT) {
+                        player.get_mut<rl::map_location>().x += 1;
+                    } else if(e.key.scancode == SDL_SCANCODE_R) {
+                        map1.generate(64, 64, map_control);
+                        mr.update_map(map1);
+                        player.set<rl::map_location>( map1.get_spawn_points().front() );
+                    }
+                    map_model = calc_view_matrix(player, square_font.pixel_scale() * font_pixel_size);
+                    map_model_changed = true;
+
+                } else if(e.type == SDL_EVENT_MOUSE_WHEEL) {
+                    if(e.wheel.y > 0) {
+                        font_pixel_size *= 1.05f;
+                    } else if(e.wheel.y < 0) {
+                        font_pixel_size /= 1.05f;
+                    }
+                    map_model = calc_view_matrix(player, square_font.pixel_scale() * font_pixel_size);
+                    map_model_changed = true;
+                    mr.schedule_update();
+                } else if(e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                    // for debug
+                    glm::vec3 pos{ e.button.x, e.button.y, 0.f };
+                    map_model = glm::lookAt(pos, pos + glm::vec3(0, 0, -1.f), glm::vec3(0, 1.f, 0));
+                    map_model_changed = true;
+                    spdlog::debug("mouse: {},{}; pos: {},{}", e.button.x, e.button.y, pos.x, pos.y);
                 }
             }
         }
@@ -1248,22 +1321,23 @@ int main(int argc, char* argv[])
             continue;
         }
 
-        // run update loop as neeed.
-        const std::uint64_t current_tick_time{ SDL_GetTicksNS() };
-        std::uint64_t delta_tick_time = current_tick_time - last_time_ns;
-        std::uint64_t pending_updates{ delta_tick_time / update_tick };
-        if(pending_updates > 100) {
-            spdlog::warn("High number of updates pending, dropping {} updates.", pending_updates);
-            pending_updates = 0;
-            last_time_ns = current_tick_time;
-        }
-        while(pending_updates-- != 0) {
-            //spdlog::debug("game tick {}", current_tick_time);
-            last_time_ns = current_tick_time;
-            // XXX
-            for(auto& spr : sprite_list) {
-                spr.update(update_tick);
-            }
+        if(resize) {
+            //ImVec2 v = ImGui::GetContentRegionAvail();
+            //spdlog::info("Resize content size {} x {}", v.x, v.y);
+            //fbo.resize(static_cast<size_t>(v.x), static_cast<size_t>(v.y));
+            // spdlog::info("Resize content size {} x {}", width, height);
+            fbo.resize(width, height);
+
+            camera = tr::camera_create_ortho(
+                -main_window.width<float>() / 2.f, 
+                 main_window.width<float>() / 2.f, 
+                 main_window.height<float>() / 2.f, 
+                -main_window.height<float>() / 2.f, 
+                -1.0f, 
+                1.0f
+            );
+            // mr.resize(width, height);
+            // ui.resize(width, height);
         }
 
         const bool progress = ecs.progress();
@@ -1278,6 +1352,34 @@ int main(int argc, char* argv[])
         main_window.set_view_port(0, 0, width, height);
         main_window.clear();
 
+        // auto canvas = surface->getCanvas();
+    // SkPaint paint1, paint2, paint3;
+
+    // paint1.setAntiAlias(true);
+    // paint1.setColor(SkColorSetRGB(255, 0, 0));
+    // paint1.setStyle(SkPaint::kFill_Style);
+
+    // paint2.setAntiAlias(true);
+    // paint2.setColor(SkColorSetRGB(0, 136, 0));
+    // paint2.setStyle(SkPaint::kStroke_Style);
+    // paint2.setStrokeWidth(SkIntToScalar(3));
+
+    // paint3.setAntiAlias(true);
+    // paint3.setColor(SkColorSetRGB(136, 136, 136));
+
+    // sk_sp<SkTextBlob> blob1 = SkTextBlob::MakeFromString("Skia!", SkFont(nullptr, 64.0f, 1.0f, 0.0f));
+    // sk_sp<SkTextBlob> blob2 = SkTextBlob::MakeFromString("Skia!", SkFont(nullptr, 64.0f, 1.5f, 0.0f));
+
+    // canvas->clear(SK_ColorWHITE);
+    // canvas->drawTextBlob(blob1.get(), 20.0f, 64.0f, paint1);
+    // canvas->drawTextBlob(blob1.get(), 20.0f, 144.0f, paint2);
+    // canvas->drawTextBlob(blob2.get(), 20.0f, 224.0f, paint3);        // canvas->clear(SK_ColorWHITE);
+        // SkPaint p;
+        // p.setColor(SK_ColorCYAN);
+        // p.setStyle(SkPaint::kFill_Style);
+        // canvas->drawRect(SkRect{ 0, 0, 50, 50 }, p);
+
+
         if(show_imgui) {
             // Start the Dear ImGui frame
             ImGui_ImplOpenGL3_NewFrame();
@@ -1285,138 +1387,51 @@ int main(int argc, char* argv[])
             ImGui::NewFrame();
         }
 
-        sb.begin();
-        {
-            tr::scope draw_scope(draw_time);
-            for(auto& spr : sprite_list) {
-                spr.draw(sb);
-            }
-        }
 
-        {
-            tr::scope render_scope(render_time);
-            sb.render(shader);
-        }
-
-        {
-            //tr::scope color_scope(color_time);
-
-            static int counter = 0;
-            static int xxx = 0;
-            static float xxxr{ 0 };
-            // static float hue = 0;
-            if(++counter > 0) {
-                counter = 0;
-                sprite_list[0].set_position(xxx, 0);
-                if(++xxx >= static_cast<int>(width) - 16) {
-                    xxx = 0;
-                }
-                sprite_list[0].set_rotation(xxxr);
-                
-                xxxr = tr::constrain_angle(xxxr + 1.f);
-                
-                // sprite_list[1].set_color(hsv_to_rgb(hue, 1.0, 1.0));
-
-                // hue = tr::constrain_angle(hue + 0.4);
-            }
-
-            // for(auto& spr : sprite_list) {
-            //     glm::u8vec4 color{ 
-            //         static_cast<uint8_t>(rng::randomize(0, 255)),
-            //         static_cast<uint8_t>(rng::randomize(0, 255)),
-            //         static_cast<uint8_t>(rng::randomize(0, 255)),
-            //         255
-            //     };
-            //     spr.set_color(color);
-            // }
-
-        // square_font.draw(/*sb_sdf,*/ width / 2, height / 2, '@');
-        //square_font.set_point_size(pixel_size);
-        // point_size += 0.1f;
-        // if(point_size > 80.f) {
-        //     point_size = 20.f;
-        // }
-        sb_sdf.begin();
-        mr.draw(sb_sdf, font_pixel_size);
-        //if(!render_text.empty()) {
-        //     square_font.draw(sb_sdf, 30, 100, font_pixel_size, render_text);
-        //}
-        // square_font.draw(sb_sdf, 30, 200, font_pixel_size, "A single line of text!嗨嗨嗨");
-        // square_font.draw(sb_sdf, 0, 500, font_pixel_size, "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. \n"
-        //     "Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. \n"
-        //     "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. \n"
-        //      "Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
         if(map_model_changed) {
-            sdf_shader.set_uniform(mr_model_id, map_model, sizeof(glm::mat4));
+            sdf_shader->apply();
+            sdf_shader->set_uniform(mr_model_id, map_model, sizeof(glm::mat4));
             map_model_changed = false;
         }
 
-        static bool once = true;
-        if(once) {
-            spdlog::debug("loc: {} {}", pc_spawn.x * square_font.pixel_scale(), pc_spawn.y * square_font.pixel_scale());
-            once = false;
+        if(mr.is_updated()) {
+            sb_map.begin();
+            // mr.draw(sb_map, font_pixel_size);
         }
-        square_font.draw(sb_sdf, pc_spawn.x * square_font.pixel_scale() / 2.f, (pc_spawn.y + 1) * square_font.pixel_scale() / 2.f, font_pixel_size, '@', glm::u8vec4{ 255, 0, 0, 255 });
+        
+        // {
+        //     tr::scope_guard cs{ *map_clip_scope };
+        //     alpha_blend_ct->apply();
+        //     // render map.
+        //     sb_map.render(sdf_shader);
 
-        sb_sdf.render(sdf_shader);
+        //     // Render player entity
+        //     sb_entities.begin();
+        //     no_alpha_blend_ct->apply();
+        //     square_font.draw(sb_entities, player.get<rl::map_location>().x * square_font.pixel_scale(), (player.get<rl::map_location>().y) * square_font.pixel_scale(), font_pixel_size, '@', glm::u8vec4{ 255, 0, 0, 255 });
+        //     sb_entities.render(sdf_shader);
+        // }
+
+        // Render UI elements to off-screen texture, then to FBO then to screen.
+        {
+            //tr::scope_guard buffer(fbo);
+            // UI drawing
+            //alpha_blend_ct->apply();
+//            ui.render(ui_shader);
+            /// UI drawing -- ends
         }
-       
-        if(resize) {
-            //ImVec2 v = ImGui::GetContentRegionAvail();
-            //spdlog::info("Resize content size {} x {}", v.x, v.y);
-            //fbo.resize(static_cast<size_t>(v.x), static_cast<size_t>(v.y));
-            // spdlog::info("Resize content size {} x {}", width, height);
-            fbo.resize(width, height);
-        }
+        // render fbo texture to screen
+        //fbo.render(screen_shader);
 
         if(show_imgui) {
             ImGui::Begin("Game");
             // Render the FBO texture to an imgui window.
             // ImGui::Image(fbo.texture_id(), ImVec2(fbo.widthf(), fbo.heightf()), ImVec2(0.f, 1.f), ImVec2(1.f, 0.f));
-            //ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
+            ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
 
-            // ms_p_f -- milliseconds per frame
-            const double ms_p_f = overall_time.average();
-            ImGui::Text("Overall frame time %.3f (%.1f FPS)", ms_p_f, 1000.0 / ms_p_f);
-            ImGui::Text("Draw time average %.3f ms/frame", draw_time.average());
-            ImGui::Text("Render time average %.3f ms/frame", render_time.average());
-            //ImGui::Text("Color time average %.3f ms/frame", color_time.average());
-
-            int value = static_cast<int>(sprite_list.size());
-            ImGui::SliderInt("Instance Count", &value, 1, 1000000, "%i", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_ClampOnInput);
-            const int new_count = value - static_cast<int>(sprite_list.size());
-            if(new_count < 0) {
-                sprite_list.erase(sprite_list.end() + new_count, sprite_list.end());
-            } else if(new_count > 0) {
-                for(size_t n = 0; n != static_cast<size_t>(new_count); ++n) {
-                    const int ch{ static_cast<int>(rng::randomize(static_cast<size_t>(0), static_cast<size_t>(tiles_x * tiles_y))) };
-                    const int x{ static_cast<int>(rng::randomize(0, width  / tile_w)) * tile_w };
-                    const int y{ static_cast<int>(rng::randomize(0, height / tile_h)) * tile_h };
-                    const rect<int>& r = tilemap[ch];
-                    sprite_list.emplace_back(point<int>(x, y), r, texobj->width(), texobj->height());
-                    sprite_list.back().set_scale(3.0f, 3.0f);
-                    if(rng::randomize(1, 6) == 1) {
-                        sprite_list.back().animate_alpha(true);
-                    }
-                }
+            if(ImGui::SliderFloat("Font Scale", &font_pixel_size, 0.1f, 100.f, "%.3f", ImGuiSliderFlags_ClampOnInput)) {
+                mr.schedule_update();
             }
-
-            ImGui::SliderFloat("Font Size", &font_pixel_size, 0.1f, 100.f, "%.1f", ImGuiSliderFlags_ClampOnInput);
-
-            ImGui::InputText("Text", &render_text);
-
-            // if(ImGui::SliderFloat("SDF Scale", &sdf_scale, 8.f, 128.f, "%.1f", ImGuiSliderFlags_ClampOnInput)) {
-            //     square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
-            //     sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
-            // }
-            // if(ImGui::SliderInt("SDF Padding", &sdf_padding, 0, 32, "%d", ImGuiSliderFlags_ClampOnInput)) {
-            //     square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
-            //     sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
-            // }
-            // if(ImGui::SliderInt("SDF Edge", &sdf_edge, 32, 255, "%d", ImGuiSliderFlags_ClampOnInput)) {
-            //     square_font = tr::font::load(graphics_engine, "fonts/square.ttf", sdf_padding, sdf_edge, sdf_scale);
-            //     sdf_shader.bind_texture({ "sdf" }, *square_font.texture());
-            // }
 
             ImGui::End();
 
@@ -1432,9 +1447,9 @@ int main(int argc, char* argv[])
                 SDL_GL_MakeCurrent(backup_current_window, backup_current_context);
             }
         }
-    
-        } // overall time scope
 
+        // draw(canvas);
+   
         // Update the surface
         main_window.swap();
 
@@ -1444,15 +1459,14 @@ int main(int argc, char* argv[])
     EMSCRIPTEN_MAINLOOP_END;
 #endif // __EMSCRIPTEN__
 
-    // glDeleteVertexArrays(1, &VAO);
-    // glDeleteBuffers(1, &VBO);
-    // glDeleteBuffers(1, &EBO);
+    // skia.shutdown();
 
-    //Clean up
+    //Clean up imgui
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
     
+    // Clean up window
     main_window.destroy();
     main_window.quit();
 

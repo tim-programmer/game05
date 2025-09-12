@@ -7,7 +7,10 @@
 namespace tr {
 
     struct color_target_impl;
-    using color_target_impl_ptr = std::shared_ptr<color_target_impl>;
+    using color_target_impl_ptr = std::unique_ptr<color_target_impl>;
+
+    class color_target;
+    using color_target_ptr = std::shared_ptr<color_target>;
 
     enum class blend_factor
     {
@@ -55,8 +58,8 @@ namespace tr {
     class color_target
     {
     public:
-        color_target() = default;
-        ~color_target();
+        color_target() = delete;
+        ~color_target() = default;
 
         void update(const color_target_description& desc);
         void apply() const;
@@ -64,14 +67,13 @@ namespace tr {
         // movable
         color_target(color_target&&) noexcept = default;
         color_target& operator=(color_target&&) noexcept = default;
-        // copyable
-        color_target(const color_target&) noexcept = default;
-        color_target& operator=(const color_target&) noexcept = default;
 
-        static color_target create(std::string_view api);
+        friend class pipeline_factory;
     private:
+        static color_target_ptr create(std::string_view api, const color_target_description& desc);
+        explicit color_target(color_target_impl_ptr impl, const color_target_description& desc);
         color_target_impl_ptr m_pimpl{ };
-        color_target(color_target_impl_ptr impl);
+        
     };
 
 }

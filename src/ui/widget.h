@@ -1,0 +1,55 @@
+#pragma once
+
+#include <any>
+#include <memory>
+
+#include <SDL3/SDL.h>
+
+#include "include/gpu/gl/GrGLInterface.h"
+#include "include/gpu/ganesh/SkSurfaceGanesh.h"
+#include "include/core/SkData.h"
+#include "include/core/SkImage.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnested-anon-types"
+#  include "include/core/SkPaint.h"
+#  include "include/core/SkPath.h"
+#  include "include/core/SkCanvas.h"
+#  include "include/effects/SkGradientShader.h"
+#pragma clang diagnostic pop
+
+
+#include "geometry.h"
+
+namespace UI {
+    class widget;
+    typedef std::shared_ptr<widget> widget_ptr;
+    
+    class widget 
+    {
+    public:
+        widget(const tr::rect& rect);
+        virtual ~widget();
+        virtual void update() = 0;
+        virtual bool render(SkCanvas* canvas) const = 0;
+        virtual bool handle_event(SDL_Event& evt, bool mouse_in_bounds) = 0;
+        virtual void message(std::any) {}
+        virtual void clear() {}
+
+        virtual void resize(int width, int height);
+        virtual const tr::rect& bounds() const { return m_rect; }
+        bool is_changed() const noexcept { return m_changed; }
+        int zorder() const noexcept { return m_zorder; }
+        void set_zorder(int zorder) { m_zorder = zorder; m_changed = true; }
+        auto operator<=>(const widget&) const;
+        auto operator<=>(widget_ptr) const;
+    protected:
+        void mark_changed(bool changed = true) const { m_changed = changed; }
+    private:
+        // Bounding rectangle of the widget
+        tr::rect m_rect;
+        int m_zorder{ 0 };
+        mutable bool m_changed{ false };
+    };
+}

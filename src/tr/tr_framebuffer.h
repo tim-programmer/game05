@@ -1,6 +1,9 @@
 #pragma once
 
 #include <string_view>
+
+#include "tr_shader.h"
+#include "tr_vertex.h"
 #include "tr_scope.h"
 
 namespace tr {
@@ -15,30 +18,35 @@ public:
     void resize(size_t width, size_t height);
     void apply() override;
     void unapply() override;
-    size_t width() const { return width_; }
-    float widthf() const { return static_cast<float>(width_); }
-    size_t height() const { return height_; }
-    float heightf() const { return static_cast<float>(height_); }
+    void render(shader_object& shader) const;
+    void set_clear_color(const glm::u8vec4& color) noexcept;
+    void set_clear_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) noexcept;
+    void set_clear_color(const glm::vec4& color) noexcept;
+    void set_clear_color(float r, float g, float b, float a = 1.0f) noexcept;
+    void set_buffer_clear(buffer_bits) noexcept;
+    void enable_depth_test(bool en = true) noexcept;
+    template<typename T = size_t> T width() const { return static_cast<T>(m_width); }
+    template<typename T = size_t> T height() const { return static_cast<T>(m_height); }
+    unsigned fbo_id() const noexcept;
 
     // moveable
     framebuffer(framebuffer&&) noexcept = default;
     framebuffer& operator=(framebuffer&&) noexcept = default;
 
-    // copyable
-    framebuffer(const framebuffer&) noexcept;
-    framebuffer& operator=(const framebuffer&) noexcept;
-
     friend class pipeline_factory;
 private:
-    static framebuffer create(std::string_view api, size_t width, size_t height);
-    explicit framebuffer(std::unique_ptr<framebuffer_impl> impl, size_t width, size_t height);
+    static framebuffer create(pipeline_factory& factory, size_t width, size_t height);
+    explicit framebuffer(pipeline_factory& engine, size_t width, size_t height);
+    void update_vertex_buffer();
     /// @brief Helper function to unbind the currently bound buffers.
     void unbind();
-    std::unique_ptr<framebuffer_impl> pimpl_{ };
+    std::unique_ptr<framebuffer_impl> m_pimpl{ nullptr };
     /// @brief Width of the frame buffer.
-    size_t width_{ 0 };
+    size_t m_width{ 0 };
     /// @brief Height of the frame buffer.
-    size_t height_{ 0 };
+    size_t m_height{ 0 };
+    /// @brief  The vertex object used to render the frame buffer.
+    vertex_object m_vto;
 };
 
 }

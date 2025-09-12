@@ -62,6 +62,11 @@ public:
 
     const_iterator begin() const { return const_iterator(*this); };
     const_iterator end() const { return const_iterator(*this, map_data_.size()); };
+
+    dungeon_map(const dungeon_map&) = default;
+    dungeon_map(dungeon_map&&) = default;
+    dungeon_map& operator=(const dungeon_map&) = default;
+    dungeon_map& operator=(dungeon_map&&) = default;
 private:
     // Map data, stored as a single vector for simplicity.
     std::vector<int> map_data_; 
@@ -73,11 +78,6 @@ private:
     std::vector<map_location> spawn_points_{ };
     // List of exit locations in the map.
     std::vector<map_location> exit_points_{ };
-
-    dungeon_map(const dungeon_map&) = default;
-    dungeon_map(dungeon_map&&) = default;
-    dungeon_map& operator=(const dungeon_map&) = default;
-    dungeon_map& operator=(dungeon_map&&) = default;
 };
 
 }

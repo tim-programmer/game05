@@ -90,13 +90,10 @@ namespace tr {
         };
     }
 
-    color_target::~color_target()
-    {
-    }
-
-    color_target::color_target(color_target_impl_ptr impl)
+    color_target::color_target(color_target_impl_ptr impl, const color_target_description& desc)
         : m_pimpl(std::move(impl))
     {
+        m_pimpl->update(desc);
     }
 
     void color_target::apply() const
@@ -109,12 +106,12 @@ namespace tr {
         m_pimpl->update(desc);
     }
 
-    color_target color_target::create(std::string_view pipeline)
+    color_target_ptr color_target::create(std::string_view api, const color_target_description& desc)
     {
-        if(pipeline == "opengl") {
-            return color_target(std::make_unique<gl_color_target_impl>());
+        if(api == "opengl") {
+            return std::shared_ptr<color_target>(new color_target(std::make_unique<gl_color_target_impl>(), desc));
         } else {
-            spdlog::critical("Unrecognised graphics pipeline given {}.", pipeline);
+            spdlog::critical("Unrecognised graphics pipeline given {}.", api);
             std::exit(1);
         }
     }

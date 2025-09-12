@@ -25,6 +25,7 @@ GLenum data_format_to_gl(data_format t)
         case data_format::UINT_11F_10F_10F_REV:  return GL_UNSIGNED_INT_10F_11F_11F_REV;
         case data_format::BGRA:                  return GL_BGRA;
         case data_format::MAT4:                  return GL_FLOAT;
+        case data_format::RGBA:                  return GL_RGBA;
     }
     spdlog::critical("Unable to convert from the given vertex format {}", static_cast<unsigned>(t));
     std::exit(1);
@@ -55,6 +56,7 @@ struct vertex_object_impl
     virtual void draw(bool indexed, size_t instance_count) = 0;
     virtual void update(vertex_object::update_type type, size_t index, const void* buffer, size_t count, size_t length) = 0;
     virtual void bind() const = 0;
+    virtual void set_primitive(primitive prim) = 0;
 };
 
 
@@ -141,6 +143,11 @@ struct gl_vertex_object_impl : public vertex_object_impl
             spdlog::critical("Unknown update type specified: {}", static_cast<unsigned>(type));
             std::exit(1);
         }
+    }
+
+    void set_primitive(primitive prim) override
+    {
+        m_primitive = primitive_to_gl(prim);
     }
 
     void bind() const override
@@ -523,6 +530,11 @@ void vertex_object::update(update_type type, size_t index, const void *buffer, s
         std::exit(1);
     }        
     m_pimpl->update(type, index, buffer, count, length);
+}
+
+void vertex_object::set_primitive(primitive prim)
+{
+    m_pimpl->set_primitive(prim);
 }
 
 

@@ -96,6 +96,8 @@ FetchContent_Declare(flecs
 )
 FetchContent_MakeAvailable(flecs)
 
+find_package(WebP REQUIRED)
+
 add_executable(${PROJECT_NAME} 
     ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.cpp
@@ -122,6 +124,7 @@ target_link_libraries(imgui-lib PUBLIC SDL3::SDL3)
 
 add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_camera.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_clip_scope.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_color.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_color_target.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_window.cpp
@@ -137,10 +140,17 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/utf8_decode.cpp
     ${CMAKE_CURRENT_LIST_DIR}/external/src/gl.c
     #${CMAKE_CURRENT_LIST_DIR}/external/src/gles2.c
+    
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui/user_interface.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.cpp
+
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.cpp
  )
-target_include_directories(tr INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src/tr)
-target_include_directories(tr PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/include)
-target_link_libraries(tr SDL3::SDL3-static SDL3_image::SDL3_image-static spdlog OpenGL::GL)
+target_include_directories(tr INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src/tr ${CMAKE_CURRENT_LIST_DIR}/src/ui)
+target_include_directories(tr PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/tr ${CMAKE_CURRENT_LIST_DIR}/external/include)
+target_link_libraries(tr SDL3::SDL3-static SDL3_image::SDL3_image-static spdlog OpenGL::GL skia png ${WebP_LIBRARIES} jpeg freetype)
 
 add_library(rl STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/rl/rl_map.cpp
@@ -162,6 +172,12 @@ target_compile_options(${PROJECT_NAME} PRIVATE
   $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
   $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
 )
+
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/libd)
+else()
+    target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/lib)
+endif()
 
 target_link_libraries(${PROJECT_NAME} 
     tr

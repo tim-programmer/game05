@@ -55,7 +55,7 @@ namespace tr {
 
     framebuffer pipeline_factory::create_framebuffer(size_t width, size_t height)
     {
-        return framebuffer::create(m_api, width, height);
+        return framebuffer::create(*this, width, height);
     }
 
     vertex_object pipeline_factory::create_vertex_object()
@@ -73,12 +73,23 @@ namespace tr {
         return texture_object::create_from_memory(m_api, data, width, height, channels, dfmt);
     }
 
+    texture_object_ptr pipeline_factory::create_empty_texture(size_t width, size_t height, tr::data_format dfmt)
+    {
+        // XXX fixme the 4 below
+        return texture_object::create_empty_texture(m_api, width, height, 4, dfmt);
+    }
+
     shader_map pipeline_factory::create_shaders(const nlohmann::json& cfg)
     {
         return shader_object::create(*this, cfg);
     }
 
-    shader_object& pipeline_factory::get_shader(std::string_view name)
+    shader_ptr pipeline_factory::create_shader(const std::string& program_name, const std::vector<std::map<std::string, std::string>>& shader_list)
+    {
+        return shader_object::create(*this, program_name, shader_list);
+    }
+
+    shader_ptr pipeline_factory::get_shader(std::string_view name)
     {
         if(m_shaders.empty()) {
             m_shaders = create_shaders(m_resources["shaders"]);
@@ -91,6 +102,16 @@ namespace tr {
             spdlog::critical("Shader with name '{}' was not found.", name);
             std::exit(1);
         }
+    }
+
+    color_target_ptr pipeline_factory::create_color_target(const color_target_description& desc)
+    {
+        return color_target::create(m_api, desc);
+    }
+
+    scoped_object_ptr pipeline_factory::create_clip_scope(float x1, float y1, float x2, float y2)
+    {
+        return clip_scope::create(*this, x1, y1, x2, y2);
     }
 
     std::vector<std::string> pipeline_factory::list_extensions()

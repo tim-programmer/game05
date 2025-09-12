@@ -5,6 +5,8 @@
 
 #include "nlohmann/json.hpp"
 
+#include "tr_clip_scope.h"
+#include "tr_color_target.h"
 #include "tr_framebuffer.h"
 #include "tr_shader.h"
 #include "tr_texture.h"
@@ -36,13 +38,17 @@ namespace tr {
 
         void load(std::string_view filename);
 
-        shader_object& get_shader(std::string_view name);
+        shader_ptr get_shader(std::string_view name);
 
         framebuffer create_framebuffer(size_t width, size_t height);
         texture_object_ptr create_texture(std::string_view filename, bool inverted = true);
+        texture_object_ptr create_empty_texture(size_t width, size_t height, tr::data_format dfmt);
         texture_object_ptr create_texture_from_memory(const std::vector<uint8_t>& data, size_t width, size_t height, size_t depth, tr::data_format dfmt);
         vertex_object create_vertex_object();
         window_object create_window(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen);
+        color_target_ptr create_color_target(const color_target_description& desc);
+        scoped_object_ptr create_clip_scope(float x1, float y1, float x2, float y2);
+        shader_ptr create_shader(const std::string& program_name, const std::vector<std::map<std::string, std::string>>& shader_list);
 
         const std::string& api_name() const { return m_api; }
 

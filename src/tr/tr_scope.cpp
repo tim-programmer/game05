@@ -11,13 +11,13 @@ scoped_object::~scoped_object()
 {
 }
 
-scope::scope(scoped_object& obj)
+scope_guard::scope_guard(scoped_object& obj)
     : obj_(obj)
 {
     obj_.apply();
 }
 
-scope::~scope()
+scope_guard::~scope_guard()
 {
     obj_.unapply();
 }

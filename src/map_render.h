@@ -7,11 +7,14 @@
 class map_render
 {
 public:
-    map_render(const rl::dungeon_map& map, const tr::font& font);
+    map_render(rl::dungeon_map& map, const tr::font& font);
     ~map_render();    
     void draw(tr::sprite_batcher_2d& renderer, float size);
+    bool is_updated() const { return m_update; }
+    void schedule_update() { m_update = true; }
+    void update_map(rl::dungeon_map& map);
 private:
-    const rl::dungeon_map& m_map;
+    rl::dungeon_map& m_map;
     const tr::font& m_font;
     float m_tile_w{ 0 };
     float m_tile_h{ 0 };

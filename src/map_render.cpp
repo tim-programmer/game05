@@ -2,15 +2,22 @@
 #include "map_render.h"
 #include "tr_util.h"
 
-map_render::map_render(const rl::dungeon_map& map, const tr::font& font)
+map_render::map_render(rl::dungeon_map& map, const tr::font& font)
     : m_map(map)
     , m_font(font)
 {
     m_tile_h = m_tile_w = m_font.pixel_scale();
+    m_update = true;
 }
 
 map_render::~map_render()
 {
+}
+
+void map_render::update_map(rl::dungeon_map& map)
+{
+    m_map = map;
+    m_update = true;
 }
 
 void map_render::draw(tr::sprite_batcher_2d& renderer, float size)
@@ -22,7 +29,8 @@ void map_render::draw(tr::sprite_batcher_2d& renderer, float size)
         last_size = size;
     }
 
-    if(m_update) {
+    //if(m_update) 
+    {
         m_update = false;
 
         const float tile_w = m_tile_w * size;
@@ -41,9 +49,8 @@ void map_render::draw(tr::sprite_batcher_2d& renderer, float size)
                     std::exit(1);
                 }
                 const tr::glyph& g = og.value();
-                glm::vec4 tex{ g.m_x1, g.m_y1, g.m_x2, g.m_y2 };
                 glm::vec4 baseline{ x, y, x, y };
-                renderer.push(baseline + g.m_position * size, tex, color);
+                renderer.push(baseline + g.m_position * size, g.m_tex_coords, color);
             } else if(tile == 1) { // rl::tile_type::wall
                 std::optional<tr::glyph> og = m_font.get_glyph('#');
                 if(!og.has_value()) {
@@ -51,9 +58,8 @@ void map_render::draw(tr::sprite_batcher_2d& renderer, float size)
                     std::exit(1);
                 }
                 const tr::glyph& g = og.value();
-                glm::vec4 tex{ g.m_x1, g.m_y1, g.m_x2, g.m_y2 };
                 glm::vec4 baseline{ x, y, x, y };
-                renderer.push(baseline + g.m_position * size, tex, color);
+                renderer.push(baseline + g.m_position * size, g.m_tex_coords, color);
             } else if(tile == -1) {
                 // skip. do nothing.
             }
