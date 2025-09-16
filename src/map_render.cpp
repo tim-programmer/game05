@@ -46,7 +46,7 @@ void map_render::draw(tr::sprite_batcher_2d& renderer, float size)
                 std::optional<tr::glyph> og = m_font.get_glyph('.');
                 if(!og.has_value()) {
                     spdlog::critical("no glyph for '.'");
-                    std::exit(1);
+                    throw std::runtime_error("");
                 }
                 const tr::glyph& g = og.value();
                 glm::vec4 baseline{ x, y, x, y };
@@ -55,7 +55,7 @@ void map_render::draw(tr::sprite_batcher_2d& renderer, float size)
                 std::optional<tr::glyph> og = m_font.get_glyph('#');
                 if(!og.has_value()) {
                     spdlog::critical("no glyph for '#'");
-                    std::exit(1);
+                    throw std::runtime_error("");
                 }
                 const tr::glyph& g = og.value();
                 glm::vec4 baseline{ x, y, x, y };

@@ -56,7 +56,7 @@ namespace tr {
 
             if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
                 spdlog::critical("Framebuffer was not complete.");
-                std::exit(1);
+                throw std::runtime_error("");
             }
         }
 
@@ -66,7 +66,7 @@ namespace tr {
         {
             if(m_fbo == 0) {
                 spdlog::critical("Trying to bind an invalid framebuffer object.");
-                std::exit(1);
+                throw std::runtime_error("");
             }
             glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
 
@@ -175,7 +175,7 @@ namespace tr {
             m_pimpl = std::unique_ptr<gl_framebuffer_impl>(new gl_framebuffer_impl(width, height));
         } else {
             spdlog::critical("Unrecognised graphics pipeline given {}.", engine.api_name());
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         unbind();

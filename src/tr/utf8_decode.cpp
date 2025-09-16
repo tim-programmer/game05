@@ -73,7 +73,31 @@ std::vector<uint32_t> utf8_to_cp(std::string_view str)
 
     if(state != UTF8_ACCEPT) {
         spdlog::critical("Invalid UTF-8 sequence");
-        std::exit(1);
+        throw std::runtime_error("");
     }
     return result;
+}
+
+
+std::string cp_to_utf8(const std::vector<uint32_t>& codepoints)
+{
+    std::string utf8;
+    for(auto cp : codepoints) {
+        if (cp <= 0x7F) {
+            utf8 += static_cast<char>(cp);
+        } else if (cp <= 0x7FF) {
+            utf8 += static_cast<char>((cp >> 6) | 0xC0);
+            utf8 += static_cast<char>((cp & 0x3F) | 0x80);
+        } else if (cp <= 0xFFFF) {
+            utf8 += static_cast<char>((cp >> 12) | 0xE0);
+            utf8 += static_cast<char>(((cp >> 6) & 0x3F) | 0x80);
+            utf8 += static_cast<char>((cp & 0x3F) | 0x80);
+        } else if (cp <= 0x10FFFF) {
+            utf8 += static_cast<char>((cp >> 18) | 0xF0);
+            utf8 += static_cast<char>(((cp >> 12) & 0x3F) | 0x80);
+            utf8 += static_cast<char>(((cp >> 6) & 0x3F) | 0x80);
+            utf8 += static_cast<char>((cp & 0x3F) | 0x80);
+        }
+    }
+    return utf8;
 }

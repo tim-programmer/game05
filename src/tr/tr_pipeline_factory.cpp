@@ -34,7 +34,7 @@ namespace tr {
 
         if(type == GL_DEBUG_TYPE_ERROR) {
             spdlog::critical("** GL ERROR ** source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
-            std::exit(1);
+            throw std::runtime_error("Fatal Open GL Error");
         } else {
             spdlog::debug("source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
         }
@@ -43,9 +43,19 @@ namespace tr {
     /// @note to future self, using braced initialisation of resources_ causes it to wrap the returned object as an json array
     // https://json.nlohmann.me/home/faq/#brace-initialization-yields-arrays
     pipeline_factory::pipeline_factory(std::string_view resource_file)
-        : m_resources(resource::load_json(resource_file))
+        : m_resource_file(resource_file) 
     {
+    }
+
+    void pipeline_factory::load()
+    {
+        m_resources = resource::load_json(m_resource_file);
         m_api = m_resources["api"].get<std::string>();
+    }
+
+    void pipeline_factory::destroy()
+    {
+        m_shaders.clear();
     }
 
     window_object pipeline_factory::create_window(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen)
@@ -100,7 +110,7 @@ namespace tr {
             return it->second;
         } else {
             spdlog::critical("Shader with name '{}' was not found.", name);
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 

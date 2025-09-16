@@ -8,12 +8,12 @@
 
 namespace tr {
 
-class window_object
+class window_object final
 {
 public:
     window_object();
     window_object(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen = false);
-    virtual ~window_object();
+    ~window_object();
     template<typename T = size_t> T width() const { return static_cast<T>(screen_width_); }
     template<typename T = size_t> T height() const { return static_cast<T>(screen_height_); } 
     void quit();
@@ -30,6 +30,9 @@ public:
     void set_render_hook(std::function<void(*)(SDL_Renderer*)> fn);
     const std::string& glsl_version() const { return glsl_version_; }
     void swap();
+
+    window_object& operator=(const window_object&) = default;
+    window_object& operator=(window_object&&) = default;
 private:
     void init();
     std::string caption_{ "Unamed Window" };
@@ -46,8 +49,6 @@ private:
 
     window_object(const window_object&) = delete;
     window_object(window_object&&) = delete;
-    window_object& operator=(const window_object&) = delete;
-    window_object& operator=(window_object&&) = delete;
 };
 
 }

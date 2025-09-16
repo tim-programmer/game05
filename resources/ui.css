@@ -1,0 +1,304 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Times New Roman', serif;
+    background: linear-gradient(135deg, #2c1810 0%, #1a0f08 100%);
+    color: #e6d4b7;
+    padding: 20px;
+    min-height: 100vh;
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 30px;
+    color: #d4af37;
+    text-shadow: 2px 2px 4px #000;
+    font-size: 2.5em;
+    letter-spacing: 2px;
+}
+
+.container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 20px;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+.ui-box {
+    background: rgba(0, 0, 0, 0.7);
+    padding: 20px;
+    border-radius: 8px;
+    position: relative;
+    min-height: 150px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.ui-box h3 {
+    color: #d4af37;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.ui-box p {
+    text-align: center;
+    font-size: 0.9em;
+    line-height: 1.4;
+}
+
+/* Medieval Stone */
+.stone-border {
+    border: 4px solid #8b7355;
+    border-image: repeating-linear-gradient(
+        45deg,
+        #8b7355 0px, #8b7355 5px,
+        #6d5a42 5px, #6d5a42 10px,
+        #4a3f32 10px, #4a3f32 15px
+    ) 4;
+    box-shadow: 
+        inset 0 0 20px rgba(0, 0, 0, 0.5),
+        0 0 20px rgba(139, 115, 85, 0.3);
+}
+
+.stone-border::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    right: -6px;
+    bottom: -6px;
+    border: 2px solid #4a3f32;
+    border-radius: 8px;
+    z-index: -1;
+}
+
+/* Ornate Gold */
+.gold-ornate {
+    border: 3px solid #d4af37;
+    background: radial-gradient(ellipse at center, rgba(212, 175, 55, 0.1) 0%, transparent 70%);
+    box-shadow: 
+        0 0 20px rgba(212, 175, 55, 0.4),
+        inset 0 0 20px rgba(212, 175, 55, 0.1);
+}
+
+.gold-ornate::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    right: -1px;
+    bottom: -1px;
+    border: 1px solid #ffdd44;
+    border-radius: 8px;
+    z-index: -1;
+}
+
+.gold-ornate::after {
+    content: '⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋ ⚜ ❋';
+    position: absolute;
+    top: -12px;
+    left: 0;
+    right: 0;
+    font-size: 8px;
+    color: #d4af37;
+    text-align: center;
+    overflow: hidden;
+    white-space: nowrap;
+    z-index: 1;
+}
+
+/* Magical Runes */
+.rune-border {
+    border: 2px solid #6a4c93;
+    background: radial-gradient(ellipse at center, rgba(106, 76, 147, 0.1) 0%, transparent 70%);
+    box-shadow: 
+        0 0 30px rgba(106, 76, 147, 0.5),
+        inset 0 0 20px rgba(106, 76, 147, 0.2);
+    animation: runeGlow 3s ease-in-out infinite alternate;
+}
+
+@keyframes runeGlow {
+    0% { box-shadow: 0 0 30px rgba(106, 76, 147, 0.5), inset 0 0 20px rgba(106, 76, 147, 0.2); }
+    100% { box-shadow: 0 0 40px rgba(106, 76, 147, 0.8), inset 0 0 30px rgba(106, 76, 147, 0.3); }
+}
+
+.rune-border::before {
+    content: 'ᚱᚢᚾᛖᛋ ᛟᚠ ᛈᛟᚹᛖᚱ';
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #2c1810;
+    padding: 0 10px;
+    color: #9d7bd8;
+    font-size: 12px;
+    letter-spacing: 2px;
+}
+
+/* Dark Iron */
+.iron-border {
+    border: 4px solid #3c3c3c;
+    background: linear-gradient(135deg, rgba(60, 60, 60, 0.1) 0%, rgba(30, 30, 30, 0.2) 100%);
+    box-shadow: 
+        inset 0 0 10px rgba(0, 0, 0, 0.8),
+        0 2px 10px rgba(0, 0, 0, 0.5);
+    position: relative;
+}
+
+.iron-border::before {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    right: -2px;
+    bottom: -2px;
+    border: 1px solid #666;
+    border-radius: 8px;
+    z-index: -1;
+}
+
+.iron-border::after {
+    content: '⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒ ⚒';
+    position: absolute;
+    bottom: -12px;
+    left: 0;
+    right: 0;
+    font-size: 10px;
+    color: #666;
+    text-align: center;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+/* Elven Elegance */
+.elven-border {
+    border: 2px solid #4a9;
+    background: linear-gradient(135deg, rgba(68, 170, 153, 0.1) 0%, transparent 70%);
+    box-shadow: 
+        0 0 25px rgba(68, 170, 153, 0.3),
+        inset 0 0 15px rgba(68, 170, 153, 0.1);
+    border-radius: 15px;
+    position: relative;
+}
+
+.elven-border::before {
+    content: '◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦ ❋ ◦';
+    position: absolute;
+    top: -8px;
+    left: 0;
+    right: 0;
+    font-size: 8px;
+    color: #4a9;
+    text-align: center;
+    background: #2c1810;
+    padding: 0 20px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.elven-border::after {
+    content: '';
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    border: 1px solid rgba(68, 170, 153, 0.3);
+    border-radius: 10px;
+    z-index: -1;
+}
+
+/* Demonic Fire */
+.fire-border {
+    border: 3px solid #c41e3a;
+    background: radial-gradient(ellipse at center, rgba(196, 30, 58, 0.2) 0%, rgba(139, 0, 0, 0.1) 70%);
+    box-shadow: 
+        0 0 30px rgba(196, 30, 58, 0.6),
+        inset 0 0 20px rgba(196, 30, 58, 0.2);
+    animation: fireFlicker 2s ease-in-out infinite alternate;
+}
+
+@keyframes fireFlicker {
+    0% { 
+        box-shadow: 0 0 30px rgba(196, 30, 58, 0.6), inset 0 0 20px rgba(196, 30, 58, 0.2);
+        border-color: #c41e3a;
+    }
+    50% {
+        box-shadow: 0 0 35px rgba(255, 69, 0, 0.7), inset 0 0 25px rgba(255, 69, 0, 0.3);
+        border-color: #ff4500;
+    }
+    100% { 
+        box-shadow: 0 0 40px rgba(255, 140, 0, 0.8), inset 0 0 30px rgba(255, 140, 0, 0.2);
+        border-color: #ff8c00;
+    }
+}
+
+.fire-border::before {
+    content: '🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥';
+    position: absolute;
+    top: -12px;
+    left: 0;
+    right: 0;
+    font-size: 10px;
+    text-align: center;
+    background: #2c1810;
+    padding: 0 20px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+/* Ancient Scroll */
+.scroll-border {
+    border: 3px solid #d2b48c;
+    background: 
+        linear-gradient(135deg, rgba(210, 180, 140, 0.1) 0%, transparent 70%),
+        repeating-linear-gradient(
+            0deg,
+            transparent 0px,
+            rgba(210, 180, 140, 0.05) 1px,
+            transparent 2px
+        );
+    box-shadow: 
+        inset 0 0 20px rgba(210, 180, 140, 0.2),
+        0 2px 10px rgba(0, 0, 0, 0.3);
+    border-radius: 3px;
+}
+
+.scroll-border::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    right: -1px;
+    bottom: -1px;
+    border: 1px solid #8b7355;
+    border-radius: 3px;
+    z-index: -1;
+}
+
+/* Crystal/Gem */
+.crystal-border {
+    border: 2px solid #87ceeb;
+    background: 
+        radial-gradient(ellipse at top left, rgba(135, 206, 235, 0.2) 0%, transparent 50%),
+        radial-gradient(ellipse at bottom right, rgba(106, 90, 205, 0.2) 0%, transparent 50%);
+    box-shadow: 
+        0 0 25px rgba(135, 206, 235, 0.4),
+        inset 0 0 15px rgba(135, 206, 235, 0.1);
+    clip-path: polygon(0% 15%, 15% 0%, 85% 0%, 100% 15%, 100% 85%, 85% 100%, 15% 100%, 0% 85%);
+    animation: crystalShimmer 4s ease-in-out infinite;
+}
+
+@keyframes crystalShimmer {
+    0%, 100% { border-color: #87ceeb; }
+    25% { border-color: #6a5acd; }
+    50% { border-color: #9370db; }
+    75% { border-color: #4169e1; }
+}

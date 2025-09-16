@@ -6,6 +6,12 @@
 #include "widget.h"
 
 namespace UI {
+    
+    struct text_widget_desc
+    {
+        float m_font_size;
+        glm::u8vec4 m_font_color;
+    };
 
     class text_widget : public widget
     {
@@ -19,12 +25,13 @@ namespace UI {
         void clear() override;
     private:
         std::vector<std::string> m_text;
-        float m_font_size{ 18.0f };
-        glm::u8vec4 m_font_color{ 255, 255, 255, 255 };
+        float m_font_size{ 48.0f };
+        glm::u8vec4 m_font_color{ 0xe6, 0xd4, 0xb7, 255 }; // #e6d4b7;
         // cached line height fudge
         float m_line_height{ 0.0f };
         // cached font height fudge
         float m_x_height{ 0.0f };
         int m_scroll_pos{ 0 };
+        SkFont m_font;
     };
 }

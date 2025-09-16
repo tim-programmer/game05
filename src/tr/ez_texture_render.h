@@ -18,7 +18,7 @@ namespace tr {
             glm::vec2 tex;
         };
 
-        explicit ez_texture_renderer(tr::pipeline_factory& graphics_engine)
+        explicit ez_texture_renderer(tr::pipeline_factory& graphics_engine, bool texture_invert = false)
             : m_vto(graphics_engine.create_vertex_object())
         {
             tr::vertex_format_list_t vertex_fmt{
@@ -32,10 +32,10 @@ namespace tr {
             m_vto.build(false);
 
             const float verticies[] = {
-                -1.0f,  1.0f, 0.0f, 1.0f,
-                -1.0f, -1.0f, 0.0f, 0.0f,
-                1.0f,  1.0f, 1.0f, 1.0f,
-                1.0f, -1.0f, 1.0f, 0.0f,
+                -1.0f,  1.0f, 0.0f, texture_invert ? 0.f : 1.0f,
+                -1.0f, -1.0f, 0.0f, texture_invert ? 1.f : 0.0f,
+                1.0f,  1.0f, 1.0f, texture_invert ? 0.f : 1.0f,
+                1.0f, -1.0f, 1.0f, texture_invert ? 1.f : 0.0f,
             };
 
             m_vto.update(tr::vertex_object::update_type::vertex, 0, verticies, 4, sizeof(ez_verticies));
@@ -52,8 +52,8 @@ namespace tr {
                 shader_list.emplace_back(vs);
                 shader_list.emplace_back(fs);
                 m_shader = graphics_engine.create_shader("ez_texture_shader", shader_list);
-                m_tex_uniform_id = m_shader->get_uniform_id("texture1");
-            }
+            } 
+            m_tex_uniform_id = m_shader->get_uniform_id("texture1");
         }
 
         ~ez_texture_renderer() = default;
@@ -67,7 +67,7 @@ namespace tr {
             m_vto.draw();
         }
 
-        void release()
+        void destroy()
         {
             m_shader.reset();
         }

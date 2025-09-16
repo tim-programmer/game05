@@ -29,21 +29,21 @@ std::vector<uint8_t> load_binary(std::string_view filename)
     std::error_code ec;
     if(!fs::exists(p, ec)) {
         spdlog::critical("File \"{}\" does not exist.", p.string());
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     // determine size of the file.
     const size_t f_size = fs::file_size(p, ec);
     if(ec) {
         spdlog::critical("Unable to determine size of file \"{}\"", p.string());
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     std::vector<uint8_t> vec;
     std::ifstream f{ p, std::ios::in | std::ios::binary };
     if(!f.is_open() || f.bad()) {
         spdlog::critical("File \"{}\" could not be opened or was bad.", p.string());
-        std::exit(1);
+        throw std::runtime_error("");
     }
     // Clear skipping whitespace
     f.unsetf(std::ios::skipws);
@@ -66,7 +66,7 @@ std::string load(std::string_view filename)
     std::error_code ec;
     if(!fs::exists(p, ec)) {
         spdlog::critical("File \"{}\" does not exist.", p.string());
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     std::ifstream f{ p };
@@ -82,7 +82,7 @@ nlohmann::json load_json(std::string_view filename)
         return nlohmann::json::parse(load(filename));
     } catch(std::exception& e) {
         spdlog::critical("Error parsing json file \"{}\". Error was: {}", filename, e.what());
-        std::exit(1);
+        throw std::runtime_error("");
     }
 }
 
@@ -120,7 +120,7 @@ bool write_json(std::string_view filename, const nlohmann::json& json, bool over
             p = fs::path(resource_path) / filename;
         } else {
             spdlog::critical("No resource path set. Will only write files('{}') relative to the resource path.", filename);
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 
@@ -150,7 +150,7 @@ bool write_binary(std::string_view filename, const std::vector<uint8_t>& data)
         p = fs::path(resource_path) / filename;
     } else {
         spdlog::critical("No resource path set. Will only write files('{}') relative to the resource path.", filename);
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     try {

@@ -72,7 +72,7 @@ void file_notifier::operator()(std::stop_token stoken)
 
     if(inotify_fd == -1) {
         spdlog::critical("inotify_init failed to return a valid handle. Resource issues?");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 #endif
 
@@ -93,7 +93,7 @@ void file_notifier::operator()(std::stop_token stoken)
             fmt::print("nbytes: {}({}), event.mask: {}, event.wd: {}, event.len: {}, event.name: {}\n", nbytes, sizeof(event), event->mask, event->wd, event->len, std::string(event->name, event->len));
             if(nbytes < 0) {
                 spdlog::error("error on read from inotify: {} {}", strerror(errno), errno);
-                std::exit(1);
+                throw std::runtime_error("");
             }
             if(nbytes == sizeof(event)) {
                 fmt::print("event {}\n", watched_file_map[event->wd]);

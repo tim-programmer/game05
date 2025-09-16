@@ -28,6 +28,11 @@ void SkiaInstance::Flush()
     // not strictly nescessary, but keeping it for consistency.
 }
 
+void SkiaInstance::Shutdown()
+{
+    // not strictly nescessary, but keeping it for consistency.
+}
+
 SkiaInstance::Surface::Surface(int width, int height)
 {
     const SkImageInfo info{ SkImageInfo::MakeN32Premul(width, height) };
@@ -36,7 +41,7 @@ SkiaInstance::Surface::Surface(int width, int height)
     m_surface = SkSurfaces::WrapPixels(info, &m_pixel_buffer[0], info.minRowBytes());
     if(!m_surface) {
         spdlog::critical("surface was null");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 }
 
@@ -54,7 +59,7 @@ void SkiaInstance::Surface::Resize(int width, int height)
     m_surface = SkSurfaces::WrapPixels(info, &m_pixel_buffer[0], info.minRowBytes());
     if(!m_surface) {
         spdlog::critical("surface was null");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 }
 
@@ -66,13 +71,13 @@ void SkiaInstance::Surface::Resize(int width, int height)
 //     m_interface = MakeGLADInterface();
 //     if(!m_interface) {
 //         spdlog::critical("GrGLMakeNativeInterface() returned null\n");
-//         std::exit(1);
+//         throw std::runtime_error("");
 //     }
     
 //     m_context = GrDirectContexts::MakeGL(m_interface);
 //     if(!m_context) {
 //         spdlog::critical("GrDirectContext returned null\n");
-//         std::exit(1);
+//         throw std::runtime_error("");
 //     }
 // }
 
@@ -83,7 +88,7 @@ void SkiaInstance::Surface::Resize(int width, int height)
 //     auto surface = SkSurfaces::RenderTarget(m_context.get(), skgpu::Budgeted::kNo, info);
 //     if(!surface) {
 //         spdlog::critical("SkSurfaces::RenderTarget returned null\n");
-//         std::exit(1);
+//         throw std::runtime_error("");
 //     }
 //     return surface;
 // }

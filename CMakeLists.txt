@@ -9,6 +9,7 @@ set(CMAKE_C_STANDARD 23)
 set(BUILD_SHARED_LIBS FALSE)
 
 find_package(OpenGL REQUIRED)
+find_package(Fontconfig REQUIRED)
 
 set(FETCHCONTENT_QUIET FALSE)
 include(FetchContent)
@@ -56,13 +57,15 @@ FetchContent_Declare(argpase
 )
 FetchContent_MakeAvailable(argpase)
 
-FetchContent_Declare(gtest
+FetchContent_Declare(googletest
     GIT_REPOSITORY https://github.com/google/googletest.git
     GIT_TAG        v1.17.0
     GIT_SHALLOW    TRUE
     GIT_PROGRESS   TRUE
 )
-FetchContent_MakeAvailable(gtest)
+# For Windows: Prevent overriding the parent project's compiler/linker settings
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(googletest)
 
 FetchContent_Declare(glm
     GIT_REPOSITORY https://github.com/g-truc/glm.git
@@ -96,10 +99,19 @@ FetchContent_Declare(flecs
 )
 FetchContent_MakeAvailable(flecs)
 
+include(FetchContent)
+FetchContent_Declare(
+  cpptrace
+  GIT_REPOSITORY https://github.com/jeremy-rifkin/cpptrace.git
+  GIT_TAG        v1.0.4
+)
+FetchContent_MakeAvailable(cpptrace)
+
 find_package(WebP REQUIRED)
 
 add_executable(${PROJECT_NAME} 
     ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/app.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.cpp
 )
@@ -145,12 +157,26 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.cpp
-
     ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.cpp
+
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_lexer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.cpp
  )
 target_include_directories(tr INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src/tr ${CMAKE_CURRENT_LIST_DIR}/src/ui)
 target_include_directories(tr PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/tr ${CMAKE_CURRENT_LIST_DIR}/external/include)
-target_link_libraries(tr SDL3::SDL3-static SDL3_image::SDL3_image-static spdlog OpenGL::GL skia png ${WebP_LIBRARIES} jpeg freetype)
+target_link_libraries(tr 
+    SDL3::SDL3-static 
+    SDL3_image::SDL3_image-static 
+    spdlog 
+    OpenGL::GL 
+    skia 
+    png 
+    ${WebP_LIBRARIES} 
+    jpeg 
+    freetype 
+    cpptrace::cpptrace 
+    Fontconfig::Fontconfig
+)
 
 add_library(rl STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/rl/rl_map.cpp
@@ -174,8 +200,12 @@ target_compile_options(${PROJECT_NAME} PRIVATE
 )
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    #link_directories(${CMAKE_CURRENT_LIST_DIR}/external/libd)
+    target_link_directories(tr PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/libd)
     target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/libd)
 else()
+    #link_directories(${CMAKE_CURRENT_LIST_DIR}/external/lib)
+    target_link_directories(tr PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/lib)
     target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/lib)
 endif()
 
@@ -184,10 +214,35 @@ target_link_libraries(${PROJECT_NAME}
     rl
     argparse
     assimp
-    gtest
+    GTest::gtest
     spdlog   
     imgui-lib
     glm
     flecs::flecs_static
     SDL3::SDL3-static
 )
+
+# Needed for shared library builds on windows:  copy cpptrace.dll to the same directory as the
+# executable for your_target
+if(WIN32)
+  add_custom_command(
+    TARGET your_target POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    $<TARGET_FILE:cpptrace::cpptrace>
+    $<TARGET_FILE_DIR:your_target>
+  )
+endif()
+
+# enable_testing()
+
+# add_test(NAME ${PROJECT_NAME}_test COMMAND ${PROJECT_NAME})
+
+# file(WRITE null.cpp "")
+# add_executable(tr_main_test null.cpp)
+# target_link_libraries(tr_main_test 
+#     -Wl,--whole-archive 
+#     tr 
+#     -Wl,--no-whole-archive 
+#     gtest gtest_main
+# )
+# add_test(NAME tr_test COMMAND tr_main_test)

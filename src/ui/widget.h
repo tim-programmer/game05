@@ -11,6 +11,9 @@
 #include "include/core/SkImage.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
+#include "include/core/SkTextBlob.h"
+#include "include/core/SkTypeface.h"
+#include "include/core/SkFontMgr.h"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnested-anon-types"
 #  include "include/core/SkPaint.h"
@@ -42,8 +45,8 @@ namespace UI {
         bool is_changed() const noexcept { return m_changed; }
         int zorder() const noexcept { return m_zorder; }
         void set_zorder(int zorder) { m_zorder = zorder; m_changed = true; }
-        auto operator<=>(const widget&) const;
-        auto operator<=>(widget_ptr) const;
+        auto operator<=>(const widget& other) const { return m_zorder <=> other.m_zorder; };
+        auto operator<=>(widget_ptr other) const { return widget::operator<=>(*other); }
     protected:
         void mark_changed(bool changed = true) const { m_changed = changed; }
     private:
@@ -52,4 +55,14 @@ namespace UI {
         int m_zorder{ 0 };
         mutable bool m_changed{ false };
     };
+
+    static inline bool operator<(const widget& lhs, const widget& rhs)
+    {
+        return lhs.operator<=>(rhs) < 0;
+    }
+
+    static inline bool operator<(widget_ptr lhs, widget_ptr rhs)
+    {
+        return lhs->operator<=>(rhs) < 0;
+    }
 }

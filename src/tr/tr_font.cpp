@@ -47,7 +47,7 @@ std::unordered_map<char32_t, int> map_index_to_codepoints(const stbtt_fontinfo& 
                     const int idx = range_offset/2 + (cp - start_code);
                     if(idx < 0) {
                         spdlog::critical("Invalid index calculation");
-                        std::exit(1);
+                        throw std::runtime_error("");
                     }
                     const stbtt_uint16 glyph_id = ttUSHORT(idRangeOffset + n * 2 + idx * 2);
                     if(glyph_id == 0) {
@@ -74,7 +74,7 @@ std::unordered_map<char32_t, int> map_index_to_codepoints(const stbtt_fontinfo& 
         }
     } else {
         spdlog::critical("Expected format 4, 12 or 13 for cmap table, got {}", format);
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     return result;
@@ -90,7 +90,7 @@ namespace tr {
         int error = stbtt_InitFont(&font_info, font_data.data(), stbtt_GetFontOffsetForIndex(font_data.data(), 0));
         if(error == 0) {
             spdlog::critical("Unable to initialise font engine for '{}'", font_name);
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         fo.m_pixel_scale = pixel_scale;
@@ -221,7 +221,7 @@ namespace tr {
 
         if(!packing_successful) {
             spdlog::critical("Unable to pack all glyphs into {}x{} surface", surface_n, surface_n);
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         fo.m_surface_n = surface_n;
@@ -424,12 +424,12 @@ namespace tr {
         auto it = m_cp_to_glyph_index.find(cp);
         if(it == m_cp_to_glyph_index.end()) {
             spdlog::critical("Unable to map codepoint {}", cp);
-            std::exit(1);
+            throw std::runtime_error("");
         }
         const int glyph_index = it->second;
         if(m_glyphs.find(glyph_index) == m_glyphs.end()) {
             spdlog::critical("Unable to find glyph {}", cp);
-            std::exit(1);
+            throw std::runtime_error("");
         } 
         const glyph& g = m_glyphs.at(glyph_index);
 

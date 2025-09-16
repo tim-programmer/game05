@@ -51,6 +51,9 @@ namespace tr {
         template<typename S = value_type> S width() const { return static_cast<S>(m_x2 - m_x1 + 1); }
         template<typename S = value_type> S height() const { return static_cast<S>(m_y2 - m_y1 + 1); }
 
+        template<typename S = value_type> S mid_x() const { return static_cast<S>((m_x2 - m_x1) / 2.0); }
+        template<typename S = value_type> S mid_y() const { return static_cast<S>((m_y2 - m_y1) / 2.0); }
+
         glm::vec4 as_vec4() const { return glm::vec4{ x1<float>(), y1<float>(), x2<float>(), y2<float>() }; };
 
         rect inset(int amount) const { return rect{ m_x1 + amount, m_y1 + amount, m_x2 - amount, m_y2 - amount }; }

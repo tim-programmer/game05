@@ -51,7 +51,7 @@ namespace tr
                 case texture_object::swizzles::ONE:     return GL_ONE;
                 default:
                     spdlog::critical("Unrecognised swizzle given {}.", static_cast<int>(swizzle));
-                    std::exit(1);
+                    throw std::runtime_error("");
                 break;
             }
         }
@@ -85,7 +85,7 @@ namespace tr
             m_format = convert_channels(channels);
             if(m_format == GL_INVALID_ENUM) {
                 spdlog::critical("Failed to create empty opengl texture.");
-                std::exit(1);
+                throw std::runtime_error("");
             }
 
             // XXX deal with this later.
@@ -141,12 +141,12 @@ namespace tr
 
             if(xoffs >= m_width || yoffs >= m_height || xoffs < 0 || yoffs < 0) {
                 spdlog::critical("Invalid texture offset: ({}, {}), texture size: ({}, {})", xoffs, yoffs, m_width, m_height);
-                std::exit(1);
+                throw std::runtime_error("");
             }
 
             if(m_format == GL_INVALID_ENUM) {
                 spdlog::critical("Unsupported texture format 0x{:04x}", m_format);
-                std::exit(1);
+                throw std::runtime_error("");
             }
 
             bind();
@@ -215,7 +215,7 @@ namespace tr
         const bool load_result = m_pimpl->load(data.data(), width, height, channels, dfmt);
         if(!load_result) {
             spdlog::critical("Failed to create texture from memory.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 
@@ -239,7 +239,7 @@ namespace tr
         const bool result = m_pimpl->create(m_width, m_height, channels, dfmt);
         if(!result) {
             spdlog::critical("Failed to create empty texture.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 
@@ -249,7 +249,7 @@ namespace tr
         bool load_result{ load_from_file(filename, inverted) };
         if(!load_result) {
             spdlog::critical("Failed to load texture '{}'", filename);
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 
@@ -261,7 +261,7 @@ namespace tr
     {
         if(m_pimpl == nullptr) {
             spdlog::critical("implementation was null in texture object.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
         m_pimpl->bind();
     }
@@ -270,7 +270,7 @@ namespace tr
     {
         if(m_pimpl == nullptr) {
             spdlog::critical("implementation was null in texture object.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         // load file data
@@ -286,7 +286,7 @@ namespace tr
 
         if(!img_data) {
             spdlog::critical("Error processing image data.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         m_width  = static_cast<size_t>(width);
@@ -321,7 +321,7 @@ namespace tr
     {
         if(m_pimpl == nullptr) {
             spdlog::critical("implementation was null in texture object.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
         
         m_pimpl->destroy();
@@ -346,7 +346,7 @@ namespace tr
             return std::make_shared<texture_object>(texture_object(std::move(impl), filename, inverted));
         } else {
             spdlog::critical("Unrecognised graphics pipeline given {}.", api);
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 
@@ -357,7 +357,7 @@ namespace tr
             return std::make_shared<texture_object>(texture_object(std::move(impl), data, width, height, channels, dfmt));
         } else {
             spdlog::critical("Unrecognised graphics pipeline given {}.", api);
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 
@@ -368,7 +368,7 @@ namespace tr
             return std::make_shared<texture_object>(texture_object(std::move(impl), width, height, channels, dfmt));
         } else {
             spdlog::critical("Unrecognised graphics pipeline given {}.", api);
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 

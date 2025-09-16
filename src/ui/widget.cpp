@@ -28,14 +28,4 @@ namespace UI {
     void widget::resize(int, int)
     {
     }
-
-    auto widget::operator<=>(const widget& other) const
-    {
-        return m_zorder <=> other.m_zorder;
-    }
-
-    auto widget::operator<=>(widget_ptr other) const
-    {
-        return widget::operator<=>(*other);
-    }
 }

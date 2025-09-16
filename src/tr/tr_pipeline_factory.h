@@ -36,7 +36,8 @@ namespace tr {
         pipeline_factory(std::string_view resource_file);
         ~pipeline_factory() = default;
 
-        void load(std::string_view filename);
+        void load();
+        void destroy();
 
         shader_ptr get_shader(std::string_view name);
 
@@ -60,10 +61,11 @@ namespace tr {
         // Helper functions to return all the graphics API extensions that are active
         std::vector<std::string> list_extensions();
     private:
-        pipeline_factory() = delete;
+        pipeline_factory() = delete;       
         shader_map create_shaders(const nlohmann::json& cfg);
-        std::string m_api{ };
-        shader_map m_shaders{ };
+        std::string m_resource_file;
+        std::string m_api;
+        shader_map m_shaders;
         nlohmann::json m_resources;
     };
 }

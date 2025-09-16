@@ -5,8 +5,10 @@
 #include <vector>
 
 #include "tr_pipeline_factory.h"
+#include "ez_texture_render.h"
 #include "geometry.h"
 
+#include "skia_instance.h"
 #include "widget.h"
 
 namespace UI {
@@ -15,6 +17,7 @@ namespace UI {
     {
         glm::u8vec4 m_color;
         float m_thickness;
+        float m_border_radius;
     };
 
     class user_interface
@@ -25,19 +28,18 @@ namespace UI {
 
         bool handle_event(SDL_Event& evt);
         void update();
-        void render(tr::shader_object& shader);
+        void render();
         void resize(int width, int height);
+        void destroy();
 
         // Factory function to create widgets.
         widget_ptr create_widget(std::string_view name, const tr::rect& rect, int zorder = 0, std::any param = std::any{ });
     private:
-        tr::pipeline_factory& m_pipeline_factory;
         std::vector<widget_ptr> m_widgets;
-        std::vector<uint32_t> m_ui_buffer;
         tr::texture_object_ptr m_tex;
         /// @brief  The vertex object used to render the frame buffer.
-        tr::vertex_object m_vto;
-        sk_sp<SkSurface> m_surface;
+        std::unique_ptr<tr::ez_texture_renderer> m_ez_render;
+        SkiaInstance::SurfacePtr m_surface;
         int m_width{ 0 };
         int m_height{ 0 };
     };

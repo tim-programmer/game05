@@ -1,7 +1,12 @@
 #pragma once
 
+#include <cstdint>
+#include <stdexcept>
 #include <concepts>
 #include <type_traits>
+
+#include <spdlog/spdlog.h>
+#include <cpptrace/cpptrace.hpp>
 
 namespace tr {
 
@@ -29,4 +34,13 @@ T constrain_angle(T angle)
     return angle;
 }
 
+}
+
+template <typename... Args>
+static inline void log_throw(fmt::format_string<Args...> fmt, Args &&...args)
+{
+    auto formatted_msg = fmt::format(fmt, std::forward<Args>(args)...);
+    spdlog::critical(formatted_msg);
+    cpptrace::generate_trace().print();
+    throw std::runtime_error(formatted_msg);
 }

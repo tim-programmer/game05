@@ -11,17 +11,17 @@ glm::mat4 camera_create_ortho(float left, float right, float bottom, float top, 
 {
     if(are_equal(z_near, z_far)) {
         spdlog::critical("camera_create_ortho_off_center near and far are equal, would divide by zero.");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     if(are_equal(top, bottom)) {
         spdlog::critical("camera_create_ortho_off_center top and bottom are equal, would divide by zero.");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     if(are_equal(right, left)) {
         spdlog::critical("camera_create_ortho_off_center right and left are equal, would divide by zero.");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     return glm::ortho(left, right, bottom, top, z_near, z_far);

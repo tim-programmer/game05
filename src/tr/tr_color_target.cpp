@@ -34,7 +34,7 @@ namespace tr {
                 case blend_factor::src_alpha_saturate:          return GL_SRC_ALPHA_SATURATE;
             }
             spdlog::critical("Unknwon blend factor. {}", static_cast<int>(bf));
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         GLenum gl_convert_blend_op(blend_op op)
@@ -47,7 +47,7 @@ namespace tr {
                 case blend_op::max:                 return GL_MAX;
             }
             spdlog::critical("Unknown blend operation. {}", static_cast<int>(op));
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         struct gl_color_target_impl final : public color_target_impl
@@ -112,7 +112,7 @@ namespace tr {
             return std::shared_ptr<color_target>(new color_target(std::make_unique<gl_color_target_impl>(), desc));
         } else {
             spdlog::critical("Unrecognised graphics pipeline given {}.", api);
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 

@@ -48,7 +48,7 @@ namespace tr {
             return scoped_object_ptr{ new clip_scope(std::unique_ptr<clip_scope::impl>(new gl_clip_scope), x1, y1, x2, y2) };
         } else {
             spdlog::critical("unrecognised api specified '{}'", engine.api_name());
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 }

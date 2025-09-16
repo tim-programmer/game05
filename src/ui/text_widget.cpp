@@ -4,29 +4,62 @@
 
 #include "text_widget.h"
 
+#ifdef SK_BUILD_FOR_WIN
+    #include "include/ports/SkTypeface_win.h"
+#elif defined(SK_BUILD_FOR_MAC)
+    #include "include/ports/SkFontMgr_mac_ct.h"
+#elif defined(SK_BUILD_FOR_UNIX)
+    #include "include/ports/SkFontMgr_fontconfig.h"
+#endif
+#include "include/ports/SkFontScanner_FreeType.h"
+
+namespace {
+    sk_sp<SkFontMgr> createFontManager()
+    {
+#ifdef SK_BUILD_FOR_WIN
+        return SkFontMgr_New_DirectWrite();
+#elif defined(SK_BUILD_FOR_MAC)
+        return SkFontMgr_New_CoreText(nullptr);
+#elif defined(SK_BUILD_FOR_UNIX)
+        return SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType());
+#else
+        // Fallback - you might need to implement your own or use a different approach
+        return nullptr;
+#endif
+    }
+}
+
 namespace UI {
 
     text_widget::text_widget(const tr::rect& rect, std::any)
         : widget(rect)
     {
-        std::string font_file{ "fonts/roboto/Roboto-VariableFont_wdth,wght.ttf" };
+        // std::string font_file1{ "fonts/roboto/Roboto-VariableFont_wdth,wght.ttf" };
+        // auto font_data = tr::resource::load_binary(font_file1);
+
+        std::string font_file{ "fonts/casual-dragon/casual-dragon-monospaced.otf" };
         auto font_data = tr::resource::load_binary(font_file);
-        // if(tvg::Text::load("Roboto", reinterpret_cast<const char*>(font_data.data()), font_data.size(), "ttf", true) != tvg::Result::Success) {
-        //     spdlog::critical("Unable to load font file '{}'.", font_file);
-        //     std::exit(1);
-        // }
 
-        // // Estimate the height of a line of text
-        // auto text = tvg::Text::gen();
-        // text->font("Roboto");
-        // text->size(m_font_size);
-        // text->text("XXXXXXXXXXX");
-        // float bbx, bby, bbw, bbh;
-        // text->bounds(&bbx, &bby, &bbw, &bbh);
+        auto font_mgr{ createFontManager() };
 
-        // Rough calculate the height of one line of text.
-        m_line_height = m_font_size / 2.0f;
-        // m_x_height = bbh;
+        sk_sp<SkData> data = SkData::MakeWithCopy(font_data.data(), font_data.size());
+        sk_sp<SkTypeface> typeface = font_mgr->makeFromData(data);
+
+        if(typeface) {
+            m_font.setTypeface(typeface);
+            m_font.setSize(m_font_size);
+            m_font.setEdging(SkFont::Edging::kAntiAlias);
+
+            m_line_height = m_font.getMetrics(nullptr);
+            m_x_height = 0;
+
+            // This is to manually release the reference, afteer makeFromData() was called as per api docs.
+            typeface->unref();
+        } else {
+            // typeface = SkTypeface:::makeDefault();
+            spdlog::critical("Unable to create typeface from font data.");
+            throw std::runtime_error("Unable to create typeface from font data.");
+        }
     }
 
     text_widget::~text_widget()
@@ -38,33 +71,34 @@ namespace UI {
     {
     }
 
-    bool text_widget::render(SkCanvas* ) const
+    bool text_widget::render(SkCanvas* canvas) const
     {
         if(is_changed()) {
+            spdlog::debug("Render text widget");
             // Calculate how many lines of text we can fit in the bounding rect.
-            const int lines_showable = (bounds().height<float>() / (m_x_height + m_line_height)) + 1;
+            const int lines_showable = (bounds().height<float>() / (m_x_height + m_line_height)) + 2;
 
             const int start_pos = static_cast<int>(m_text.size()) > lines_showable ? static_cast<int>(m_text.size()) - lines_showable : 0;
 
-            // float y = bounds().bottom<float>();
+            float y = bounds().bottom<float>();
 
             for(int n = static_cast<int>(m_text.size()) - 1; n != start_pos; --n) {
-                // const auto& msg = m_text[n];
+                const auto& msg = m_text[n];
 
-                // auto text = tvg::Text::gen();
-                // text->font("Roboto");
-                // // Set left/bottom as alignment.
-                // text->align( 0.0f, 1.0f);
+                SkPaint paint;
+                paint.setARGB(m_font_color.a, m_font_color.r, m_font_color.g, m_font_color.b);
 
-                // text->layout(10.0f /* bounds().width<float>() */, 0);
-                // text->translate(bounds().left<float>(), y);
-                // text->size(m_font_size);
-                // text->text(msg.c_str());
-                // text->fill(m_font_color.r, m_font_color.g, m_font_color.b);
-                // // text->bounds
-                // canvas->push(text);
+                canvas->save();
+                canvas->clipRect(SkRect::MakeLTRB(
+                    bounds().x1<float>(),
+                    bounds().y1<float>(),
+                    bounds().x2<float>(),
+                    bounds().y2<float>()
+                ));
+                canvas->drawString(msg.c_str(), bounds().left<float>(), y, m_font, paint);
+                canvas->restore();
 
-                // y -= m_x_height + m_line_height;
+                y -= m_x_height + m_line_height;
             }
 
             mark_changed(false);
@@ -91,7 +125,7 @@ namespace UI {
 
         if(!param.has_value()) {
             spdlog::critical("text_widget::message with no parameter value.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
 
         if(param.type() == typeid(std::string)) {

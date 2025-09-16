@@ -67,7 +67,7 @@ namespace tr {
     {
         if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
             spdlog::critical("SDL could not initialize! SDL error: {}\n", SDL_GetError());
-            std::exit(1);
+            throw std::runtime_error("");
         }
         initialised_ = true;
     }

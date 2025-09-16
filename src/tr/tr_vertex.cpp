@@ -28,7 +28,7 @@ GLenum data_format_to_gl(data_format t)
         case data_format::RGBA:                  return GL_RGBA;
     }
     spdlog::critical("Unable to convert from the given vertex format {}", static_cast<unsigned>(t));
-    std::exit(1);
+    throw std::runtime_error("");
     return GL_FALSE;
 }
 
@@ -45,7 +45,7 @@ GLenum primitive_to_gl(primitive p)
         case primitive::patches:            return GL_PATCHES;
     }
     spdlog::critical("Unable to convert from the given primitive type {}", static_cast<unsigned>(p));
-    std::exit(1);
+    throw std::runtime_error("");
     return GL_FALSE;
 }
 
@@ -141,7 +141,7 @@ struct gl_vertex_object_impl : public vertex_object_impl
             m_indicies = index;
         } else {
             spdlog::critical("Unknown update type specified: {}", static_cast<unsigned>(type));
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 
@@ -162,7 +162,7 @@ struct gl_vertex_object_impl : public vertex_object_impl
         // Bind the vertex array object, so it is available for the draw call.
         if(!vao_bound) {
             spdlog::critical("VAO must be bound before draw call.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
         vao_bound = false;
 
@@ -173,7 +173,7 @@ struct gl_vertex_object_impl : public vertex_object_impl
             for(size_t n = 0; n < m_vertex_buffers.size(); ++n) {
                 if(m_vertex_buffers[n].empty()) {
                     spdlog::critical("Vertex buffer {} is empty, cannot draw.", n);
-                    std::exit(1);
+                    throw std::runtime_error("");
                 }
                 if(m_vertex_dirty[n] != vertex_update::none) {
                     m_cumulative_length[1 + n] = m_vertex_buffers[n].size();
@@ -186,7 +186,7 @@ struct gl_vertex_object_impl : public vertex_object_impl
 
             if(!m_buffers_populated) {
                 spdlog::critical("Vertex buffers have not been populated, cannot draw.");
-                std::exit(1);
+                throw std::runtime_error("");
             }
 
             // Buffer the vertex data, allocating the buffers.
@@ -460,7 +460,7 @@ vertex_object vertex_object::create(std::string_view pipeline)
         return vertex_object(std::move(impl));
     } else {
         spdlog::critical("Unrecognised graphics pipeline given {}.", pipeline);
-        std::exit(1);
+        throw std::runtime_error("");
     }
 }
 
@@ -490,7 +490,7 @@ bool vertex_object::build(bool indexed, data_format dfmt, size_t index_size)
     // No format data is an error.
     if(m_fmts.empty()) {
         spdlog::critical("No formats specified for vertex object.");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     size_t index_size_bytes = 0;
@@ -509,7 +509,7 @@ bool vertex_object::build(bool indexed, data_format dfmt, size_t index_size)
                 break;
             default:
                 spdlog::critical("Data format must be unsigned char, short or integer.");
-                std::exit(1);
+                throw std::runtime_error("");
         }
     }
     m_index_data_format = dfmt;
@@ -522,12 +522,12 @@ void vertex_object::update(update_type type, size_t index, const void *buffer, s
 {
     if(type == update_type::vertex && index >= m_fmts.size()) {
         spdlog::critical("Index {} exceeds maximum vertex index {}", index, m_fmts.size());
-        std::exit(1);
+        throw std::runtime_error("");
     }
 
     if(type != update_type::vertex && type != update_type::index) {
         spdlog::critical("Neither vertex or index was given for the update type: {}", static_cast<unsigned>(type));
-        std::exit(1);
+        throw std::runtime_error("");
     }        
     m_pimpl->update(type, index, buffer, count, length);
 }
@@ -549,7 +549,7 @@ vertex_format::vertex_format(std::string_view name, int attrib, int count, data_
 {
     if(!(type == data_format::FLOAT16 || type == data_format::FLOAT32 || type == data_format::FIXED16 || type == data_format::MAT4)) {
         spdlog::critical("Non-supported floating type specified without normalisation.");
-        std::exit(1);
+        throw std::runtime_error("");
     }
 }
 
@@ -571,7 +571,7 @@ vertex_format::vertex_format(std::string_view name, int attrib, int count, data_
             || type == data_format::INT32
             || type == data_format::UINT32)) {
             spdlog::critical("integer non-normalisation only supported for integer verticies.");
-            std::exit(1);
+            throw std::runtime_error("");
         }
     }
 }
