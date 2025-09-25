@@ -950,16 +950,20 @@ int main(int argc, char* argv[])
     application app{ program, verbosity };
 
     app.initialize();
-    // try {
+#ifdef NDEBUG
+    try {
+#endif // NDEBUG
         bool running{ true };
         while(running) {
             running = app.update();
         }
         app.terminate();
-    // } catch(std::exception& e) {
-    //     app.terminate();
-    //     std::exit(1);
-    // }
+#ifdef NDEBUG
+    } catch(std::exception& e) {
+        app.terminate();
+        std::exit(1);
+    }
+#endif // NDEBUG
 
 
 //     // bool show_demo_window{ true };
@@ -1080,12 +1084,12 @@ int main(int argc, char* argv[])
 //     // re-calc the view matrix on start
 //     map_model = calc_view_matrix(player, square_font.pixel_scale() * font_pixel_size);
 
-//     // UI::user_interface ui{ graphics_engine, "ui.cfg", static_cast<int>(width), static_cast<int>(height) };
+//     // ui::user_interface ui{ graphics_engine, "ui.cfg", static_cast<int>(width), static_cast<int>(height) };
 //     // Create a window to render the log information.
 //     // ui.create_widget("border", glm::vec4{ 0.0f, height * 0.8f, width, height }, glm::u8vec4{ 210, 180, 140, 255 }, 3.0f); // rgba(210, 180, 140, 1)
     
-//     // ui.create_widget("border", tr::rect{  0, static_cast<int>(height * 0.8f), static_cast<int>(width * 0.8f), static_cast<int>(height) }, 0, UI::border_widget_desc{ glm::u8vec4{ 210, 180, 140, 255 }, 3.f });
-//     // UI::widget_ptr log_window = ui.create_widget("text", tr::rect{  0, static_cast<int>(height * 0.8f), static_cast<int>(width * 0.8f), static_cast<int>(height) }.inset(12), 1);
+//     // ui.create_widget("border", tr::rect{  0, static_cast<int>(height * 0.8f), static_cast<int>(width * 0.8f), static_cast<int>(height) }, 0, ui::border_widget_desc{ glm::u8vec4{ 210, 180, 140, 255 }, 3.f });
+//     // ui::widget_ptr log_window = ui.create_widget("text", tr::rect{  0, static_cast<int>(height * 0.8f), static_cast<int>(width * 0.8f), static_cast<int>(height) }.inset(12), 1);
 
 //     // log_window->message("Testing 1 2 3.");
 //     // log_window->message("a. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");

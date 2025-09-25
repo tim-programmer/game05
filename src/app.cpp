@@ -6,6 +6,7 @@
 #include "tr_pipeline_factory.h"
 
 #include "css/css_parser.h"
+#include "css/css.h"
 
 #include "rl/rl_map.h"
 
@@ -83,32 +84,20 @@ void application::initialize()
 
     // init_imgui(main_window);
 
-    
-    // CSS::lexer lex{ tr::resource::load("ui.css") };
-    // for(auto& tok : lex.tokens()) {
-    //     //spdlog::debug("token: {}; str: {}", static_cast<int>(tok.m_id), tok.get_string_utf8());
-    //     //spdlog::debug("token: {}", tok);
-    //     fmt::print("token: {:f}\n", tok);
-    // }
-    /*auto stylesheet =*/ //css::parse_stylesheeet(tr::resource::load("ui.css"));
-    //css::parse_stylesheeet("@keyframes crystalShimmer { 25% { border-color: #6a5acd; } }");
-    //css::parse_stylesheeet(tr::resource::load("ui.css"));
-    //css::parse_stylesheeet(".fire-border::before {content: '🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥 ⚡ 🔥';");
-    // css::parse_stylesheeet(".scroll-border {border: 3px solid #d2b48c;}");
-    css::parse_stylesheeet(".scroll-border {linear-gradient(135deg, rgba(210, 180, 140, 0.1) 0%, transparent 70%)}");
-
     ui_initialize();
 }
 
 void application::ui_initialize()
 {
-    m_ui.reset(new UI::user_interface{ m_engine, "ui.cfg", m_width, m_height });
+    m_ui.reset(new ui::user_interface{ m_engine, "ui.cfg", m_width, m_height });
+
+    m_ui->set_stylesheet(css::parse_stylesheet("ui", tr::resource::load("ui.css")));
 
     // Create a window to render the log information.
     //m_ui->create_widget("border", tr::rect{ 0.0f, m_height * 0.8f, m_width, m_height }, glm::u8vec4{ 210, 180, 140, 255 }, 3.0f); // rgba(210, 180, 140, 1)
     
-    m_ui->create_widget("border", tr::rect{  0, static_cast<int>(m_height * 0.8f), static_cast<int>(m_width * 0.8f), m_height }, 0, UI::border_widget_desc{ glm::u8vec4{ 210, 180, 140, 255 }, 3.f, 3.f });
-    auto log_window = m_ui->create_widget("text", tr::rect{  0, static_cast<int>(m_height * 0.8f), static_cast<int>(m_width * 0.8f), m_height }.inset(12), 1);
+    m_ui->create_widget("border", tr::rect{  0, static_cast<int>(m_height * 0.8f), static_cast<int>(m_width * 0.8f), m_height }, "class", "scroll-border");
+    auto log_window = m_ui->create_widget("text", tr::rect{  0, static_cast<int>(m_height * 0.8f), static_cast<int>(m_width * 0.8f), m_height }.inset(12), "class", "scroll-text");
 
     log_window->message("Testing 1 2 3.");
     log_window->message("a. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");

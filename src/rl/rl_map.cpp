@@ -338,18 +338,13 @@ jcv_real triangle_area(const jcv_point& a, const jcv_point& b, const jcv_point& 
     return std::abs((a.x * (b.y - c.y) + b.x * (c.y - a.y) - c.x * (a.y - b.y)) / static_cast<jcv_real>(2.0));
 }
 
-// template<typename T>
-// static bool are_equal(T f1, T f2) { 
-//     return (std::fabs(f1 - f2) <= std::numeric_limits<T>::epsilon() * std::fmax(std::fabs(f1), std::fabs(f2)));
-// }
-
 // bool point_inside_triangle(const jcv_point& p, const jcv_point& a, const jcv_point& b, const jcv_point& c)
 // {
 //     const jcv_real A  = triangle_area(a, b, c);
 //     const jcv_real A1 = triangle_area(p ,b, c);
 //     const jcv_real A2 = triangle_area(a ,p, c);
 //     const jcv_real A3 = triangle_area(a ,b, p);
-//     return are_equal(A, A1 + A2 + A3);
+//     return core::are_equal(A, A1 + A2 + A3);
 // }
 
 // http://fgiesen.wordpress.com/2013/02/08/triangle-rasterization-in-practice/

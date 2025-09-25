@@ -1,6 +1,6 @@
 #include <spdlog/spdlog.h>
 #include "map_render.h"
-#include "tr_util.h"
+#include "core_util.h"
 
 map_render::map_render(rl::dungeon_map& map, const tr::font& font)
     : m_map(map)
@@ -24,7 +24,7 @@ void map_render::draw(tr::sprite_batcher_2d& renderer, float size)
 {
     static float last_size = -1;
 
-    if(tr::are_equal(last_size, size)) {
+    if(core::are_equal(last_size, size)) {
         m_update = true;
         last_size = size;
     }

@@ -24,7 +24,7 @@ private:
     tr::pipeline_factory m_engine;
     tr::window_object m_main_window;
     nlohmann::json m_game_data;
-    std::unique_ptr<UI::user_interface> m_ui;
+    std::unique_ptr<ui::user_interface> m_ui;
     int m_width{ 800 };
     int m_height{ 600 };
     bool m_windowed{ false };

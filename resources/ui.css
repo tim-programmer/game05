@@ -271,7 +271,12 @@ h1 {
     border-radius: 3px;
 }
 
-.scroll-border::before {
+.scroll-text {
+    font-family: 'casual-dragon-monospaced';
+    font-size: 48pt;
+}
+
+/*.scroll-border::before {
     content: '';
     position: absolute;
     top: -1px;
@@ -281,7 +286,7 @@ h1 {
     border: 1px solid #8b7355;
     border-radius: 3px;
     z-index: -1;
-}
+}*/
 
 /* Crystal/Gem */
 .crystal-border {
