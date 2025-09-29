@@ -5,7 +5,8 @@ namespace ui {
     widget::widget(const tr::rect& rect, const css::property& p) 
         : m_rect(rect)
     {
-        p.compute_properties(m_properties, rect.top<float>(), rect.left<float>(), rect.width<float>(), rect.height<float>());
+        (void) p;
+        // p.compute_properties(m_properties, rect.top<float>(), rect.left<float>(), rect.width<float>(), rect.height<float>());
     }
 
     widget::~widget() 

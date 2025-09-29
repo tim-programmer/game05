@@ -47,21 +47,21 @@ namespace ui {
     border_widget::border_widget(const tr::rect& rect, const css::property& p) 
         : widget(rect, p)
     {
-        const css::computed_properties& cp = properties();
+        // const css::computed_properties& cp = properties();
 
-        SkRect bounding_rect{ SkRect::MakeLTRB(
-            bounds().x1<float>() + cp.m_border_line_width[3] / 2.0f,
-            bounds().y1<float>() + cp.m_border_line_width[0] / 2.0f,
-            bounds().x2<float>() - cp.m_border_line_width[2] / 2.0f,
-            bounds().y2<float>() - cp.m_border_line_width[1] / 2.0f
-        )};
+        // SkRect bounding_rect{ SkRect::MakeLTRB(
+        //     bounds().x1<float>() + cp.m_border_line_width[3] / 2.0f,
+        //     bounds().y1<float>() + cp.m_border_line_width[0] / 2.0f,
+        //     bounds().x2<float>() - cp.m_border_line_width[2] / 2.0f,
+        //     bounds().y2<float>() - cp.m_border_line_width[1] / 2.0f
+        // )};
         
-        SkPoint stop_points[2];
-        calculate_gradient_points(135.f, bounding_rect, stop_points[0], stop_points[1]);
+        // SkPoint stop_points[2];
+        // calculate_gradient_points(135.f, bounding_rect, stop_points[0], stop_points[1]);
         
-        std::vector<SkScalar> positions{ 0, 0.7f };
-        std::vector<SkColor> colorstops{ SkColorSetARGB(128, m_color.r, m_color.g, m_color.b), SK_ColorTRANSPARENT };
-        m_fill = SkGradientShader::MakeLinear(stop_points, colorstops.data(), positions.data(), colorstops.size(), SkTileMode::kMirror);
+        // std::vector<SkScalar> positions{ 0, 0.7f };
+        // std::vector<SkColor> colorstops{ SkColorSetARGB(128, m_color.r, m_color.g, m_color.b), SK_ColorTRANSPARENT };
+        // m_fill = SkGradientShader::MakeLinear(stop_points, colorstops.data(), positions.data(), colorstops.size(), SkTileMode::kMirror);
 
         // Mark as changed to force initial render.
         mark_changed();

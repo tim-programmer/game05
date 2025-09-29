@@ -72,6 +72,8 @@ FetchContent_Declare (
 )
 FetchContent_MakeAvailable(tracy)
 
+# https://github.com/ValveSoftware/GameNetworkingSockets 
+
 add_executable(${PROJECT_NAME} 
     ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/app.cpp

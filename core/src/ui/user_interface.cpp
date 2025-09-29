@@ -96,11 +96,11 @@ namespace ui {
     }
 
     // Factory function to create widgets.
-    widget_ptr user_interface::create_widget(std::string_view name, const tr::rect& rect, std::string_view attr_name, std::string_view attr_value)
+    widget_ptr user_interface::create_widget(std::string_view name, const tr::rect& rect, std::string_view, std::string_view)
     {
         css::property p;
         if(m_stylesheet.has_value()) {
-            m_stylesheet.value().match_attribute(p, attr_name, attr_value);
+            // m_stylesheet.value().match_attribute(p, attr_name, attr_value);
         }
 
         widget_ptr widgetp{ nullptr };

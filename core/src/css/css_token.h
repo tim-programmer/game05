@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+#include "core_util.h"
 #include "utf8_decode.h"
 
 namespace css {
@@ -13,6 +14,7 @@ namespace css {
 
     struct css_token
     {
+        using numeric_type = double;
         enum class id {
             none,
             at,
@@ -45,19 +47,21 @@ namespace css {
         enum class hash_type { id, unrestricted };
 
         css_token() = default;
-        css_token(id tok_id, int row, int col) : m_id(tok_id), m_row(row), m_column(col) {}
+        css_token(id tok_id, int row, int col) : m_id(tok_id), m_loc(row, col) {}
         bool operator==(css_token::id id) const noexcept { return m_id == id; }
         bool operator!=(css_token::id id) const noexcept { return !operator==(id); }
         bool operator==(css_token::hash_type value) const noexcept { return m_hash_type == value; }
         bool operator!=(css_token::hash_type value) const noexcept { return !operator==(value); }
         // Set location in the source that the token came from.
-        void set_loc(int row, int col) noexcept { m_row = row; m_column = col; }
+        void set_loc(int row, int col) noexcept { m_loc.first = row; m_loc.second = col; }
         const codepoint_stream& get_codepoints() const noexcept { return m_string_value; }
         const std::string& get_string_utf8() const noexcept { return m_string_utf8; }
-        int row() const noexcept { return m_row; }
-        int column() const noexcept { return m_column; }
+        int row() const noexcept { return m_loc.first; }
+        int column() const noexcept { return m_loc.second; }
+        core::code_location location() const { return m_loc; }
         css_token::id token_id() const noexcept { return m_id; }
-        double numeric_value() const noexcept { return m_nvalue; }
+        constexpr bool is(css_token::id id) const noexcept { return m_id == id; }
+        numeric_type numeric_value() const noexcept { return m_nvalue; }
         void set_string_value(const codepoint_stream& codepoints) {
             m_string_value = codepoints;
             m_string_utf8 = cp_to_utf8(m_string_value);
@@ -94,21 +98,25 @@ namespace css {
                 default: return "<<unknown>>";
             }
         }
+        /// @brief  Checks to see if the token is an identifier token and matches the given string. If there is no
+        ///  string given then it just checks if this is an identifier token.
+        /// @param[in] s Optional string to match as an identifier.
+        /// @return false if this token is not an identifier or does not match the optional string.
+        /// @return true if this token is an identifier and matches the optional string if given.
+        bool is_ident(std::string_view s = {}) { return m_id == id::ident ? (s.empty() ? true : s == m_string_utf8) : false; }
         friend class tokenizer_helper;
     protected:
-        void set_numeric_value(double value) { m_nvalue = value; }
+        void set_numeric_value(numeric_type value) { m_nvalue = value; }
         void set_token_id(css_token::id new_id) { m_id = new_id; }
     private:
-        double m_nvalue{ 0 };
+        numeric_type m_nvalue{ 0 };
         css_token::id m_id{ id::none };
         // n.b. the string value is a string of full code-points.
         codepoint_stream m_string_value;
         // String value encoded in utf-8
         std::string m_string_utf8;
-        // Row in the sourcee css that the token was from.
-        int m_row{ 0 };
-        // Starting column in the source css that the token was from. 
-        int m_column{ 0 };
+        // Starting row and column in the source css that the token was from. 
+        core::code_location m_loc;
         hash_type m_hash_type{ hash_type::unrestricted };
     };
 

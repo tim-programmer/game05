@@ -7,110 +7,81 @@ using namespace magic_enum::bitwise_operators;
 
 namespace css {
 
-    property& property::set_border_color(side s, const css_color& c)
+    using index_map = std::map<std::string, property_index>;
+
+    static const index_map& get_property_index_map()
     {
-        if((s & side::top) == side::top) {
-            m_border_color[magic_enum::enum_integer(side_index::top)] = c;
-        }
-        if((s & side::left) == side::left) {
-            m_border_color[magic_enum::enum_integer(side_index::left)] = c;
-        }
-        if((s & side::right) == side::right) {
-            m_border_color[magic_enum::enum_integer(side_index::right)] = c;
-        }
-        if((s & side::bottom) == side::bottom) {
-            m_border_color[magic_enum::enum_integer(side_index::bottom)] = c;
-        }
-        return *this;
-    }
-    
-    property& property::set_border_width(side s, const css_length& lw) 
-    { 
-        if((s & side::top) == side::top) {
-            m_border_line_width[magic_enum::enum_integer(side_index::top)] = lw;
-        }
-        if((s & side::left) == side::left) {
-            m_border_line_width[magic_enum::enum_integer(side_index::left)] = lw;
-        }
-        if((s & side::right) == side::right) {
-            m_border_line_width[magic_enum::enum_integer(side_index::right)] = lw;
-        }
-        if((s & side::bottom) == side::bottom) {
-            m_border_line_width[magic_enum::enum_integer(side_index::bottom)] = lw;
-        }
-        return *this;
+        static index_map result{ 
+            { "margin-top", property_index::margin_top },
+            { "margin-right", property_index::margin_right },
+            { "margin-bottom", property_index::margin_bottom },
+            { "margin-left", property_index::margin_left },
+            { "color", property_index::color },
+            { "border-top-left-radius", property_index::border_top_left_radius }, 
+            { "border-top-right-radius", property_index::border_top_right_radius }, 
+            { "border-bottom-right-radius", property_index::border_bottom_right_radius }, 
+            { "border-bottom-left-radius", property_index::border_bottom_left_radius }, 
+            { "border-top-width", property_index::border_top_width }, 
+            { "border-right-width", property_index::border_right_width }, 
+            { "border-bottom-width", property_index::border_bottom_width }, 
+            { "border-left-width", property_index::border_left_width }, 
+            { "border-top-style", property_index::border_top_style }, 
+            { "border-right-style", property_index::border_right_style }, 
+            { "border-bottom-style", property_index::border_bottom_style }, 
+            { "border-left-style", property_index::border_left_style }, 
+            { "border-top-color", property_index::border_top_color }, 
+            { "border-right-color", property_index::border_right_color }, 
+            { "border-bottom-color", property_index::border_bottom_color }, 
+            { "border-left-color", property_index::border_left_color }, 
+            { "background-color", property_index::bckgnd_color }, 
+            { "background-image", property_index::bckgnd_image }, 
+            { "background-repeat", property_index::bckgnd_repeat }, 
+            { "background-attachment", property_index::bckgnd_attachment }, 
+            { "background-position", property_index::bckgnd_position }, 
+            { "background-clip", property_index::bckgnd_clip }, 
+            { "background-origin", property_index::bckgnd_origin }, 
+            { "background-size", property_index::bckgnd_size },
+        };
+        return result;
     }
 
-    property& property::set_border_style(side s, css_line_style ls) 
-    { 
-        if((s & side::top) == side::top) {
-            m_border_line_style[magic_enum::enum_integer(side_index::top)] = ls;
-        }
-        if((s & side::left) == side::left) {
-            m_border_line_style[magic_enum::enum_integer(side_index::left)] = ls;
-        }
-        if((s & side::right) == side::right) {
-            m_border_line_style[magic_enum::enum_integer(side_index::right)] = ls;
-        }
-        if((s & side::bottom) == side::bottom) {
-            m_border_line_style[magic_enum::enum_integer(side_index::bottom)] = ls;
-        }
-        return *this;
-    }
-
-    property& property::set_border_radius(corner s, const css_length& horiz, const css_length& vert)
+    std::expected<property_index, std::string> property::from_string(std::string_view name)
     {
-        if((s & corner::top_left) == corner::top_left) {
-            m_border_radius_h[magic_enum::enum_integer(corner_index::top_left)] = horiz;
-            m_border_radius_v[magic_enum::enum_integer(corner_index::top_left)] = vert;
+        const auto& imap = get_property_index_map();
+        auto it = imap.find(std::string{ name });
+        if(it != imap.cend()) {
+            return it->second;
         }
-        if((s & corner::top_right) == corner::top_right) {
-            m_border_radius_h[magic_enum::enum_integer(corner_index::top_right)] = horiz;
-            m_border_radius_v[magic_enum::enum_integer(corner_index::top_right)] = vert;
-        }
-        if((s & corner::bottom_right) == corner::bottom_right) {
-            m_border_radius_h[magic_enum::enum_integer(corner_index::bottom_right)] = horiz;
-            m_border_radius_v[magic_enum::enum_integer(corner_index::bottom_right)] = vert;
-        }
-        if((s & corner::bottom_left) == corner::bottom_left) {
-            m_border_radius_h[magic_enum::enum_integer(corner_index::bottom_left)] = horiz;
-            m_border_radius_v[magic_enum::enum_integer(corner_index::bottom_left)] = vert;
-        }
-        return *this;
-    }
-
-    property& property::add_bg_layer(const bg_layer& layer)
-    {
-        m_bg_layers.emplace_back(layer);
-        return *this;
+        return std::unexpected(std::format("Unsupported property '{}'", name));
     }
 
     void property::merge(const property& p)
     {
-        for(size_t n = 0; n != 4; ++n) {
-            m_border_color[n] = p.m_border_color[n];
-            m_border_line_width[n] = p.m_border_line_width[n];
-            m_border_line_style[n] = p.m_border_line_style[n];
-            m_border_radius_h[n] = p.m_border_radius_h[n];
-            m_border_radius_v[n] = p.m_border_radius_v[n];
-        }
-        m_bg_layers = p.m_bg_layers;
+        (void) p;
+    //     for(size_t n = 0; n != 4; ++n) {
+    //         m_border_color[n] = p.m_border_color[n];
+    //         m_border_line_width[n] = p.m_border_line_width[n];
+    //         m_border_line_style[n] = p.m_border_line_style[n];
+    //         m_border_radius_h[n] = p.m_border_radius_h[n];
+    //         m_border_radius_v[n] = p.m_border_radius_v[n];
+    //     }
+    //     m_bg_layers = p.m_bg_layers;
     }
 
-    void property::compute_properties(computed_properties& p, float top, float left, float width, float height) const
-    {
-        (void) top;
-        (void) left;
+    // void property::compute_properties(computed_properties& p, float top, float left, float width, float height) const
+    // {
+    //     (void) top;
+    //     (void) left;
         
-        for(size_t n = 0; n != 4; ++n) {
-            p.m_border_color[n] = m_border_color[n].as_rgba_uint32();
-            p.m_border_line_style[n] = m_border_line_style[n];
-            p.m_border_radius_h[n] = m_border_radius_h[n].calculate(width);
-            p.m_border_radius_v[n] = m_border_radius_v[n].calculate(height);
-        }
-        p.m_border_line_width[0] = m_border_line_width[0].calculate(height);
-        p.m_border_line_width[1] = m_border_line_width[1].calculate(width);
-        p.m_border_line_width[2] = m_border_line_width[2].calculate(height);
-        p.m_border_line_width[3] = m_border_line_width[3].calculate(width);
-    }
+    //     for(size_t n = 0; n != 4; ++n) {
+    //         p.m_border_color[n] = m_border_color[n].as_rgba_uint32();
+    //         p.m_border_line_style[n] = m_border_line_style[n];
+    //         p.m_border_radius_h[n] = m_border_radius_h[n].calculate(width);
+    //         p.m_border_radius_v[n] = m_border_radius_v[n].calculate(height);
+    //     }
+    //     p.m_border_line_width[0] = m_border_line_width[0].calculate(height);
+    //     p.m_border_line_width[1] = m_border_line_width[1].calculate(width);
+    //     p.m_border_line_width[2] = m_border_line_width[2].calculate(height);
+    //     p.m_border_line_width[3] = m_border_line_width[3].calculate(width);
+    // }
 }

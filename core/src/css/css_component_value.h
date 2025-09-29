@@ -12,6 +12,8 @@
 
 namespace css {
     
+    using css_component_value_list = std::vector<css_token_ptr>;
+
     struct css_number {
         css_number() = default;
         static css_number from_float(double value) { css_number n; n.m_numeric_value = value; return n; }
@@ -68,83 +70,83 @@ namespace css {
        }
     };
 
-    struct css_angle {
-        enum class units{ degrees, radians, gradians, turns };
-        css_angle() = default;
-        explicit css_angle(double angle, units u = units::degrees) : m_angle(angle), m_units(u) {}
-        double m_angle{ 0 };
-        units m_units{ units::degrees };
-    };
+    // struct css_angle {
+    //     enum class units{ degrees, radians, gradians, turns };
+    //     css_angle() = default;
+    //     explicit css_angle(double angle, units u = units::degrees) : m_angle(angle), m_units(u) {}
+    //     double m_angle{ 0 };
+    //     units m_units{ units::degrees };
+    // };
 
 
-    namespace parse {
+    // namespace parse {
 
-        struct css_function;
-        using css_function_ptr = std::shared_ptr<css_function>;
-        struct css_simple_block;
-        using css_simple_block_ptr = std::shared_ptr<css_simple_block>;
+    //     struct css_function;
+    //     using css_function_ptr = std::shared_ptr<css_function>;
+    //     struct css_simple_block;
+    //     using css_simple_block_ptr = std::shared_ptr<css_simple_block>;
 
-        using css_component_value = std::variant<css_token_ptr, css_function_ptr, css_simple_block_ptr>;
-        // using css_component_value_ptr = std::shared_ptr<css_component_value>;
-        using css_component_value_list = std::vector<css_component_value>;
+    //     using css_component_value = std::variant<css_token_ptr, css_function_ptr, css_simple_block_ptr>;
+    //     // using css_component_value_ptr = std::shared_ptr<css_component_value>;
+    //     using css_component_value_list = std::vector<css_component_value>;
 
-        struct css_function {
-            std::string name;
-            css_component_value_list value;
-            size_t row;
-            size_t col;
-            std::string to_string();
-        };
+    //     struct css_function {
+    //         std::string name;
+    //         css_component_value_list value;
+    //         size_t row;
+    //         size_t col;
+    //         std::string to_string();
+    //     };
 
-        struct css_simple_block {
-            std::string association;
-            css_component_value_list value;
-            size_t row;
-            size_t col;
-            std::string to_string();
-        };
-        /**
-         * @brief Parse a list of component values to a series of numbers. N.B. The list may/may not be
-         *  seperated by commas.
-         * @note Things that aren't numbers, commas and optionally solidus will cause a parse error.
-         * @param[in] cv_list The list of component values to process.
-         * @param[in] allow_solidus Lets the seperator for the components be the solidus '/' character.
-         * @return A parsed list of numbers.
-         */
-        std::vector<css_number> parse_cv_list_to_numbers(const css_component_value_list& cv_list, bool allow_solidus = false);
-    }
+    //     struct css_simple_block {
+    //         std::string association;
+    //         css_component_value_list value;
+    //         size_t row;
+    //         size_t col;
+    //         std::string to_string();
+    //     };
+    //     /**
+    //      * @brief Parse a list of component values to a series of numbers. N.B. The list may/may not be
+    //      *  seperated by commas.
+    //      * @note Things that aren't numbers, commas and optionally solidus will cause a parse error.
+    //      * @param[in] cv_list The list of component values to process.
+    //      * @param[in] allow_solidus Lets the seperator for the components be the solidus '/' character.
+    //      * @return A parsed list of numbers.
+    //      */
+    //     std::vector<css_number> parse_cv_list_to_numbers(const css_component_value_list& cv_list, bool allow_solidus = false);
+    // }
 }
 
-template <> struct fmt::formatter<css::parse::css_component_value> {
-    char presentation = 'f';
-    constexpr auto parse(format_parse_context& ctx) -> decltype(ctx.begin()) {
-        auto it = ctx.begin(), end = ctx.end();
-        if (it != end && (*it == 'f' || *it == 's' || *it == 'r')) {
-            presentation = *it++;
-        }
-        if (it != end && *it != '}') {
-            throw format_error("invalid format");
-        }
-        return it;
-    }
+// template <> struct fmt::formatter<css::parse::css_component_value> {
+//     char presentation = 'f';
+//     constexpr auto parse(format_parse_context& ctx) -> decltype(ctx.begin()) {
+//         auto it = ctx.begin(), end = ctx.end();
+//         if (it != end && (*it == 'f' || *it == 's' || *it == 'r')) {
+//             presentation = *it++;
+//         }
+//         if (it != end && *it != '}') {
+//             throw format_error("invalid format");
+//         }
+//         return it;
+//     }
 
-    auto format(const css::parse::css_component_value& value, format_context& ctx) const -> decltype(ctx.out()) {
-        using namespace css;
-        if(presentation == 'f' || presentation == 's' || presentation == 'r') {
-            if(std::holds_alternative<css_token_ptr>(value)) {
-                auto tokenp = std::get<css_token_ptr>(value);
-                return format_to(ctx.out(), "{}", tokenp->to_string());
-            } else if(std::holds_alternative<parse::css_function_ptr>(value)) {
-                auto fnp = std::get<parse::css_function_ptr>(value);
-                return format_to(ctx.out(), "{}", fnp->to_string());
-            } else if(std::holds_alternative<parse::css_simple_block_ptr>(value)) {
-                auto blkp = std::get<parse::css_simple_block_ptr>(value);
-                return format_to(ctx.out(), "{}", blkp->to_string());
-            } else {
-                return format_to(ctx.out(), "Unknown component value alternate.");
-            }
-        } else {
-            return format_to(ctx.out(), "invalid format");
-        }
-    }
-};
+//     auto format(const css::parse::css_component_value& value, format_context& ctx) const -> decltype(ctx.out()) {
+//         using namespace css;
+//         if(presentation == 'f' || presentation == 's' || presentation == 'r') {
+//             if(std::holds_alternative<css_token_ptr>(value)) {
+//                 auto tokenp = std::get<css_token_ptr>(value);
+//                 return format_to(ctx.out(), "{}", tokenp->to_string());
+//             } else if(std::holds_alternative<parse::css_function_ptr>(value)) {
+//                 auto fnp = std::get<parse::css_function_ptr>(value);
+//                 return format_to(ctx.out(), "{}", fnp->to_string());
+//             } else if(std::holds_alternative<parse::css_simple_block_ptr>(value)) {
+//                 auto blkp = std::get<parse::css_simple_block_ptr>(value);
+//                 return format_to(ctx.out(), "{}", blkp->to_string());
+//             } else {
+//                 return format_to(ctx.out(), "Unknown component value alternate.");
+//             }
+//         } else {
+//             return format_to(ctx.out(), "invalid format");
+//         }
+//     }
+// };

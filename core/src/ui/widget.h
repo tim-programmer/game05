@@ -49,13 +49,13 @@ namespace ui {
         void set_zorder(int zorder) { m_zorder = zorder; m_changed = true; }
         auto operator<=>(const widget& other) const { return m_zorder <=> other.m_zorder; };
         auto operator<=>(widget_ptr other) const { return widget::operator<=>(*other); }
-        const css::computed_properties& properties() const { return m_properties; }
+        // const css::computed_properties& properties() const { return m_properties; }
     protected:
         void mark_changed(bool changed = true) const { m_changed = changed; }
     private:
         // Bounding rectangle of the widget
         tr::rect m_rect;
-        css::computed_properties m_properties;
+        // css::computed_properties m_properties;
         int m_zorder{ 0 };
         mutable bool m_changed{ false };
     };

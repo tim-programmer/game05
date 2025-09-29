@@ -10,6 +10,8 @@ namespace css {
 
     class css_length {
     public:
+        using numeric_type = double;
+
         // The unit value for both relative and absolute lengths.
         // https://drafts.csswg.org/css-values-4/#relative-lengths
         // https://drafts.csswg.org/css-values-4/#absolute-lengths
@@ -20,10 +22,11 @@ namespace css {
             cm, mm, q, in, pc, pt, px, 
         };
         css_length() = default;
-        explicit css_length(const css_number& n, unit unit = unit::none) : m_number(n), m_unit(unit) {}
-        explicit css_length(double n, unit unit = unit::none) : m_number(css_number::from_float(n)), m_unit(unit) {}
-        css_length& set_unit(unit u) { m_unit = u; return *this; }
-        css_length& set_number(css_number n) { m_number = n; return *this; }
+        explicit css_length(numeric_type n, unit unit = unit::none) : m_number(n), m_unit(unit) {}
+        explicit css_length(numeric_type n, bool is_percentage) : m_number(n), m_is_percentage(is_percentage) {}
+        css_length& set_unit(unit u) noexcept { m_unit = u; return *this; }
+        css_length& set_value(numeric_type n) noexcept { m_number = n; return *this; }
+        css_length& set_percentage_value(numeric_type n) noexcept { m_number = n; m_is_percentage = true; return *this; }
         static unit convert_unit_string(std::string_view s) {
             auto u = magic_enum::enum_cast<unit>(s);
             if(u.has_value()) {
@@ -60,10 +63,10 @@ namespace css {
             // }
             // return unit::none;
         }
-        uint32_t calculate(double x) const {
+        uint32_t calculate_used(double x) const {
             // resolves to pixels.
-            double value = m_number.as<double>();
-            if(m_number.m_is_percentage) {
+            double value = m_number;
+            if(m_is_percentage) {
                 return static_cast<uint32_t>(value * x / 100.0);
             }
             switch(m_unit) {
@@ -89,11 +92,15 @@ namespace css {
             return 0;
         }
         std::string to_string() {
-            return fmt::format("{}{}", m_number.to_string(), magic_enum::enum_name(m_unit));
+            if(m_is_percentage) {
+                return fmt::format("{}%", m_number);
+            }
+            return fmt::format("{}{}", m_number, magic_enum::enum_name(m_unit));
         }
     private:
-        css::css_number m_number;
+        numeric_type m_number;
         unit m_unit{ unit::none };
+        bool m_is_percentage{ };
     };
 
 }

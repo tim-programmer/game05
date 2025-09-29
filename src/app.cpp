@@ -91,7 +91,7 @@ void application::ui_initialize()
 {
     m_ui.reset(new ui::user_interface{ m_engine, "ui.cfg", m_width, m_height });
 
-    m_ui->set_stylesheet(css::parse_stylesheet("ui", tr::resource::load("ui.css")));
+    //m_ui->set_stylesheet(css::parse_stylesheet("ui", tr::resource::load("ui.css")));
 
     // Create a window to render the log information.
     //m_ui->create_widget("border", tr::rect{ 0.0f, m_height * 0.8f, m_width, m_height }, glm::u8vec4{ 210, 180, 140, 255 }, 3.0f); // rgba(210, 180, 140, 1)

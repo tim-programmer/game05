@@ -1,399 +1,184 @@
+#include <gtest/gtest.h>
+
 #include "css_selectors.h"
 
 namespace css {
 
-    bool type_selector::match(const xhtml::element*) const noexcept
+    void compound_selector::calculate_specicifity() noexcept
     {
-        // XXX
-        return false;
+        std::fill(m_specicifity.begin(), m_specicifity.end(), 0);
+
+        for(auto& s : m_selectors) {
+            switch(s->type_id()) {
+                case selector_type::sNone:          break;
+                case selector_type::sUniversal:     break;
+                case selector_type::sCombinator:    break;
+                case selector_type::sTag:           ++m_specicifity[2]; break;
+                case selector_type::sClass:         ++m_specicifity[1]; break;
+                case selector_type::sAttrib:        ++m_specicifity[1]; break;
+                case selector_type::sPseudo:        ++m_specicifity[1]; break;
+                case selector_type::sId:            ++m_specicifity[0]; break;
+            }
+        }
     }
 
-    bool type_selector::match_attribute(std::string_view, std::string_view) const noexcept
+    constexpr bool compound_selector::match_by(selector_type id, std::string_view name, std::string_view value) const
     {
-        // XXX
-        return false;
-    }
-
-    bool type_selector::match_tag(std::string_view tag_name) const noexcept
-    {
-        return tag_name == this->m_type.qn();
-    }
-    
-    void type_selector::calculate_specificity()
-    {
-        set_specificity(0, 0, 1);
-    }
-
-    std::string type_selector::to_string() const
-    {
-        return std::format(
-            "{}{}{}",
-            m_type.has_namespace() ? m_type.ns() : "",
-            m_type.has_namespace() ? "|" : "",
-            m_type.qn()
-        );
-    }
-
-    bool universal_selector::match(const xhtml::element*) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    bool universal_selector::match_tag(std::string_view) const noexcept
-    {
-        // universal selector matches any tag
+        for(const auto& sp : m_selectors) {
+            if(sp->type_id() == selector_type::sNone) {
+                log_throw("Unexpected none type selector while trying to match expression. {}", name);
+            } else if(sp->type_id() == selector_type::sCombinator || sp->type_id() == selector_type::sAttrib) {
+                return false;
+            } else if(sp->type_id() == id) {
+                if(id == selector_type::sPseudo) {
+                    // special handling....
+                    if(value != sp->name()) {
+                        return false;
+                    }
+                } else {
+                    if(name != sp->name()) {
+                        return false;
+                    }
+                }
+            } else {
+                return false;
+            }
+        }
         return true;
     }
 
-    bool universal_selector::match_attribute(std::string_view, std::string_view) const noexcept 
+    bool compound_selector::match_by(const selector_list& selectors, selector_type id, std::string_view name, std::string_view value)
     {
-        // XXX
-        return false;
-    }
-    
-    void universal_selector::calculate_specificity()
-    {
-        // no specificity, so default of all-zeroes is okay.
-    }
-
-    bool attribute_selector::match(const xhtml::element*) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    bool attribute_selector::match_tag(std::string_view) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    bool attribute_selector::match_attribute(std::string_view, std::string_view) const noexcept
-    {
-        // XXX
-        return false;
-    }
-    
-    void attribute_selector::calculate_specificity()
-    {
-        set_specificity(0, 1, 0);
-    }
-
-    std::string attribute_selector::to_string() const
-    {
-        std::string result = "[" + m_attribute.to_string();
-        switch(m_match) {
-            case matcher::exact:          result += "="; break;
-            case matcher::include:        result += "~"; break;
-            case matcher::dash:           result += "|"; break;
-            case matcher::prefix:         result += "^"; break;
-            case matcher::suffix:         result += "$"; break;
-            case matcher::substring:      result += "*"; break;
-            case matcher::none:
-            default: break;
+        bool matched_any{ false };
+        for(const auto& cs : selectors) {
+            matched_any |= cs.match_by(id, name, value);
         }
-        auto it = m_value_list.cbegin();
-        if(m_value_list.size() > 0) {
-            result += m_value_list.front();
-            ++it;
-        }
-        for(; it != m_value_list.cend(); ++it) {
-            result += "," + *it;
-        }
-        if(m_case_sense == case_sense::insensitive) {
-            result += " i";
-        }
-        return result + "]";
+        return matched_any;
     }
 
-    bool id_selector::match(const xhtml::element*) const noexcept
+    bool selector::match(const xhtml::element*) const noexcept
     {
-        // auto& classes = e->get_attribute("id");
-        // for(auto& cls : classes) {
-        //     if(cls == m_id_name) {
-        //         return true;
-        //     }
+        // if(m_type == selector_type::sUniversal || (m_type == selector_type::sTag && m_name == e->tag_name)) {
+        //     return true;
         // }
         return false;
     }
 
-    bool id_selector::match_tag(std::string_view) const noexcept
+    // bool selector::match_attribute(std::string_view attr_name, std::string_view attr_value) const noexcept
+    // {
+    //     if(m_type == selector_type::sAttrib && m_name == attr_name) {
+    //         if(m_attr_match == selector_attr_match::none) {
+    //             return true;
+    //         } else if(m_attr_match == selector_attr_match::exact && m_value == attr_value) {
+    //             return true;
+    //         } else if(m_attr_match == selector_attr_match::include) {
+    //             if(attr_value.find(m_value) != std::string::npos) {
+    //                 return true;
+    //             }
+    //             // auto strs = core::split_string(m_value);
+    //             // for(const auto& str : strs) {
+    //             //     if(attr_value == str) {
+    //             //         return true;
+    //             //     }
+    //             // }
+    //         } else if(m_attr_match == selector_attr_match::dash) {
+    //             if(m_value == attr_value) {
+    //                 return true;
+    //             } else if(attr_value.size() > m_value.size() 
+    //                 && (attr_value.substr(0, m_value.size()) == m_value) && attr_value[m_value.size()] == '-') {
+    //                 return true;
+    //             }
+    //         } else if(m_attr_match == selector_attr_match::prefix) {
+    //             if(attr_value.size() > m_value.size() && (attr_value.substr(0, m_value.size()) == m_value)) {
+    //                 return true;
+    //             }
+    //         } else if(m_attr_match == selector_attr_match::suffix) {
+    //             if(attr_value.size() > m_value.size() && (attr_value.substr(attr_value.size() - m_value.size()) == m_value)) {
+    //                 return true;
+    //             }
+    //         } else if(m_attr_match == selector_attr_match::substring) {
+    //             if(attr_value.find(m_value) != std::string::npos) {
+    //                 return true;
+    //             }
+    //         }
+    //     }
+    //     return false;
+    // }
+
+    std::string selector::to_string() const
     {
-        return false;
+        switch(m_type) {
+            case selector_type::sNone:          return "<<unknown>>";
+            case selector_type::sUniversal:     return "*";
+            case selector_type::sTag:           return fmt::format("{}", m_name);
+            case selector_type::sClass:         return fmt::format(".{}", m_name);
+            case selector_type::sAttrib:
+                switch(m_attr_match) {
+                    case selector_attr_match::none:     return fmt::format("[{}]", m_name);
+                    case selector_attr_match::exact:    return fmt::format("[{}={}]", m_name, m_value);
+                    case selector_attr_match::include:  return fmt::format("[{}~={}]", m_name, m_value);
+                    case selector_attr_match::dash:     return fmt::format("[{}|={}]", m_name, m_value);
+                    case selector_attr_match::prefix:   return fmt::format("[{}^={}]", m_name, m_value);
+                    case selector_attr_match::suffix:   return fmt::format("[{}$={}]", m_name, m_value);
+                    case selector_attr_match::substring:return fmt::format("[{}*={}]", m_name, m_value);
+                }
+            break;
+            case selector_type::sPseudo:        return fmt::format(":{}", m_name);
+            case selector_type::sId:            return fmt::format("#{}", m_name);
+            case selector_type::sCombinator:
+                switch(m_combinator) {
+                    case selector_combinator::none:         return "<<unknown>>";
+                    case selector_combinator::child:        return ">";
+                    case selector_combinator::descendent:   return " ";
+                    case selector_combinator::next:         return "+";
+                    case selector_combinator::subsequent:   return "~";
+                }
+            return fmt::format("{}", m_name);
+        }
     }
 
-    bool id_selector::match_attribute(std::string_view attr_name, std::string_view attr_value) const noexcept
+    bool operator>(const selector_specicifity& lhs, const selector_specicifity& rhs)
     {
-        if(attr_name == "id" && attr_value == m_id_name) {
+        if(lhs[0] > rhs[0]) {
             return true;
+        } else if(lhs[0] < rhs[0]) {
+            return false;
+        } else {
+            if(lhs[1] > rhs[1]) {
+                return true;
+            } else if(lhs[1] < rhs[1]) {
+                return false;
+            } else {
+                if(lhs[2] > rhs[2]) {
+                    return true;
+                } else if(lhs[2] < rhs[2]) {
+                    return false;
+                }
+            }
         }
-        return false;
+        // They are equal in specificity.
+        return true;
     }
 
-    void id_selector::calculate_specificity()
-    {
-        set_specificity(1, 0, 0);
-    }
+}
 
-    bool class_selector::match(const xhtml::element*) const noexcept
-    {
-        // auto& classes = e->get_attribute("class");
-        // for(auto& cls : classes) {
-        //     if(cls == m_class_name) {
-        //         return true;
-        //     }
-        // }
-        return false;
-    }
+TEST(specicifity_test, ordering)
+{
+    struct test_set{ css::selector_specicifity s1; css::selector_specicifity s2; bool expected; };
+    std::vector<test_set> tests{
+        { { 0, 0, 1 }, { 0, 0, 0 }, true },
+        { { 0, 1, 0 }, { 0, 0, 0 }, true },
+        { { 1, 0, 0 }, { 0, 0, 0 }, true },
 
-    bool class_selector::match_tag(std::string_view) const noexcept
-    {
-        return false;
-    }
+        { { 0, 0, 2 }, { 0, 0, 1 }, true },
+        { { 0, 1, 0 }, { 0, 0, 1 }, true },
+        { { 1, 0, 0 }, { 0, 1, 0 }, true },
 
-    bool class_selector::match_attribute(std::string_view attr_name, std::string_view attr_value) const noexcept
-    {
-        if(attr_name == "class" && attr_value == m_class_name) {
-            return true;
-        }
-        return false;
-    }
+        { { 4, 4, 4 }, { 4, 4, 3 }, true },
 
-    void class_selector::calculate_specificity()
-    {
-        set_specificity(0, 1, 0);
+        { { 1, 4, 4 }, { 2, 10, 10 }, false },
+    };
+    for(const auto& t : tests) {
+        EXPECT_EQ( t.s1 > t.s2, t.expected);
     }
-
-    bool pseudo_class_selector::match(const xhtml::element*) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    bool pseudo_class_selector::match_tag(std::string_view) const noexcept
-    {
-        return false;
-    }
-
-    bool pseudo_class_selector::match_attribute(std::string_view, std::string_view) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    void pseudo_class_selector::calculate_specificity()
-    {
-        set_specificity(0, 1, 0);
-    }
-
-    std::string pseudo_class_selector::to_string() const
-    {
-        return ":" + m_pseudo_class_name;
-    }
-
-    bool pseudo_element_selector::match(const xhtml::element*) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    bool pseudo_element_selector::match_tag(std::string_view) const noexcept
-    {
-        return false;
-    }
-
-    bool pseudo_element_selector::match_attribute(std::string_view, std::string_view) const noexcept
-    {
-        return false;
-    }
-
-    void pseudo_element_selector::calculate_specificity()
-    {
-        set_specificity(0, 0, 1);
-    }
-
-    std::string pseudo_element_selector::to_string() const
-    {
-        return std::format("::{}", m_pseudo_element_name);
-    }
-
-    bool combinator::match(const xhtml::element*) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    bool combinator::match_tag(std::string_view) const noexcept
-    {
-        return false;
-    }
-
-    bool combinator::match_attribute(std::string_view, std::string_view) const noexcept
-    {
-        return false;
-    }
-
-    std::string combinator::to_string() const
-    {
-        switch(m_value) {
-            case value::none:           return "";
-            case value::child:          return ">";
-            case value::descendent:     return " ";
-            case value::next:           return "+";
-            case value::subsequent:     return "~";
-            case value::column:         return "||";
-        }
-        return "";
-    }
-
-    bool pseudo_compound_selector::match(const xhtml::element*) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    bool pseudo_compound_selector::match_tag(std::string_view) const noexcept
-    {
-        return false;
-    }
-
-    bool pseudo_compound_selector::match_attribute(std::string_view, std::string_view) const noexcept
-    {
-        // XXX
-        return false;
-    }
-
-    void pseudo_compound_selector::calculate_specificity()
-    {
-        int a = 0, b = 0, c = 0;
-        if(m_pelement_selector) {
-            m_pelement_selector->calculate_specificity();
-            const auto& spc = m_pelement_selector->specificity();
-            a = spc[0];
-            b = spc[1];
-            c = spc[2];
-        }
-        for(const auto& psel : m_pclass_selector_list) {
-            psel->calculate_specificity();
-            const auto& spc = psel->specificity();
-            a += spc[0];
-            b += spc[1];
-            c += spc[2];
-        }
-        set_specificity(a, b, c);
-    }
-
-    std::string pseudo_compound_selector::to_string() const
-    {
-        std::string result{ 
-            std::format("compound({}) {}+{} children :", m_name.to_string(), m_pelement_selector ? "1" : "0" , this->m_pclass_selector_list.size())
-        };
-        if(m_pelement_selector) {
-            result = m_pelement_selector->to_string();
-        }
-        for(const auto& psel : m_pclass_selector_list) {
-            result += " " + psel->to_string();
-        }
-        return result;
-    }
-
-    bool compound_selector::match(const xhtml::element* e) const noexcept
-    {
-        bool match_all = true;
-        for(auto& s : m_selectors) {
-            match_all = match_all && s->match(e);
-        }
-        return match_all;
-    }
-
-    bool compound_selector::match_tag(std::string_view tag_name) const noexcept
-    {
-        bool match_all = true;
-        for(auto& s : m_selectors) {
-            match_all = match_all && s->match_tag(tag_name);
-        }
-        return match_all;
-    }
-
-    bool compound_selector::match_attribute(std::string_view attr_name, std::string_view attr_value) const noexcept
-    {
-        bool match_all = true;
-        for(auto& s : m_selectors) {
-            match_all = match_all && s->match_attribute(attr_name, attr_value);
-        }
-        return match_all;
-    }
-
-    void compound_selector::calculate_specificity()
-    {
-        int a = 0, b = 0, c = 0;
-        for(const auto& psel : m_selectors) {
-            psel->calculate_specificity();
-            const auto& spc = psel->specificity();
-            a += spc[0];
-            b += spc[1];
-            c += spc[2];
-        }
-        set_specificity(a, b, c);
-    }
-
-    std::string compound_selector::to_string() const
-    {
-        std::string result{ std::format("compound {} children :", m_selectors.size()) };
-        for(const auto& psel : m_selectors) {
-            result += " " + psel->to_string();
-        }
-        return result;
-    }
-
-    bool complex_selector::match(const xhtml::element* e) const noexcept
-    {
-        bool match_any = false;
-        for(auto& s : m_selectors) {
-            match_any = match_any || s->match(e);
-        }
-        return match_any;
-    }
-
-    bool complex_selector::match_tag(std::string_view tag_name) const noexcept
-    {
-        bool match_any = false;
-        for(auto& s : m_selectors) {
-            match_any = match_any || s->match_tag(tag_name);
-        }
-        return match_any;
-    }
-
-    bool complex_selector::match_attribute(std::string_view attr_name, std::string_view attr_value) const noexcept
-    {
-        bool match_any = false;
-        for(auto& s : m_selectors) {
-            match_any = match_any || s->match_attribute(attr_name, attr_value);
-        }
-        return match_any;
-    }
-
-    void complex_selector::calculate_specificity()
-    {
-        int a = 0, b = 0, c = 0;
-        for(const auto& psel : m_selectors) {
-            psel->calculate_specificity();
-            const auto& spc = psel->specificity();
-            a += spc[0];
-            b += spc[1];
-            c += spc[2];
-        }
-        set_specificity(a, b, c);
-    }
-
-    std::string complex_selector::to_string() const
-    {
-        std::string result{ std::format("complex {} children :", m_selectors.size()) };
-        for(const auto& psel : m_selectors) {
-            result += " " + psel->to_string();
-        }
-        return result;
-    }
-
 }

@@ -6,7 +6,7 @@
 
 namespace css {
 
-    bool convert_hex_digit(char d, int& value)
+    bool convert_hex_digit(char d, int& value) noexcept
     {
         if(d >= 'A' && d <= 'F') {
             value = d - 'A' + 10;
@@ -20,7 +20,7 @@ namespace css {
         return true;
     }
 
-    bool css_color::set_hash(std::string_view hash)
+    bool css_color::set_hash(std::string_view hash) noexcept
     {
         std::string s{ hash };
         if(s.empty()) {
@@ -284,7 +284,7 @@ namespace css {
         return get_system_color_from_name(std::string{ name }, c);
     }
 
-    uint32_t css_color::as_rgba_uint32() const 
+    uint32_t css_color::as_rgba_uint32() const noexcept
     {
         uint32_t rgba = 0;
         for(size_t n = 0; n != 4; ++n) {
