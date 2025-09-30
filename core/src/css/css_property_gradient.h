@@ -7,34 +7,41 @@
 #include <string_view>
 #include <vector>
 
-#include "css_component_value.h"
+#include "css_property_angle.h"
 #include "css_property_color.h"
 #include "css_property_length.h"
 #include "css_property_position.h"
 
 namespace css {
 
-    // struct color_stop {
-    //     explicit color_stop(const css_color& cc) : m_color(cc) {}
-    //     explicit color_stop(const css_color& cc, const css_length& ll) : m_color(cc), m_length(ll) {}
-    //     explicit color_stop(const css_color& cc, const css_length& ll, const css_length& hint) : m_color(cc), m_length(ll), m_hint(hint) {}
-    //     void fixup() {/* implement https://drafts.csswg.org/css-images-3/#color-stop-fixup */}
-    //     css_color m_color;
-    //     css_length m_length;
-    //     css_length m_hint;
-    // };
+    struct color_stop {
+        explicit color_stop(const css_color& cc) : m_color(cc) {}
+        explicit color_stop(const css_color& cc, const css_length& ll) : m_color(cc), m_length(ll) {}
+        explicit color_stop(const css_color& cc, const css_length& ll, const css_length& hint) : m_color(cc), m_length(ll), m_hint(hint) {}
+        void fixup() {/* implement https://drafts.csswg.org/css-images-3/#color-stop-fixup */}
+        css_color m_color;
+        css_length m_length;
+        css_length m_hint;
+    };
 
-    // class linear_gradient {
-    // public:
-    //     linear_gradient() = default;
-    //     linear_gradient& set_angle(const css_angle& angle) { m_angle = angle; return *this; }
-    //     linear_gradient& add_colorstop(const color_stop& cs) { m_stops.emplace_back(cs); return *this; }
-    //     linear_gradient& set_repeating(bool repeat = true) { m_repeating = repeat; return *this; }
-    // private:
-    //     css_angle m_angle;
-    //     std::vector<color_stop> m_stops;
-    //     bool m_repeating{ false };
-    // };
+    struct gradient
+    {
+        virtual ~gradient() = default;
+        std::vector<color_stop> m_stops;
+    };
+
+    using gradient_ptr = std::unique_ptr<gradient>;
+
+    class linear_gradient : public gradient {
+    public:
+        linear_gradient() = default;
+        linear_gradient& set_angle(const css_angle& angle) { m_angle = angle; return *this; }
+        linear_gradient& add_colorstop(const color_stop& cs) { m_stops.emplace_back(cs); return *this; }
+        linear_gradient& set_repeating(bool repeat = true) { m_repeating = repeat; return *this; }
+    private:
+        css_angle m_angle;
+        bool m_repeating{ false };
+    };
 
     // using linear_gradient_ptr = std::shared_ptr<linear_gradient>;
 

@@ -33,14 +33,15 @@ namespace css {
             { "border-right-color", property_index::border_right_color }, 
             { "border-bottom-color", property_index::border_bottom_color }, 
             { "border-left-color", property_index::border_left_color }, 
-            { "background-color", property_index::bckgnd_color }, 
-            { "background-image", property_index::bckgnd_image }, 
-            { "background-repeat", property_index::bckgnd_repeat }, 
+            { "background-color", property_index::bkgnd_color }, 
+            { "background-image", property_index::bkgnd_image }, 
+            { "background-repeat", property_index::bkgnd_repeat }, 
             { "background-attachment", property_index::bckgnd_attachment }, 
-            { "background-position", property_index::bckgnd_position }, 
-            { "background-clip", property_index::bckgnd_clip }, 
-            { "background-origin", property_index::bckgnd_origin }, 
-            { "background-size", property_index::bckgnd_size },
+            { "background-position", property_index::bkgnd_position }, 
+            { "background-clip", property_index::bkgnd_clip }, 
+            { "background-origin", property_index::bkgnd_origin }, 
+            { "background-size", property_index::bkgnd_size },
+            { "box-shadow", property_index::box_shadow },
         };
         return result;
     }

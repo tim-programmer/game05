@@ -14,14 +14,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SDL3)
 
-FetchContent_Declare(imgui
-    GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG        v1.91.9b-docking
-    GIT_SHALLOW    TRUE
-    GIT_PROGRESS   TRUE
-)
-FetchContent_MakeAvailable(imgui)
-
 FetchContent_Declare(glm
     GIT_REPOSITORY https://github.com/g-truc/glm.git
     GIT_TAG        release-1-0-2
@@ -37,23 +29,6 @@ FetchContent_Declare(assimp
     GIT_PROGRESS   TRUE
 )
 FetchContent_MakeAvailable(assimp)
-
-add_library(imgui-lib)
-target_sources(imgui-lib PUBLIC 
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_demo.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
- )
-target_include_directories(imgui-lib PUBLIC
-    ${imgui_SOURCE_DIR}
-    ${imgui_SOURCE_DIR}/backends
-)
-target_link_libraries(imgui-lib PUBLIC SDL3::SDL3-static)
 
 set(CSS_SOURCES 
     # CSS code
@@ -72,18 +47,19 @@ set(CSS_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_tokenizer.h
     
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_selectors.h
+
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_color.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_gradient.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_parser.h
+
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_angle.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_color.h
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_image.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_gradient.h
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_length.h
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_line_style.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_parser.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_component_value.h
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_position.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_selectors.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_qualified_name.h
 
     ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_document.h
@@ -92,6 +68,11 @@ set(CSS_SOURCES
 )
 
 add_library(tr STATIC
+    ${CMAKE_CURRENT_LIST_DIR}/src/application.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/application.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/layer.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/events.h
+
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_camera.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_clip_scope.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_color.cpp
@@ -156,6 +137,7 @@ add_library(tr STATIC
  )
 
 target_include_directories(tr INTERFACE 
+    ${CMAKE_CURRENT_LIST_DIR}/src
     ${CMAKE_CURRENT_LIST_DIR}/src/tr 
     ${CMAKE_CURRENT_LIST_DIR}/src/ui 
     ${CMAKE_CURRENT_LIST_DIR}/src/css 
@@ -169,7 +151,6 @@ target_include_directories(tr PUBLIC
 
 target_link_libraries(tr 
     SDL3::SDL3-static 
-    imgui-lib
     #SDL3_image::SDL3_image-static 
     spdlog 
     OpenGL::GL 

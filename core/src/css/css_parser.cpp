@@ -10,7 +10,6 @@
 
 #include "css.h"
 #include "css_parser.h"
-#include "css_component_value.h"
 #include "css_property_parser.h"
 
 namespace css {

@@ -22,8 +22,11 @@ namespace css {
         border_top_width, border_right_width, border_bottom_width, border_left_width, 
         border_top_style, border_right_style, border_bottom_style, border_left_style, 
         border_top_color, border_right_color, border_bottom_color, border_left_color, 
-        bckgnd_color, bckgnd_image, bckgnd_repeat, bckgnd_attachment, bckgnd_position, bckgnd_clip, bckgnd_origin, bckgnd_size,
+        bkgnd_color, bkgnd_image, bkgnd_repeat, bckgnd_attachment, bkgnd_position, bkgnd_clip, bkgnd_origin, bkgnd_size,
+        box_shadow,
     };
+
+    enum class css_box_edge { content_box, padding_box, border_box, margin_box, fill_box, stroke_box, view_box };
 
     // /**
     //  * @brief Concrete/computed versions of properties in device dependent units.
@@ -50,6 +53,10 @@ namespace css {
     public:
         property() = default; // @@@ temporary
         explicit property(property_index index) : m_index(index) {}
+        property(property&& rhs) noexcept = default;
+        property(const property& rhs) noexcept = default;
+        property& operator=(property&& rhs) noexcept = default;
+        property& operator=(const property& rhs) noexcept = default;
     //     enum class side_index { top, right, bottom, left };
     //     enum class corner : unsigned { top_left = 1, top_right = 2, bottom_left = 4, bottom_right = 8 };
     //     property() = default;

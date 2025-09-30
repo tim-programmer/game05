@@ -49,11 +49,9 @@ namespace tr {
         init();
     }
 
-    window_object::window_object(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen)
-        : caption_(caption)
-        , screen_width_(screen_width)
-        , screen_height_(screen_height)
-        , fullscreen_(fullscreen)
+    window_object::window_object(std::string_view caption, bool fullscreen)
+        : m_caption(caption)
+        , m_fullscreen(fullscreen)
     {
         init();
     }
@@ -69,12 +67,12 @@ namespace tr {
             spdlog::critical("SDL could not initialize! SDL error: {}\n", SDL_GetError());
             throw std::runtime_error("");
         }
-        initialised_ = true;
+        m_initialised = true;
     }
 
-    bool window_object::create()
+    bool window_object::create(int width, int height)
     {
-        glsl_version_ = set_gl_version_attributes();
+        m_glsl_version = set_gl_version_attributes();
 
         // Create window with graphics context
         SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -82,15 +80,15 @@ namespace tr {
         SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
         
         SDL_WindowFlags window_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY; 
-        if(fullscreen_) {
+        if(m_fullscreen) {
             window_flags |= SDL_WINDOW_FULLSCREEN;
         }
 
-        window_ = SDL_CreateWindow(caption_.c_str(), screen_width_, screen_height_, window_flags);
-        if(window_ != nullptr) {
-            context_ = SDL_GL_CreateContext(window_);
-            if(context_ != nullptr) {
-                SDL_GL_MakeCurrent(window_, context_);
+        m_window = SDL_CreateWindow(m_caption.c_str(), width, height, window_flags);
+        if(m_window != nullptr) {
+            m_context = SDL_GL_CreateContext(m_window);
+            if(m_context != nullptr) {
+                SDL_GL_MakeCurrent(m_window, m_context);
 
                 // Load GL
                 if(int version = gladLoadGL((GLADloadfunc) SDL_GL_GetProcAddress) != 0) {
@@ -100,8 +98,8 @@ namespace tr {
                     spdlog::info("OpenGL GLSL version: {}", (const char*) glGetString(GL_SHADING_LANGUAGE_VERSION));
                     
                     SDL_GL_SetSwapInterval(1); // Enable vsync
-                    SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-                    SDL_ShowWindow(window_);
+                    SDL_SetWindowPosition(m_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+                    SDL_ShowWindow(m_window);
                     return true;
                 }
 
@@ -118,65 +116,29 @@ namespace tr {
 
     void window_object::destroy()
     {
-        if(window_ != nullptr) {
-            if(context_ != nullptr) {
-                SDL_GL_DestroyContext(context_);
-                context_ = nullptr;
+        if(m_window != nullptr) {
+            if(m_context != nullptr) {
+                SDL_GL_DestroyContext(m_context);
+                m_context = nullptr;
             }
         
-            SDL_DestroyWindow(window_);
-            window_ = nullptr;
+            SDL_DestroyWindow(m_window);
+            m_window = nullptr;
         }
         quit();
     }
 
     void window_object::quit()
     {
-        if(initialised_)
+        if(m_initialised)
         {
             SDL_Quit();
-            initialised_ = false;
+            m_initialised = false;
         }
     }
 
     void window_object::swap()
     {
-        SDL_GL_SwapWindow(window_);
-    }
-
-    void window_object::set_clear_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
-    {
-        m_clear_color[0] = r / 256.f;
-        m_clear_color[1] = g / 256.f;
-        m_clear_color[2] = b / 256.f;
-        m_clear_color[3] = a / 256.f;
-        // XXX pimpl idiom here
-        glClearColor(m_clear_color[0] * m_clear_color[3], m_clear_color[1] * m_clear_color[3], m_clear_color[2] * m_clear_color[3], m_clear_color[3]);
-    }
-
-    void window_object::set_clear_color(float r, float g, float b, float a)
-    {
-        m_clear_color[0] = r;
-        m_clear_color[1] = g;
-        m_clear_color[2] = b;
-        m_clear_color[3] = a;
-        // XXX pimpl idiom here
-        glClearColor(m_clear_color[0] * m_clear_color[3], m_clear_color[1] * m_clear_color[3], m_clear_color[2] * m_clear_color[3], m_clear_color[3]);
-    }
-
-    void window_object::clear() const
-    {
-        // XXX pimpl idiom here
-        glClear(GL_COLOR_BUFFER_BIT);
-    }
-
-    void window_object::set_view_port(size_t x, size_t y, size_t width, size_t height)
-    {
-        m_view_port[0] = x;
-        m_view_port[1] = y;
-        m_view_port[2] = width;
-        m_view_port[3] = height;
-        // XXX pimpl idiom here
-        glViewport(static_cast<GLint>(m_view_port[0]), static_cast<GLint>(m_view_port[1]), static_cast<GLsizei>(m_view_port[2]), static_cast<GLsizei>(m_view_port[3]));
+        SDL_GL_SwapWindow(m_window);
     }
 }

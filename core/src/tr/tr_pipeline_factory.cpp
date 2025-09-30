@@ -50,7 +50,14 @@ namespace tr {
     void pipeline_factory::load()
     {
         m_resources = resource::load_json(m_resource_file);
-        m_api = m_resources["api"].get<std::string>();
+        m_api_string = m_resources["api"].get<std::string>();
+        if(m_api_string == "vulkan") {
+            m_api = api::vulkan;
+        } else if(m_api_string == "dx12") {
+            m_api = api::dx12;
+        } else {
+            m_api = api::opengl;
+        }
     }
 
     void pipeline_factory::destroy()
@@ -58,9 +65,9 @@ namespace tr {
         m_shaders.clear();
     }
 
-    window_object pipeline_factory::create_window(std::string_view caption, size_t screen_width, size_t screen_height, bool fullscreen)
+    window_object pipeline_factory::createWindow(std::string_view caption, bool fullscreen)
     {
-        return window_object(caption, screen_width, screen_height, fullscreen);
+        return window_object(caption, fullscreen);
     }
 
     framebuffer pipeline_factory::create_framebuffer(size_t width, size_t height)
@@ -70,23 +77,23 @@ namespace tr {
 
     vertex_object pipeline_factory::create_vertex_object()
     {
-        return vertex_object::create(m_api);
+        return vertex_object::create(m_api_string);
     }
 
     texture_object_ptr pipeline_factory::create_texture(std::string_view filename, bool inverted)
     {
-        return texture_object::create(m_api, filename, inverted);
+        return texture_object::create(m_api_string, filename, inverted);
     }
 
     texture_object_ptr pipeline_factory::create_texture_from_memory(const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt)
     {
-        return texture_object::create_from_memory(m_api, data, width, height, channels, dfmt);
+        return texture_object::create_from_memory(m_api_string, data, width, height, channels, dfmt);
     }
 
     texture_object_ptr pipeline_factory::create_empty_texture(size_t width, size_t height, tr::data_format dfmt)
     {
         // XXX fixme the 4 below
-        return texture_object::create_empty_texture(m_api, width, height, 4, dfmt);
+        return texture_object::create_empty_texture(m_api_string, width, height, 4, dfmt);
     }
 
     shader_map pipeline_factory::create_shaders(const nlohmann::json& cfg)
@@ -116,7 +123,7 @@ namespace tr {
 
     color_target_ptr pipeline_factory::create_color_target(const color_target_description& desc)
     {
-        return color_target::create(m_api, desc);
+        return color_target::create(m_api_string, desc);
     }
 
     scoped_object_ptr pipeline_factory::create_clip_scope(float x1, float y1, float x2, float y2)
@@ -127,7 +134,7 @@ namespace tr {
     std::vector<std::string> pipeline_factory::list_extensions()
     {
         std::vector<std::string> extensions;
-        if(m_api == "opengl") {
+        if(m_api == api::opengl) {
             GLint extension_cnt = 0; 
             glGetIntegerv(GL_NUM_EXTENSIONS, &extension_cnt);
             extensions.reserve(extension_cnt);
@@ -145,9 +152,9 @@ namespace tr {
         return extensions;
     }
 
-    void pipeline_factory::enable_debugging(bool en)
+    void pipeline_factory::enableDebugging(bool en)
     {
-        if(m_api == "opengl" && GLAD_GL_KHR_debug) {
+        if(m_api == api::opengl && GLAD_GL_KHR_debug) {
             if(en) {
                 glEnable(GL_DEBUG_OUTPUT);
                 glDebugMessageCallback(gl_debug_callback, 0);
@@ -158,17 +165,17 @@ namespace tr {
         }
     }
 
-    void pipeline_factory::set_culling(cull_face f, winding w)
+    void pipeline_factory::setCulling(cull_face f, winding w)
     {
-        if(m_api == "opengl") {
+        if(m_api == api::opengl) {
             glCullFace(f == cull_face::front_and_back ? GL_FRONT_AND_BACK : f == cull_face::back ? GL_BACK : GL_FRONT);
             glFrontFace(w == winding::ccw ? GL_CCW : GL_CW);
         }
     }
 
-    void pipeline_factory::enable_culling(bool en)
+    void pipeline_factory::enableCulling(bool en)
     {
-        if(m_api == "opengl") {
+        if(m_api == api::opengl) {
             if(en) {
                 glEnable(GL_CULL_FACE);
             } else {
@@ -177,4 +184,32 @@ namespace tr {
         }
     }
 
+    void pipeline_factory::setViewport(const glm::ivec2& xy, const glm::ivec2& wh)
+    {
+        if(m_api == api::opengl) {
+            glViewport(xy.x, xy.y, wh.x, wh.y);
+        } else if(m_api == api::vulkan) {
+            // vkCmdSetViewport
+        } else if(m_api == api::dx12) {
+            // ??
+        }
+    }
+
+    void pipeline_factory::clear(const glm::vec4& color, unsigned mask)
+    {
+        glClearColor(color.r, color.g, color.b, color.a);
+        if(m_api == api::opengl) {
+            GLbitfield bitmask = 0;
+            if(mask & clear_color) {
+                 bitmask |= GL_COLOR_BUFFER_BIT;
+            }
+            if(mask & clear_depth) {
+                 bitmask |= GL_DEPTH_BUFFER_BIT;
+            }
+            if(mask & clear_stencil) {
+                 bitmask |= GL_STENCIL_BUFFER_BIT;
+            }
+            glClear(bitmask);
+        }
+    }
 }

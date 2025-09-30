@@ -392,7 +392,7 @@ namespace css {
         css_token_ptr consume_identlike_token() {
             auto result = consume_ident_sequence();
             if(result.size() >= 3)  {
-                if((result[0] == 'u' || result[0] == 'U') && (result[1] == 'r' || result[0] == 'R') && (result[2] == 'l' || result[2] == 'L') && lookahead(0) == '(') {
+                if((result[0] == 'u' || result[0] == 'U') && (result[1] == 'r' || result[1] == 'R') && (result[2] == 'l' || result[2] == 'L') && lookahead(0) == '(') {
                     advance();
                     while(is_whitespace(lookahead(0)) && is_whitespace(lookahead(1))) {
                         advance();
@@ -767,4 +767,13 @@ TEST(css_tokenizer, hex_digit_test)
     }
     EXPECT_THROW(decode_hexdigit(0), std::runtime_error);
     EXPECT_THROW(decode_hexdigit(max_codepoint), std::runtime_error);
+}
+
+TEST(css_tokenizer, url_parse_test)
+{
+    using namespace css;
+    auto test_string = "h1 { background: url(chess.png) }";
+    auto tokens = css_tokenizer(test_string);
+    EXPECT_EQ(tokens.size(), 10);
+    EXPECT_EQ(tokens[7]->token_id(), css_token::id::url);
 }

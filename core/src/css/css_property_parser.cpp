@@ -11,6 +11,7 @@
 
 #include "css_property_gradient.h"
 #include "css_property_color.h"
+#include "css_property_position.h"
 
 using namespace magic_enum::bitwise_operators;
 
@@ -51,6 +52,12 @@ namespace css {
         internal_error,
         /// @brief The identifier value was not a recognized keyword.
         unrecognised_identifier,
+        /// @brief Expected the next token to be a comma.
+        comma_expected,
+        /// @brief Expected at least one declaration, but the list was empty.
+        empty_declaration,
+        /// @brief A semantic error occurred, suggest prodviding a more useful error message.
+        semantic_error,
     };
 
     static const char* const parse_error_diagnostic_error[] = {
@@ -71,6 +78,9 @@ namespace css {
         "Corner value was expected to be top-left, top-right, bottom-right, or bottom-left.",
         "Garden variety programming bug.",
         "The identifier value was not a recognized keyword.",
+        "Expected the next token to be a comma.",
+        "Expected at least one declaration, but the list was empty.",
+        "A semantic error occurred",
     };
 
     struct prop_parse_error {
@@ -164,6 +174,93 @@ namespace css {
         bool m_inherit{ false };
     };
 
+    struct bkgnd_image_property : public property 
+    {
+        explicit bkgnd_image_property(property_index index) : property(index) {}
+        bkgnd_image_property(bkgnd_image_property&& image) = default;
+        bkgnd_image_property& operator=(bkgnd_image_property&& image) = default;
+        std::vector<css_image> m_images;
+    };
+
+    struct css_bkgnd_position
+    {
+        enum class anchor{ left, center, right, top, bottom };
+        anchor m_anchor;
+        css_length m_offset;
+    };
+
+    struct bkgnd_position_property : public property
+    {
+        explicit bkgnd_position_property(property_index index) : property(index) {}
+        std::vector<std::pair<css_bkgnd_position, css_bkgnd_position>> m_pos;
+    };
+
+    struct bkgnd_color_property : public property
+    {
+        explicit bkgnd_color_property(property_index index) : property(index) {}
+        std::vector<css_color> m_color;
+    };
+
+    struct bkgnd_repeat_property : public property
+    {
+        enum class bkgnd_repeat { no_repeat, repeat, space, round };
+        explicit bkgnd_repeat_property(property_index index) : property(index) {}
+        std::vector<std::pair<bkgnd_repeat, bkgnd_repeat>> m_repeat;
+    };
+
+    struct bkgnd_attachment_property : public property
+    {
+        enum class attach { scroll, fixed, local };
+        explicit bkgnd_attachment_property(property_index index) : property(index) {}
+        std::vector<attach> m_attach;
+    };
+
+    struct bkgnd_origin_property : public property
+    {
+        explicit bkgnd_origin_property(property_index index) : property(index) {}
+        std::vector<css_box_edge> m_origin_box;
+    };
+
+    struct css_bkgnd_size 
+    {
+        std::array<css_length, 2> m_length;
+        bool m_cover{ false };
+        bool m_contain{ false };
+    };
+
+    struct bkgnd_size_property : public property
+    {
+        explicit bkgnd_size_property(property_index index) : property(index) {}
+        std::vector<css_bkgnd_size> m_size;
+    };
+
+    struct bkgnd_clip_property : public property
+    {
+        explicit bkgnd_clip_property(property_index index) : property(index) {}
+        std::vector<css_box_edge> m_clip_box;
+    };
+
+    struct css_shadow
+    {
+        // 0 = horizontal offset
+        // 1 = vertical offset
+        // 2 = blur radius
+        // 3 = spread radius
+        std::array<css_length, 4> m_params;
+        // css_length m_hoffset;
+        // css_length m_voffset;
+        // css_length m_blur_radius;
+        // css_length m_spread_radius;
+        css_color m_color;
+        bool m_inset{ false };
+    };
+
+    struct box_shadow_property : public property
+    {
+        explicit box_shadow_property(property_index index) : property(index) {}
+        std::vector<css_shadow> m_shadows;
+    };
+
     namespace parse {
 
         /// @brief list of properties for a single declaration.
@@ -210,10 +307,10 @@ namespace css {
         };
 
         static std::expected<css_side, prop_parse_error> find_side(std::string_view name);
-        // static std::expected<css_corner, prop_parse_error> find_corner(std::string_view name);
-        // static std::expected<css_length, prop_parse_error> convert_to_length(const css_token_ptr& p);
-        static std::expected<css_length, prop_parse_error> convert_to_length_percentage(const css_token_ptr& p);
-        static std::expected<css_color, prop_parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end);
+        [[maybe_unused]] static std::expected<css_corner, prop_parse_error> find_corner(std::string_view name);
+        [[maybe_unused]] static std::expected<css_length, prop_parse_error> convert_to_length(const css_token_ptr& p);
+        static std::expected<bool, prop_parse_error> convert_to_length_percentage(const css_token_ptr& p, css_length&, bool error_on_failure = true);
+        static std::expected<bool, prop_parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, css_color& color, bool error_on_failure = true);
 
         static property_fn_return parse_color_property(property_list& pl, const css_token_list& values);
         static property_fn_return parse_margin(const std::string&, property_list& pl, const css_token_list& values);
@@ -226,6 +323,9 @@ namespace css {
         static property_fn_return parse_border_style_all(const std::string& name, property_list& pl, const css_token_list& values);
         static property_fn_return parse_border_width_all(const std::string&, property_list& pl, const css_token_list& values);
         static property_fn_return parse_color_list(property_list& pl, const css_token_list& values, const std::vector<property_index>& index, decltype(remap4_fn<css_color>));
+        static property_fn_return parse_background(const std::string& name, property_list& pl, const css_token_list& values);
+        static property_fn_return parse_background_image(const std::string& name, property_list& pl, const css_token_list& values);
+        static property_fn_return parse_box_shadow(const std::string& name, property_list& pl, const css_token_list& values);
 
         property_registrar prop_margin{ { "margin" }, parse_margin };
         property_registrar prop_margin_c{ { "margin-top", "margin-right", "margin-bottom", "margin-left"  }, parse_margin_c };
@@ -240,11 +340,16 @@ namespace css {
         };
         property_registrar prop_border{ { "border", "border-top", "border-right", "border-bottom", "border-left" }, 
             [](const std::string& name, property_list& pl, const css_token_list& values) -> property_fn_return { 
-                auto side = find_side(name);
-                if(!side.has_value()) {
-                    return std::unexpected(side.error());
+                auto side{ css_side::none };
+                if(name != "border") {
+                    auto sv = find_side(name);
+                    if(!sv.has_value()) {
+                        return std::unexpected(sv.error());
+                    } else {
+                        side = sv.value();
+                    }
                 }
-                return parse_border_property(pl, values, side.value());
+                return parse_border_property(pl, values, side);
         } };
         property_registrar prop_border_style{ { "border-top-style", "border-right-style", "border-bottom-style", "border-left-style" }, 
             [](const std::string& name, property_list& p, const css_token_list& values) -> property_fn_return {
@@ -293,7 +398,10 @@ namespace css {
             }
         };
 
-//         static void parse_background(const std::string& name, property& p, const css_token_list& values);
+        property_registrar prop_bkgnd{ { "background" }, parse_background };
+        property_registrar prop_bkgnd_image{ { "background-image" }, parse_background_image };
+
+        property_registrar prop_box_shadow( { "box-shadow" }, parse_box_shadow );
 
 //         property_registrar prop_background{ { 
 //             "background", "background-css_color", "background-image", "background-position", 
@@ -335,22 +443,22 @@ namespace css {
          * @return css_corner if the string was converted to a corner.
          * @return prop_parse_error if the string was invalid.
          */
-        // static std::expected<css_corner, prop_parse_error> find_corner(std::string_view name)
-        // {
-        //     if(name.contains("top-left")) {
-        //         return css_corner::top_left;
-        //     } else if(name.contains("top-right")) {
-        //         return css_corner::top_left;
-        //     } else if(name.contains("bottom-right")) {
-        //         return css_corner::bottom_right;
-        //     } else if(name.contains("bottom-left")) {
-        //         return css_corner::bottom_left;
-        //     }
-        //     return std::unexpected(prop_parse_error{ 
-        //         parse_error_code::unexpected_corner_value,
-        //         fmt::format("Unable to determine corner from property name: '{}'", name)
-        //     });
-        // }
+        static std::expected<css_corner, prop_parse_error> find_corner(std::string_view name)
+        {
+            if(name.contains("top-left")) {
+                return css_corner::top_left;
+            } else if(name.contains("top-right")) {
+                return css_corner::top_left;
+            } else if(name.contains("bottom-right")) {
+                return css_corner::bottom_right;
+            } else if(name.contains("bottom-left")) {
+                return css_corner::bottom_left;
+            }
+            return std::unexpected(prop_parse_error{ 
+                parse_error_code::unexpected_corner_value,
+                fmt::format("Unable to determine corner from property name: '{}'", name)
+            });
+        }
 
         static std::expected<bool, prop_parse_error> parse_line_width(
             css_token_list::const_iterator& it, 
@@ -377,9 +485,10 @@ namespace css {
                     width = css_length{ 5, css_length::unit::px };
                     return true;
                 } else {
-                    auto result = convert_to_length_percentage(value);
+                    css_length w;
+                    auto result = convert_to_length_percentage(value, w);
                     if(result.has_value()) {
-                        width = result.value();
+                        width = w;
                         return true;
                     } else {
                         if(!forgiving) {
@@ -449,9 +558,10 @@ namespace css {
                     continue;
                 }
 
-                auto scolor = parse_single_color(it, end);
-                if(scolor.has_value()) {
-                      color = scolor.value();
+                css_color parsed_color;
+                auto scolor = parse_single_color(it, end, parsed_color);
+                if(scolor.has_value() && scolor.value()) {
+                      color = parsed_color;
                       return true;
                 } else {
                     if(forgiving) {
@@ -471,18 +581,10 @@ namespace css {
             return false;
         }
 
-//         static bool is_comma(const css_component_value& value) 
-//         {
-//             if(std::holds_alternative<css_token_ptr>(value)) {
-//                 auto tokenp = std::get<css_token_ptr>(value);
-//                 if(*tokenp == css_token::id::comma 
-//                     || (*tokenp == css_token::id::delimiter 
-//                         && tokenp->get_string_utf8() == ",")) {
-//                     return true;
-//                 }
-//             }
-//             return false;
-//         }
+        static bool is_comma(const css_token_ptr& value) 
+        {
+            return value->is(css_token::id::comma);
+        }
 
 //         static bool is_number(const css_component_value& value, css_number& n)
 //         {
@@ -501,25 +603,26 @@ namespace css {
         //     return value->is(css_token::id::dimension) ? true : false;
         // }
 
-//         static bool is_angle(const css_token_ptr& value, css_angle& angle)
-//         {
-//             if(value->is(css_token::id::dimension)) {
-//                 angle.m_angle = dimp->numeric_value();
-//                 if(dimp->get_string_utf8() == "deg") {
-//                     angle.m_units = css_angle::units::degrees;
-//                 } else if(dimp->get_string_utf8() == "rad") {
-//                     angle.m_units = css_angle::units::radians;
-//                 } else if(dimp->get_string_utf8() == "grad") {
-//                     angle.m_units = css_angle::units::gradians;
-//                 } else if(dimp->get_string_utf8() == "turn") {
-//                     angle.m_units = css_angle::units::turns;
-//                 } else {
-//                     return false;
-//                 }
-//                 return true;
-//             }
-//             return false;
-//         }
+        static bool is_angle(const css_token_ptr& value, css_angle& angle)
+        {
+            if(value->is(css_token::id::dimension)) {
+                const auto& angle_str = value->get_string_utf8();
+                angle.m_angle = value->numeric_value();
+                if(angle_str == "deg") {
+                    angle.m_units = css_angle::units::degrees;
+                } else if(angle_str == "rad") {
+                    angle.m_units = css_angle::units::radians;
+                } else if(angle_str == "grad") {
+                    angle.m_units = css_angle::units::gradians;
+                } else if(angle_str == "turn") {
+                    angle.m_units = css_angle::units::turns;
+                } else {
+                    return false;
+                }
+                return true;
+            }
+            return false;
+        }
 
 //         static bool is_url(const css_component_value& value) 
 //         {
@@ -548,20 +651,26 @@ namespace css {
         //     return std::unexpected(prop_parse_error{ parse_error_code::length_expected });
         // }
 
-        static std::expected<css_length, prop_parse_error> convert_to_length_percentage(const css_token_ptr& p)
+        static std::expected<bool, prop_parse_error> convert_to_length_percentage(const css_token_ptr& p, css_length& length, bool error_on_failure)
         {
             if(*p == css_token::id::number) {
                 if(core::not_equal(p->numeric_value(), static_cast<css_token::numeric_type>(0))) {
                     return std::unexpected(prop_parse_error{ parse_error_code::non_zero_number } );
                 }
-                return css_length{ 0 };
+                length.set_value(0).set_unit(css_length::unit::none);
+                return true;
             } else if(*p == css_token::id::dimension) {
                 const css_length::unit u = css_length::convert_unit_string(p->get_string_utf8());
-                return css_length{ p->numeric_value(), u };
+                length.set_value(p->numeric_value()).set_unit(u);
+                return true;
             } else if(*p == css_token::id::percentage) {
-                return css_length{ p->numeric_value(), true };
+                length.set_percentage_value(p->numeric_value());
+                return true;
             }
-            return std::unexpected(prop_parse_error{ parse_error_code::length_or_percentage_expected });
+            if(error_on_failure) {
+                return std::unexpected(prop_parse_error{ parse_error_code::length_or_percentage_expected });
+            }
+            return false;
         }
 
         static std::expected<css_side, prop_parse_error> convert_to_side(const std::string& side_str)
@@ -626,6 +735,16 @@ namespace css {
                 return std::unexpected(prop_parse_error{ parse_error_code::one_value_expected, *first_instance });
             }
             return first_instance;
+        }
+
+        /// @brief Simple helper function to consume any whitespace tokens in the input stream.
+        /// @param[in,out] it Current token stream iterator.
+        /// @param end End of token stream iterator.
+        void consume_whitespace(css_token_list::const_iterator& it, const css_token_list::const_iterator& end)
+        {
+            while(it != end && (*it)->is(css_token::id::whitespace)) {
+                ++it;
+            }
         }
 
         template<class C, typename T, T C::*M, std::size_t N = 4>
@@ -712,10 +831,8 @@ namespace css {
                         return std::unexpected(prop_parse_error{ parse_error_code::unexpected_identifier, v });
                     }
                 } else {
-                    auto lp = convert_to_length_percentage(v);
-                    if(lp.has_value()) {
-                        pp->m_width = lp.value();
-                    } else {
+                    auto lp = convert_to_length_percentage(v, pp->m_width);
+                    if(!lp.has_value()) {
                         return std::unexpected(lp.error());
                     }
                 }
@@ -750,10 +867,8 @@ namespace css {
                 if(*v == css_token::id::ident && v->get_string_utf8() == "auto") {
                     is_auto[count] = true;
                 } else {
-                    auto l = convert_to_length_percentage(v);
-                    if(l.has_value()) {
-                        widths[count] = std::move(l.value());
-                    } else {
+                    auto l = convert_to_length_percentage(v, widths[count]);
+                    if(!l.has_value()) {
                         return std::unexpected(l.error());
                     }
                 }
@@ -798,24 +913,35 @@ namespace css {
             return true;
         }
 
-        static std::expected<css_color, prop_parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end)
+        static std::expected<bool, prop_parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, css_color& color, bool error_on_failure)
         {
-            css_color cc;
             auto value = *it;
             if(*value == css_token::id::hash) {
-                cc.set_hash(value->get_string_utf8());
+                color.set_hash(value->get_string_utf8());
             } else if(value->is_ident()) {
                 const auto& color_name = value->get_string_utf8();
                 if(color_name == "transparent") {
-                    cc.set_rgba(0, 0, 0, 0);
+                    color.set_rgba(0, 0, 0, 0);
+                    ++it;
+                    return true;
                 } else if(color_name == "currentColor") {
-                    cc.set_use_current();
-                } else if(css_color::get_color_by_name(color_name, cc)) {
+                    color.set_use_current();
+                    ++it;
+                    return true;
+                } else if(css_color::get_color_by_name(color_name, color)) {
                     // nothing needed
-                } else if(css_color::get_color_by_system_name(color_name, cc)) {
+                    ++it;
+                    return true;
+                } else if(css_color::get_color_by_system_name(color_name, color)) {
                     // nothing needed
+                    ++it;
+                    return true;
                 } else {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unrecognised_identifier, value });
+                    if(error_on_failure) {
+                        return std::unexpected(prop_parse_error{ parse_error_code::unrecognised_identifier, value });
+                    } else {
+                        return false;
+                    }
                 }
             } else if(*value == css_token::id::function) {
                 const auto& fn_name = value->get_string_utf8();
@@ -834,7 +960,7 @@ namespace css {
                     if(numbers.has_value()) {
                         if(numbers.value().size() >= 3) {
                             const float alpha{ numbers.value().size() > 3 ? static_cast<float>(numbers.value()[3]) : 1.0f };
-                            cc.set_rgba(static_cast<float>(numbers.value()[0]), static_cast<float>(numbers.value()[1]), static_cast<float>(numbers.value()[2]), alpha);
+                            color.set_rgba(static_cast<float>(numbers.value()[0]), static_cast<float>(numbers.value()[1]), static_cast<float>(numbers.value()[2]), alpha);
                         }
                         // parse to rparens to close function
                         while(it != end && !(*it)->is(css_token::id::rparens)) {
@@ -844,12 +970,20 @@ namespace css {
                         return std::unexpected(numbers.error());
                     }
                 } else {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_function });
+                    if(error_on_failure) {
+                        return std::unexpected(prop_parse_error{ parse_error_code::unknown_function });
+                    } else {
+                        return false;
+                    }
                 }
             } else {
-                return std::unexpected(prop_parse_error{ parse_error_code::unknown_color_value, value });
+                if(error_on_failure) {
+                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_color_value, value });
+                } else {
+                    return false;
+                }
             }
-            return cc;
+            return true;
         }
 
         static property_fn_return parse_color_property(property_list& pl, const css_token_list& values)
@@ -902,12 +1036,12 @@ namespace css {
                     if(is_delimiter(value, "/")) {
                         processing = false;
                     } else {
-                        auto l = convert_to_length_percentage(value);
+                        if(count_h >= 4) {
+                            return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, value });
+                        }
+                        auto l = convert_to_length_percentage(value, lengths_h[count_h]);
                         if(l.has_value()) {
-                            if(count_h >= 4) {
-                                return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, value });
-                            }
-                            lengths_h[count_h++] = l.value();
+                            ++count_h;
                         } else {
                             return std::unexpected(l.error());
                         }
@@ -922,12 +1056,12 @@ namespace css {
                         continue;
                     }
 
-                    auto l = convert_to_length_percentage(value);
+                    if(count_v >= 4) {
+                        return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, value });
+                    }
+                    auto l = convert_to_length_percentage(value, lengths_v[count_v]);
                     if(l.has_value()) {
-                        if(count_v >= 4) {
-                            return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, value });
-                        }
-                        lengths_v[count_v++] = l.value();
+                        ++count_v;
                     } else {
                         return std::unexpected(l.error());
                     }
@@ -994,9 +1128,10 @@ namespace css {
                         continue;
                     }
 
-                    auto l = convert_to_length_percentage(v);
+                    css_length len;
+                    auto l = convert_to_length_percentage(v, len);
                     if(l.has_value()) {
-                        lengths.emplace_back(l.value());
+                        lengths.emplace_back(len);
                     } else {
                         return std::unexpected(prop_parse_error{ parse_error_code::length_or_percentage_expected, v });
                     }
@@ -1452,273 +1587,778 @@ namespace css {
             return true;
         }
 
-//         static void parse_bg_position(bg_layer& layer, css_token_list::const_iterator& it, const css_token_list::const_iterator& end)
-//         {
-//             // <bg-position> = [
-//             //   [ left | center | right | top | bottom | <length-percentage> ]
-//             // |
-//             //   [ left | center | right | <length-percentage> ]
-//             //   [ top | center | bottom | <length-percentage> ]
-//             // |
-//             //   [ center | [ left | right ] <length-percentage>? ] &&
-//             //   [ center | [ top | bottom ] <length-percentage>? ]
-//             // ]
-//             std::array<side, 2> anchor{ side::top, side::left };
-//             std::array<css_length, 2> offset;
-//             offset[0].set_number(css_number::from_percent(0));
-//             offset[1].set_number(css_number::from_percent(0));
+        std::expected<bool, prop_parse_error> parse_color_stops(
+            gradient* gradient, 
+            css_token_list::const_iterator& it, 
+            const css_token_list::const_iterator& end)
+        {
+            // <css_color-stop-list> = <linear-css_color-stop> , [ <linear-css_color-hint>? , <linear-css_color-stop> ]#?
+            // <linear-css_color-stop> = <css_color> <length-percentage>?
+            // <linear-css_color-hint> = <length-percentage>
 
-//             bool has_one_value{ false };
-
-//             std::string ident;
-//             if(is_ident(*it, ident)) {
-//                 auto xside = magic_enum::enum_cast<side>(ident);
-//                 if(xside.has_value()) {
-//                     anchor[0] = xside.value();
-//                     has_one_value = true;
-//                 }
-//                 if(++it == end) {
-//                     goto end_bg_position;
-//                 }
-//             }
-//             if(parse_single_length(offset[0], *it)) {
-//                 has_one_value = true;
-//                 if(++it == end) {
-//                     goto end_bg_position;
-//                 }
-//             }
-//             if(is_ident(*it, ident)) {
-//                 auto xside = magic_enum::enum_cast<side>(ident);
-//                 if(xside.has_value()) {
-//                     has_one_value = true;
-//                     anchor[1] = xside.value();
-//                 }
-//                 if(++it == end) {
-//                     goto end_bg_position;
-//                 }
-//             }
-//             if(parse_single_length(offset[1], *it)) {
-//                 has_one_value = true;
-//                 if(++it == end) {
-//                     goto end_bg_position;
-//                 }
-//             }
-
-//             end_bg_position:
-//             if(has_one_value) {
-//                 layer.m_position_anchor = anchor;
-//                 layer.m_position_offset = offset;
-//             }
-//         }
-
-//         void parse_color_stops(linear_gradient_ptr gradient, css_token_list::const_iterator& it, const css_token_list::const_iterator& end)
-//         {
-//             // <css_color-stop-list> = <linear-css_color-stop> , [ <linear-css_color-hint>? , <linear-css_color-stop> ]#?
-//             // <linear-css_color-stop> = <css_color> <length-percentage>?
-//             // <linear-css_color-hint> = <length-percentage>
-
-//             std::vector<color_stop> color_stop_list;
+            std::vector<color_stop> color_stop_list;
             
-//             enum class cs_state { sColor, sLength, sComma1, sHint, sEnd } state = cs_state::sColor;
+            enum class cs_state { sColor, sLength, sComma, sHint, sEnd } state = cs_state::sColor;
 
-//             while(it != end && state != cs_state::sEnd) {
-//                 switch(state) {
-//                     case cs_state::sColor: {
-//                         css_color cc;
-//                         if(parse_single_color(cc, *it)) {
-//                             ++it;
-//                             state = cs_state::sLength;
-//                             color_stop_list.emplace_back(color_stop{ cc });
-//                         } else {
-//                             state = cs_state::sEnd;
-//                         }
-//                         break;
-//                     }
-//                     case cs_state::sLength: {
-//                         css_length ll;
-//                         if(parse_single_length(ll, *it)) {
-//                             ++it;
-//                             color_stop_list.back().m_length = ll;
-//                             state = cs_state::sHint;
-//                         } else {
-//                             state = cs_state::sComma1;
-//                         }
-//                         break;
-//                     }
-//                     case cs_state::sComma1:
-//                         if(is_comma(*it)) {
-//                             ++it;
-//                         }
-//                         state = cs_state::sColor;
-//                         break;
-//                     case cs_state::sHint: {
-//                         css_length hint;
-//                         if(parse_single_length(hint, *it)) {
-//                             ++it;
-//                             color_stop_list.back().m_hint = hint;
-//                         } else {
-//                             state = cs_state::sComma1;
-//                         }
-//                         break;
-//                     }
-//                     case cs_state::sEnd:
-//                         break;
-//                 }
-//             }
+            while(it != end && state != cs_state::sEnd) {
+                
+                if((*it)->is(css_token::id::whitespace)) {
+                    ++it;
+                    continue;
+                }
 
-//             if(color_stop_list.empty()) {
-//                 throw prop_parse_error("Expected at least one color stop in linear-gradient");
-//             }
-//             for(auto& cs : color_stop_list) {
-//                 gradient->add_colorstop(cs);
-//             }
-//         }
+                switch(state) {
+                    case cs_state::sColor: {
+                        css_color color;
+                        auto result = parse_single_color(it, end, color);
+                        if(result.has_value() && result.value()) {
+                            state = cs_state::sLength;
+                            color_stop_list.emplace_back(color);
+                        } else {
+                            state = cs_state::sEnd;
+                        }
+                        break;
+                    }
+                    case cs_state::sLength: {
+                        auto length = convert_to_length_percentage(*it, color_stop_list.back().m_length);
+                        if(length.has_value()) {
+                            ++it;
+                            state = cs_state::sHint;
+                        } else {
+                            state = cs_state::sComma;
+                        }
+                        break;
+                    }
+                    case cs_state::sComma:
+                        if(is_comma(*it)) {
+                            ++it;
+                        }
+                        state = cs_state::sColor;
+                        break;
+                    case cs_state::sHint: {
+                        auto hint = convert_to_length_percentage(*it, color_stop_list.back().m_hint);
+                        if(hint.has_value()) {
+                            ++it;
+                        } else {
+                            state = cs_state::sComma;
+                        }
+                        break;
+                    }
+                    case cs_state::sEnd:
+                        break;
+                }
+            }
 
-//         bool parse_linear_gradient(bg_layer& layer, const css_token_list& values, bool repeating = false)
-//         {
-//             // <linear-gradient-syntax> = [ <angle> | <zero> | to <side-or-corner> ]? , <css_color-stop-list>
-//             // <side-or-corner> = [left | right] || [top | bottom]
-//             bool expect_comma{ false };
-//             auto it{ values.cbegin() };
-//             css_angle angle;
+            if(color_stop_list.empty()) {
+                return std::unexpected(prop_parse_error{ parse_error_code::unknown_color_value, *it });
+            }
 
-//             auto gradient = std::make_shared<linear_gradient>();
-//             gradient->set_repeating(repeating);
+            for(auto& cs : color_stop_list) {
+                gradient->m_stops.emplace_back(cs);
+            }
+            return true;
+        }
 
-//             css_number n;
-//             std::string ident;
-//             if(is_angle(*it, angle)) {
-//                 gradient->set_angle(angle);
-//                 expect_comma = true;
-//                 ++it;
-//             } else if(is_number(*it, n) && n == 0) {
-//                 angle.m_angle = 0;
-//                 gradient->set_angle(angle);
-//                 expect_comma = true;
-//                 ++it;
-//             } else if(is_ident(*it, ident) && ident == "to") {
-//                 expect_comma = true;
-//                 ++it;
+        std::expected<bool, prop_parse_error> parse_linear_gradient(
+            css_token_list::const_iterator& it, 
+            const css_token_list::const_iterator& end, 
+            bkgnd_image_property* image, 
+            bool repeating = false)
+        {
+            // <linear-gradient-syntax> = [ <angle> | <zero> | to <side-or-corner> ]? , <css_color-stop-list>
+            // <side-or-corner> = [left | right] || [top | bottom]
+            bool expect_comma{ false };
+            css_angle angle;
 
-//                 side direction{ side::top };
-//                 while(is_ident(*it, ident)) {
-//                     if(ident == "top") {
-//                         direction |= side::top;
-//                     } else if(ident == "left") {
-//                         direction |= side::left;
-//                     } else if(ident == "bottom") {
-//                         direction |= side::bottom;
-//                     } else if(ident == "right") {
-//                         direction |= side::right;
-//                     } else {
-//                         break;
-//                     }
-//                     ++it;
-//                 }
+            auto gradient{ std::make_unique<linear_gradient>() };
+            gradient->set_repeating(repeating);
 
-//                 switch(magic_enum::enum_integer(direction)) {
-//                     case 1: // top
-//                         angle.m_angle = 0;
-//                         break;
-//                     case 2: // right
-//                         angle.m_angle = 90;
-//                         break;
-//                     case 3: // top-right
-//                         angle.m_angle = 45;
-//                         break;
-//                     case 4: // bottom
-//                         angle.m_angle = 180;
-//                         break;
-//                     case 6: // bottom-right
-//                         angle.m_angle = 135;
-//                         break;
-//                     case 8: // left
-//                         angle.m_angle = 270;
-//                         break;
-//                     case 9: // top-left
-//                         angle.m_angle = 315;
-//                         break;
-//                     case 12: // bottom-left
-//                         angle.m_angle = 225;
-//                         break;
-//                     default:
-//                         spdlog::warn("Invalid direction given while parsing linear gradient.");
-//                         break;
-//                 }
-//             }
+            while((*it)->is(css_token::id::whitespace)) {
+                ++it;
+            }
 
-//             // Comma is optional if the first part of the declaraction wasn't given.
-//             if(expect_comma) {
-//                 if(is_comma(*it)) {
-//                     ++it;
-//                 } else {
-//                     spdlog::warn("expected a comma while parsing linear gradient definition. Found {}", *it);
-//                 }
-//             }
+            std::string ident;
+            if(is_angle(*it, angle)) {
+                expect_comma = true;
+                ++it;
+            } else if((*it)->is(css_token::id::number) && (*it)->numeric_value() == 0) {
+                angle.m_angle = 0;
+                gradient->set_angle(angle);
+                expect_comma = true;
+                ++it;
+            } else if((*it)->is_ident("to")) {
+                expect_comma = true;
+                ++it;
+                while((*it)->is(css_token::id::whitespace)) {
+                    ++it;
+                }
 
-//             gradient->set_angle(angle);
+                unsigned direction{ 0 };
+                while((*it)->is_ident()) {
+                    const auto& ident = (*it)->get_string_utf8();
+                    if(ident == "top") {
+                        direction |= 1;
+                    } else if(ident == "left") {
+                        direction |= 2;
+                    } else if(ident == "bottom") {
+                        direction |= 4;
+                    } else if(ident == "right") {
+                        direction |= 8;
+                    } else {
+                        return std::unexpected(prop_parse_error{ parse_error_code::unrecognised_identifier, *it });
+                    }
+                    ++it;
+                }
 
-//             parse_color_stops(gradient, it, values.cend());
-//             layer.m_image.m_linear_gradient = gradient;
-//             return true;
-//         }
+                switch(direction) {
+                    case 0:
+                    // top
+                    case 1:     angle.m_angle = 0;      break;
+                    // right
+                    case 2:     angle.m_angle = 90;     break;
+                    // top-right
+                    case 3:     angle.m_angle = 45;     break;
+                    // bottom
+                    case 4:     angle.m_angle = 180;    break;
+                    // bottom-right
+                    case 6:     angle.m_angle = 135;    break;
+                    // left
+                    case 8:     angle.m_angle = 270;    break;
+                    // top-left
+                    case 9:     angle.m_angle = 315;    break;
+                    // bottom-left
+                    case 12:    angle.m_angle = 225;    break;
+                    default:    return std::unexpected(prop_parse_error{ parse_error_code::unexpected_side_value, *it });
+                }
+            } else if(!is_comma(*it)) {
+                return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+            }
 
-//         static void parse_bg_image(bg_layer& layer, css_token_list::const_iterator& it, const css_token_list::const_iterator&)
-//         {
-//             // <bg-image> = <image> | none
-//             std::string ident;
-//             if(is_ident(*it, ident) && ident == "none") {
-//                 ++it;
-//             } else if(is_url(*it)) {
-//                 ++it;
-//             } else if(std::holds_alternative<css_function_ptr>(*it)) {
-//                 // <linear-gradient()> | <repeating-linear-gradient()> | <radial-gradient()> | <repeating-radial-gradient()>
-//                 auto fnp = std::get<css_function_ptr>(*it);
-//                 if(fnp->name == "linear-gradient") {
-//                     ++it;
-//                     parse_linear_gradient(layer, fnp->value);
-//                 } else if(fnp->name == "repeating-linear-gradient") {
-//                     ++it;
-//                     parse_linear_gradient(layer, fnp->value, true);
-//                 } else if(fnp->name == "radial-gradient") {
-//                     ++it;
-//                     //parse_radial_gradient(layer, fnp->value);
-//                 } else if(fnp->name == "repeating-radial-gradient") {
-//                     ++it;
-//                     //parse_repeat_radial_gradient(layer, fnp->value);
-//                 } else {
-//                     spdlog::warn("Unknown function name, expected gradient type while parsing background image.");
-//                 }
-//             }
-//         }
+            while((*it)->is(css_token::id::whitespace)) {
+                ++it;
+            }
 
-//         static void parse_bg_layer(property& p, css_token_list::const_iterator& it, const css_token_list::const_iterator& end)
-//         {
-//             // <bg-layer> = <bg-image> || <bg-position> [ / <bg-size> ]? || <repeat-style> || <attachment> || <visual-box>
-//             // <final-bg-layer> =  <bg-image> || <bg-position> [ / <bg-size> ]? || <repeat-style> || <attachment> || <visual-box> || <'background-css_color'>
-//             bg_layer layer;
-//             parse_bg_image(layer, it, end);
-//             if(it != end) {
-//                 parse_bg_position(layer, it, end);
-//                 // XXX more background layer parsing here.
-//             }
+            // Comma is optional if the first part of the declaraction wasn't given.
+            if(expect_comma) {
+                if(is_comma(*it)) {
+                    ++it;
+                } else {
+                    return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+                }
 
-//             p.add_bg_layer(layer);
-//         }
+                while((*it)->is(css_token::id::whitespace)) {
+                    ++it;
+                }
+            }
 
-//         static void parse_background(const std::string& name, property& p, const css_token_list& values)
-//         {
-//             // <bg-layer>#? , <final-bg-layer>
-//             (void) name;
-//             (void) values;
+            gradient->set_angle(angle);
 
-//             auto it = values.cbegin();
-//             parse_bg_layer(p, it, values.cend());
-//             if(is_comma(*it)) {
-//                 ++it;
-//                 parse_bg_layer(p, it, values.cend());
-//             }
-//         }
+            auto parsed = parse_color_stops(gradient.get(), it, end);
+            if(!parsed.value()) {
+                return std::unexpected(parsed.error());
+            }
+            image->m_images.emplace_back(css_image(std::move(gradient)));
+            return true;
+        }
+
+        static std::expected<bool, prop_parse_error> parse_image(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, bkgnd_image_property* image)
+        {
+            consume_whitespace(it, end);
+            auto value = *it;
+
+            if(value->is_ident("none")) {
+                ++it;
+                image->m_images.emplace_back(css_image(true));
+                return true;
+            } else if(value->is(css_token::id::url)) {
+                ++it;
+                image->m_images.emplace_back(css_image(value->get_string_utf8()));
+                return true;
+            } else if(value->is(css_token::id::function)) {
+                ++it;
+                const auto& fn_name = value->get_string_utf8();
+                if(fn_name == "linear-gradient") {
+                    parse_linear_gradient(it, end, image);
+                } else if(fn_name == "repeating-linear-gradient") {
+                    parse_linear_gradient(it, end, image, true);
+                } else if(fn_name == "radial-gradient") {
+                    //parse_radial_gradient(layer, fnp->value);
+                } else if(fn_name == "repeating-radial-gradient") {
+                    //parse_repeat_radial_gradient(layer, fnp->value);
+                } else {
+                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_function, value });
+                }
+
+                // parse to rparens to close function
+                while(it != end && !(*it)->is(css_token::id::rparens)) {
+                    ++it;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        static property_fn_return parse_background_image(const std::string&, property_list& pl, const css_token_list& values)
+        {
+            // background_image ::= <bg-image>#
+            // <bg-image>       ::= <image> | none
+            // <image>          ::= <url> | <gradient>
+            auto it{ values.cbegin() };
+            auto end{ values.cend() };
+
+            // one image per-background layer
+            auto image{ std::make_unique<bkgnd_image_property>(property_index::bkgnd_image) };
+            bool require_comma{ false };
+            while(it != end) {
+                auto value = *it;
+                
+                if(value->is(css_token::id::whitespace)) {
+                    ++it;
+                    continue;
+                } else if(is_comma(value)) {
+                    if(require_comma) {
+                        require_comma = false;
+                        ++it;
+                        continue;
+                    } else {
+                        return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+                    }
+                } else if(require_comma) {
+                    return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+                }
+
+                auto result = parse_image(it, end, image.get());
+                if(!result.has_value()) {
+                    return std::unexpected(result.error());
+                } else {
+                    require_comma = true;
+                }
+            }
+            
+            if(image->m_images.empty()) {
+                return std::unexpected(prop_parse_error{ parse_error_code::zero_values, *values.cbegin() });
+            }
+
+            pl.emplace_back(std::move(image));
+
+            return true;
+        }
+
+        static std::expected<bool, prop_parse_error> parse_box_edge(
+            css_token_list::const_iterator& it, 
+            const css_token_list::const_iterator& end, 
+            css_box_edge& edge)
+        {
+            if((it != end) && (*it)->is_ident()) {
+                const auto& str = (*it)->get_string_utf8();
+                if(str == "content-box") {
+                    edge = css_box_edge::content_box;
+                    ++it;
+                    return true;
+                } else if(str == "padding-box") {
+                    edge = css_box_edge::padding_box;
+                    ++it;
+                    return true;
+                } else if(str == "border-box") {
+                    edge = css_box_edge::border_box;
+                    ++it;
+                    return true;
+                } else if(str == "margin-box") {
+                    edge = css_box_edge::margin_box;
+                    ++it;
+                    return true;
+                } else if(str == "fill-box") {
+                    edge = css_box_edge::fill_box;
+                    ++it;
+                    return true;
+                } else if(str == "stroke-box") {
+                    edge = css_box_edge::stroke_box;
+                    ++it;
+                    return true;
+                } else if(str == "view-box") {
+                    edge = css_box_edge::view_box;
+                    ++it;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static std::expected<bool, prop_parse_error> parse_attachment(
+            css_token_list::const_iterator& it, 
+            const css_token_list::const_iterator& end, 
+            bkgnd_attachment_property* attach)
+        {
+            if((it != end) && (*it)->is_ident()) {
+                const auto& str = (*it)->get_string_utf8();
+                if(str == "local") {
+                    attach->m_attach.emplace_back(bkgnd_attachment_property::attach::local);
+                    ++it;
+                    return true;
+                } else if(str == "fixed") {
+                    attach->m_attach.emplace_back(bkgnd_attachment_property::attach::fixed);
+                    ++it;
+                    return true;
+                } else if(str == "scroll") {
+                    attach->m_attach.emplace_back(bkgnd_attachment_property::attach::scroll);
+                    ++it;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static std::expected<bool, prop_parse_error> parse_repeat(
+            css_token_list::const_iterator& it, 
+            const css_token_list::const_iterator& end, 
+            bkgnd_repeat_property* repeat)
+        {
+            std::optional<bkgnd_repeat_property::bkgnd_repeat> x;
+            bkgnd_repeat_property::bkgnd_repeat y{ bkgnd_repeat_property::bkgnd_repeat::repeat };
+
+            if((it != end) && (*it)->is_ident()) {
+                const auto& str = (*it)->get_string_utf8();
+                if(str == "repeat-x") {
+                    ++it;
+                    repeat->m_repeat.emplace_back(std::make_pair(bkgnd_repeat_property::bkgnd_repeat::repeat, bkgnd_repeat_property::bkgnd_repeat::no_repeat));
+                    return true;
+                } else if(str == "repeat-y") {
+                    ++it;
+                    repeat->m_repeat.emplace_back(std::make_pair(bkgnd_repeat_property::bkgnd_repeat::no_repeat, bkgnd_repeat_property::bkgnd_repeat::repeat));
+                    return true;
+                } else if(str == "repeat") {
+                    x = bkgnd_repeat_property::bkgnd_repeat::repeat;
+                    y = bkgnd_repeat_property::bkgnd_repeat::repeat;
+                    ++it;
+                } else if(str == "space") {
+                    y = bkgnd_repeat_property::bkgnd_repeat::space;
+                    y = bkgnd_repeat_property::bkgnd_repeat::space;
+                    ++it;
+                } else if(str == "round") {
+                    y = bkgnd_repeat_property::bkgnd_repeat::round;
+                    y = bkgnd_repeat_property::bkgnd_repeat::round;
+                    ++it;
+                }
+            }
+
+            consume_whitespace(it, end);
+
+            if((it != end) && (*it)->is_ident()) {
+                const auto& str = (*it)->get_string_utf8();
+                if(str == "repeat") {
+                    y = bkgnd_repeat_property::bkgnd_repeat::repeat;
+                    ++it;
+                } else if(str == "space") {
+                    y = bkgnd_repeat_property::bkgnd_repeat::space;
+                    ++it;
+                } else if(str == "round") {
+                    y = bkgnd_repeat_property::bkgnd_repeat::round;
+                    ++it;
+                }
+            }
+
+            if(x.has_value()) {
+                repeat->m_repeat.emplace_back(std::make_pair(x.value(), y));
+                return true;
+            }
+
+            return false;
+        }
+
+        static std::expected<bool, prop_parse_error> parse_background_size(
+            css_token_list::const_iterator& it, 
+            const css_token_list::const_iterator& end,
+            bkgnd_size_property* size
+        )
+        {
+            // <bg-size> = [ <length-percentage [0,∞]> | auto ]{1,2} | cover | contain
+            css_bkgnd_size bksize;
+            if(it == end) {
+                return false;
+            }
+            if((*it)->is_ident("cover")) {
+                bksize.m_cover = true;
+                size->m_size.emplace_back(bksize);
+                ++it;
+                return true;
+            } else if((*it)->is_ident("contain")) {
+                bksize.m_contain = true;
+                size->m_size.emplace_back(bksize);
+                ++it;
+                return true;
+            } else {
+                css_length lw;
+                css_length lh;
+                lw.set_auto();
+                lh.set_auto();
+
+                auto result = convert_to_length_percentage(*it, lw);
+                if(result.has_value()) {
+                    ++it;
+                    consume_whitespace(it, end);
+                    if(it != end) {
+                        result = convert_to_length_percentage(*it, lh);
+                        if(result.has_value() && result.value()) {
+                            ++it;
+                        }
+                    }
+                    bksize.m_length[0] = lw;
+                    bksize.m_length[1] = lh;
+                    size->m_size.emplace_back(bksize);
+                    return true;
+                } else {
+                    return std::unexpected(result.error());
+                }
+            }
+            return false;
+        }
+
+        static std::expected<bool, prop_parse_error> parse_background_position(
+            css_token_list::const_iterator& it, 
+            const css_token_list::const_iterator& end,
+            bkgnd_position_property* position
+        )
+        {
+            // <bg-position> = [ 
+            //                 [ left | center | right | top | bottom | <length-percentage> ]
+            //               | [ left | center | right | <length-percentage> ] [ top | center | bottom | <length-percentage> ]
+            //               | [ center | [ left | right ] <length-percentage>? ] && [ center | [ top | bottom ] <length-percentage>? ]
+            //               ]
+            std::array<css_bkgnd_position, 2> pos;
+            pos[0].m_anchor = css_bkgnd_position::anchor::top;
+            pos[0].m_offset.set_percentage_value(0);
+            pos[1].m_anchor = css_bkgnd_position::anchor::left;
+            pos[1].m_offset.set_percentage_value(0);
+
+            bool has_one_value{ false };
+
+            std::expected<bool, prop_parse_error> result;
+
+            if(it == end) {
+                return false;
+            }
+
+            std::string ident;
+            if((*it)->is_ident()) {
+                const auto& ident = (*it)->get_string_utf8();
+                auto xside = magic_enum::enum_cast<css_bkgnd_position::anchor>(ident);
+                if(xside.has_value()) {
+                    pos[0].m_anchor = xside.value();
+                    has_one_value = true;
+
+                    if(++it == end) {
+                        goto end_bg_position;
+                    }
+                }
+            }
+
+            result = convert_to_length_percentage(*it, pos[0].m_offset, false);
+            if(result.has_value()) {
+                if(result.value()) {
+                    has_one_value = true;
+                    if(++it == end) {
+                        goto end_bg_position;
+                    }
+                }
+            } else {
+                return std::unexpected(result.error());
+            }
+
+            if((*it)->is_ident()) {
+                const auto& ident = (*it)->get_string_utf8();
+                auto xside = magic_enum::enum_cast<css_bkgnd_position::anchor>(ident);
+                if(xside.has_value()) {
+                    has_one_value = true;
+                    pos[1].m_anchor = xside.value();
+                    if(++it == end) {
+                        goto end_bg_position;
+                    }
+                }
+            }
+
+            result = convert_to_length_percentage(*it, pos[1].m_offset, false);
+            if(result.has_value()) {
+                if(result.value()) {
+                    has_one_value = true;
+                    if(++it == end) {
+                        goto end_bg_position;
+                    }
+                }
+            } else {
+                return std::unexpected(result.error());
+            }
+
+            end_bg_position:
+            if(has_one_value) {
+                position->m_pos.emplace_back( std::make_pair(pos[0], pos[1]) );
+            }
+            return true;
+        }
+
+        static property_fn_return parse_background(const std::string&, property_list& pl, const css_token_list& values)
+        {
+            auto it{ values.cbegin() };
+            auto end{ values.cend() };
+
+            if(it == end) {
+                return std::unexpected(prop_parse_error{ parse_error_code::empty_declaration });
+            }
+
+            auto attach{ std::make_unique<bkgnd_attachment_property>(property_index::bckgnd_attachment) };
+            auto origin{ std::make_unique<bkgnd_origin_property>(property_index::bkgnd_origin) };
+            auto clip{ std::make_unique<bkgnd_clip_property>(property_index::bkgnd_clip) };
+            auto repeat{ std::make_unique<bkgnd_repeat_property>(property_index::bkgnd_repeat) };
+            auto image{ std::make_unique<bkgnd_image_property>(property_index::bkgnd_image) };
+            std::unique_ptr<color_property> color;
+            auto position{ std::make_unique<bkgnd_position_property>(property_index::bkgnd_position) };
+            auto size{ std::make_unique<bkgnd_size_property>(property_index::bkgnd_size) };
+            bool require_comma{ false };
+
+            css_box_edge visual_box_clip{ css_box_edge::border_box };
+            css_box_edge visual_box_origin{ css_box_edge::padding_box };
+
+            while(it != end) {
+
+                consume_whitespace(it, end);
+
+                if(require_comma) {
+                    require_comma = false;
+                    if(!is_comma(*it)) {
+                        return std::unexpected(prop_parse_error{ parse_error_code::comma_expected, *it });
+                    }
+                    ++it;
+                    consume_whitespace(it, end);
+                }
+
+                while(it != end && !is_comma(*it)) {
+                    // <bg-image>
+                    auto parse_result = parse_image(it, end, image.get());
+                    if(parse_result.has_value()) {
+                        if(parse_result.value()) {
+                            require_comma = true;
+                        }
+                    } else {
+                        return std::unexpected(parse_result.error());
+                    }
+
+                    consume_whitespace(it, end);
+
+                    // <bg-position> [ / <bg-size> ]?
+                    parse_result = parse_background_position(it, end, position.get());
+                    if(parse_result.has_value()) {
+                        consume_whitespace(it, end);
+                        if((it != end) && is_delimiter(*it, "/")) {
+                            ++it;
+                            consume_whitespace(it, end);
+                            parse_result = parse_background_size(it, end, size.get());
+                            if(!parse_result.has_value()) {
+                                return std::unexpected(parse_result.error());
+                            }
+                        }
+                    } else {
+                        return std::unexpected(parse_result.error());
+                    }
+
+                    consume_whitespace(it, end);
+
+                    // <repeat-style>
+                    parse_result = parse_repeat(it, end, repeat.get());
+                    if(parse_result.has_value()) {
+                        if(parse_result.value()) {
+                            // add to property
+                            require_comma = true;
+                        }
+                    } else {
+                        return std::unexpected(parse_result.error());
+                    }
+
+                    consume_whitespace(it, end);
+
+                    // <attachment>
+                    parse_result = parse_attachment(it, end, attach.get());
+                    if(parse_result.has_value()) {
+                        if(parse_result.value()) {
+                            // add to property
+                            require_comma = true;
+                        }
+                    } else {
+                        return std::unexpected(parse_result.error());
+                    }
+
+                    consume_whitespace(it, end);
+
+                    bool add_visual_boxes{ false };
+                    // origin
+                    // n.b. If one <visual-box> value is present then it sets both 
+                    // background-origin and background-clip to that value. If two 
+                    // values are present, then the first sets background-origin 
+                    // and the second background-clip
+                    parse_result = parse_box_edge(it, end, visual_box_origin);
+                    if(parse_result.has_value()) {
+                        if(parse_result.value()) {
+                            require_comma = true;
+                            // add to property to clip ass well
+                            // it can still be overwritten by a secondary parse.
+                            visual_box_clip = visual_box_origin;
+                            add_visual_boxes = true;
+                        }
+                    } else {
+                        return std::unexpected(parse_result.error());
+                    }
+
+                    consume_whitespace(it, end);
+                    
+                    // clip
+                    parse_result = parse_box_edge(it, end, visual_box_clip);
+                    if(parse_result.has_value()) {
+                        if(parse_result.value()) {
+                            require_comma = true;
+                        }
+                    } else {
+                        return std::unexpected(parse_result.error());
+                    }
+
+                    if(add_visual_boxes) {
+                        origin->m_origin_box.emplace_back(visual_box_origin);
+                        clip->m_clip_box.emplace_back(visual_box_clip);
+                    }
+
+                    consume_whitespace(it, end);
+
+                    // color (only on final layer)
+                    if(it != end) {
+                        css_color cvalue;
+                        auto color_result = parse_single_color(it, end, cvalue, false);
+                        if(color_result.has_value()) {
+                            if(color_result.value()) {
+                                color = std::make_unique<color_property>(property_index::bkgnd_color);
+                                color->m_color = cvalue;
+                            }
+                        } else {
+                            return std::unexpected(parse_result.error());
+                        }
+                    }
+                    consume_whitespace(it, end);
+                }
+            }
+
+            if(!attach->m_attach.empty()) {
+                pl.emplace_back(std::move(attach));
+            }
+            if(!origin->m_origin_box.empty()) {
+                pl.emplace_back(std::move(origin));
+            }
+            if(!clip->m_clip_box.empty()) {
+                pl.emplace_back(std::move(clip));
+            }
+            if(!repeat->m_repeat.empty()) {
+                pl.emplace_back(std::move(repeat));
+            }
+            if(!image->m_images.empty()) {
+                pl.emplace_back(std::move(image));
+            }
+            if(color) {
+                pl.emplace_back(std::move(color));
+            }
+            if(!position->m_pos.empty()) {
+                pl.emplace_back(std::move(position));
+            }
+            if(!size->m_size.empty()) {
+                pl.emplace_back(std::move(size));
+            }
+            return true;
+        }
+
+        static property_fn_return parse_box_shadow(const std::string&, property_list& pl, const css_token_list& values)
+        {
+            // <box-shadow> ::= none | <shadow> [ , <shadow> ]* 
+            // <shadow>     ::= inset? && [ <length>{2,4} && <color>? ]
+            auto it{ values.cbegin() };
+            auto end{ values.cend() };
+
+            if(it == end) {
+                return std::unexpected(prop_parse_error{ parse_error_code::empty_declaration });
+            }
+
+            // if it's none it's none. But not a parse error.
+            if(it != end && (*it)->is_ident("none")) {
+                return true;
+            }
+
+            auto box_shadows{ std::make_unique<box_shadow_property>(property_index::box_shadow) };
+
+            bool require_comma{ false };
+
+            while(it != end) {
+                consume_whitespace(it, end);
+                
+                if(require_comma) {
+                    require_comma = false;
+                    if(!is_comma(*it)) {
+                        return std::unexpected(prop_parse_error{ parse_error_code::comma_expected, *it });
+                    }
+                    ++it;
+                    consume_whitespace(it, end);
+                }
+
+                size_t count{ 0 };
+                css_shadow shadow;
+                while(it != end && !is_comma(*it)) {
+                    if((*it)->is(css_token::id::whitespace)) {
+                        ++it;
+                        continue;
+                    }
+
+                    if((*it)->is_ident("inset")) {
+                        shadow.m_inset = true;
+                        ++it;
+                        require_comma = true;
+                        continue;
+                    }
+
+                    css_length length;
+                    auto result = convert_to_length_percentage(*it, length, false);
+                    if(result.has_value() && result.value()) {
+                        if(count >= 4) {
+                            return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, *it });
+                        }
+                        shadow.m_params[count++] = length;
+                        ++it;
+                        require_comma = true;
+                        continue;
+                    }
+
+                    css_color cvalue;
+                    auto color_result = parse_single_color(it, end, cvalue, false);
+                    if(color_result.has_value()) {
+                        if(color_result.value()) {
+                            shadow.m_color = cvalue;
+                            require_comma = true;
+                            continue;
+                        }
+                    } else {
+                        return std::unexpected(color_result.error());
+                    }
+                }
+
+                if(require_comma) {
+                    if(count < 2 || count > 4) {
+                        return std::unexpected(prop_parse_error{ 
+                            parse_error_code::semantic_error,
+                            fmt::format("box-shadow declaration expects between 2 and 4 lengths, but only counted {}", count)
+                        });
+                    }
+
+                    box_shadows->m_shadows.emplace_back(shadow);
+                }
+            }
+
+            if(!box_shadows->m_shadows.empty()) {
+                pl.emplace_back(std::move(box_shadows));
+            }
+
+            return true;
+        }
 
         bool parse_property(property_list& p, const std::string& name, const css_token_list& values, bool important)
         {
@@ -1851,3 +2491,42 @@ TEST(css_property_parse_tests, border_radius_tests)
     test_valid_value("border-radius", "1px/1px", true, 4);
     test_valid_value("border-radius", "1px/1px 2px", true, 4);
 }
+
+TEST(css_property_parse_tests, background_image_tests)
+{
+    test_valid_value("background-image", "none");
+    test_valid_value("background-image", "none none", false, 0);
+    test_valid_value("background-image", "  none");
+    test_valid_value("background-image", "none  ");
+    test_valid_value("background-image", "none , none");
+    test_valid_value("background-image", "  none,  none  ,none  ");
+    test_valid_value("background-image", "  url(https://example.com)");
+    test_valid_value("background-image", "linear-gradient(135deg, rgba(210, 180, 140, 0.1) 0%, transparent 70%)");
+    test_valid_value("background-image", "linear-gradient(135deg, rgba(210, 180, 140, 0.1) 0%, transparent 70%) , repeating-linear-gradient(0deg, transparent 0px,rgba(210, 180, 140, 0.05) 1px,transparent 2px); ");
+}
+
+TEST(css_property_parse_tests, misc_tests)
+{
+    test_valid_value("border", "3px solid #d2b48c;", true, 12);
+    test_valid_value("border-radius", "3px", true, 4);
+    test_valid_value("background", "linear-gradient(135deg, rgba(210, 180, 140, 0.1) 0%, transparent 70%),\n"
+        "repeating-linear-gradient(0deg, transparent 0px,rgba(210, 180, 140, 0.05) 1px,transparent 2px);\n");
+
+    test_valid_value("background", "red");
+    test_valid_value("background", "url(chess.png) 40% / 10em gray round fixed border-box ", true, 7);
+  
+    test_valid_value("background", "none, none blue", true, 2);
+    test_valid_value("background", "none, none , none , none , none green", true, 2);
+
+    test_valid_value("background", "", false, 0);
+}
+
+ TEST(css_property_parse_tests, box_shadow_tests)
+ {
+    test_valid_value("box-shadow", "inset 0 0 20px rgba(210, 180, 140, 0.2),\n0 2px 10px rgba(0, 0, 0, 0.3)");
+    test_valid_value("box-shadow", " inset , inset , inset , inset, inset ", false, 0);
+    test_valid_value("box-shadow", " inset 1px 1px, inset  1px 1px, inset  1px 1px, inset  1px 1px, inset  1px 1px 1px 1px ");
+    test_valid_value("box-shadow", "", false, 0);
+    test_valid_value("box-shadow", "0", false, 0); 
+    test_valid_value("box-shadow", "1px 2px 3px 4px 5px", false, 0);
+ }

@@ -154,7 +154,7 @@ namespace tr
                 glTexImage2D(GL_TEXTURE_2D, 0, m_format == GL_RED ? GL_RED : GL_RGBA, width, height, 0, m_format, GL_UNSIGNED_BYTE, img_data);
                 m_force_update = false;
             } else {
-                glTexSubImage2D(m_id_list.front(), 0, xoffs, yoffs, width, height, m_format, GL_UNSIGNED_BYTE, img_data);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, xoffs, yoffs, width, height, m_format, GL_UNSIGNED_BYTE, img_data);
             }
         }
 

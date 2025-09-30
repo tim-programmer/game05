@@ -4,8 +4,6 @@
 
 #include <magic_enum/magic_enum_all.hpp>
 
-#include "css_component_value.h"
-
 namespace css {
 
     class css_length {
@@ -24,44 +22,18 @@ namespace css {
         css_length() = default;
         explicit css_length(numeric_type n, unit unit = unit::none) : m_number(n), m_unit(unit) {}
         explicit css_length(numeric_type n, bool is_percentage) : m_number(n), m_is_percentage(is_percentage) {}
+        explicit css_length(bool is_auto) : m_auto(is_auto) {}
         css_length& set_unit(unit u) noexcept { m_unit = u; return *this; }
         css_length& set_value(numeric_type n) noexcept { m_number = n; return *this; }
         css_length& set_percentage_value(numeric_type n) noexcept { m_number = n; m_is_percentage = true; return *this; }
+        css_length& set_auto() noexcept{ m_auto = true; return *this; }
+        constexpr bool is_auto() const noexcept { return m_auto; }
         static unit convert_unit_string(std::string_view s) {
             auto u = magic_enum::enum_cast<unit>(s);
             if(u.has_value()) {
                 return u.value();
             }
             return unit::none;
-            // static std::map<std::string, unit> m_unit_string{
-            //     { "em", unit::em },
-            //     { "ex", unit::ex },
-            //     { "cap", unit::cap },
-            //     { "ch", unit::ch },
-            //     { "ic", unit::ic },
-            //     { "rem", unit::rem },
-            //     { "lh", unit::lh },
-            //     { "rlh", unit::rlh },
-            //     { "vw", unit::vw },
-            //     { "vh", unit::vh },
-            //     { "vi", unit::vi },
-            //     { "vb", unit::vb },
-            //     { "vmin", unit::vmin },
-            //     { "vmax", unit::vmax },
-            //     { "cm", unit::cm },
-            //     { "q", unit::Q },
-            //     { "in", unit::in },
-            //     { "pc", unit::pc },
-            //     { "pt", unit::pt },
-            //     { "px", unit::px },
-            //     { "none", unit::none },
-            // };
-            // // XXX tolower the input if case-insensitive.
-            // auto it = m_unit_string.find(std::string(s));
-            // if(it != m_unit_string.cend()) {
-            //     return it->second;
-            // }
-            // return unit::none;
         }
         uint32_t calculate_used(double x) const {
             // resolves to pixels.
@@ -98,9 +70,10 @@ namespace css {
             return fmt::format("{}{}", m_number, magic_enum::enum_name(m_unit));
         }
     private:
-        numeric_type m_number;
+        numeric_type m_number{ 0 };
         unit m_unit{ unit::none };
-        bool m_is_percentage{ };
+        bool m_is_percentage{ false };
+        bool m_auto{ false };
     };
 
 }

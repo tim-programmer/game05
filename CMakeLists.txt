@@ -72,13 +72,46 @@ FetchContent_Declare (
 )
 FetchContent_MakeAvailable(tracy)
 
+FetchContent_Declare(imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG        v1.91.9b-docking
+    GIT_SHALLOW    TRUE
+    GIT_PROGRESS   TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
+add_library(imgui-lib)
+target_sources(imgui-lib PUBLIC 
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_demo.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+ )
+target_include_directories(imgui-lib PUBLIC
+    ${imgui_SOURCE_DIR}
+    ${imgui_SOURCE_DIR}/backends
+)
+target_link_libraries(imgui-lib PUBLIC SDL3::SDL3-static)
+
 # https://github.com/ValveSoftware/GameNetworkingSockets 
 
 add_executable(${PROJECT_NAME} 
     ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/app.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/game_layer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui_layer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.cpp
+
+    ${CMAKE_CURRENT_LIST_DIR}/src/game_layer.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui_layer.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/map_render.h
 )
 
 add_subdirectory(core)
@@ -107,6 +140,7 @@ target_link_libraries(${PROJECT_NAME}
     GTest::gtest
     spdlog
     flecs::flecs_static
+    imgui-lib
     $<$<BOOL:${PROFILE}>:TracyClient>
 )
 
