@@ -14,6 +14,7 @@
 #include <string.h>
 #endif
 
+#include "core_util.h"
 #include "file_notifier.h"
 
 namespace fs = std::filesystem;
@@ -44,8 +45,8 @@ void file_notifier::watch(std::string_view path, bool recursive)
         }
     }
 
-    std::lock_guard<std::mutex> lck(mtx_);
-    watched_paths_.swap(watched_paths);
+    std::lock_guard<std::mutex> lck(m_mtx);
+    m_watched_paths.swap(watched_paths);
 }
 
 
@@ -85,20 +86,20 @@ void file_notifier::operator()(std::stop_token stoken)
         timeval tv{ 0, 100000 };
         // n.b. "+ 1" is required for select since the first argument is the highest descriptor in any set + 1.
         if(select(inotify_fd + 1, &read_set, nullptr, nullptr, &tv) > 0) {
-            size_t bufsiz = sizeof(struct inotify_event) + NAME_MAX + 1;
-            std::vector<uint8_t> xxx;
-            xxx.resize(bufsiz);
-            inotify_event* event = (inotify_event*) xxx.data();
-            const ssize_t nbytes{ read(inotify_fd, xxx.data(), bufsiz) };
+            size_t bufsiz = sizeof(inotify_event) + NAME_MAX + 1;
+            std::vector<uint8_t> read_buffer;
+            read_buffer.resize(bufsiz);
+            inotify_event* event = (inotify_event*) read_buffer.data();
+            const ssize_t nbytes{ read(inotify_fd, read_buffer.data(), bufsiz) };
             fmt::print("nbytes: {}({}), event.mask: {}, event.wd: {}, event.len: {}, event.name: {}\n", nbytes, sizeof(event), event->mask, event->wd, event->len, std::string(event->name, event->len));
             if(nbytes < 0) {
-                spdlog::error("error on read from inotify: {} {}", strerror(errno), errno);
-                throw std::runtime_error("");
+                log_throw("error on read from inotify: {} {}", strerror(errno), errno);
             }
-            if(nbytes == sizeof(event)) {
-                fmt::print("event {}\n", watched_file_map[event->wd]);
-                const std::string& path{ watched_file_map[event->wd] };               
+            if(static_cast<std::size_t>(nbytes) >= sizeof(inotify_event)) {
+                // fmt::print("event {}\n", watched_file_map[event->wd]);
+                const std::string& path{ watched_file_map[event->wd] };
                 if(event->mask & IN_IGNORED) {
+                    spdlog::warn("removing path '{}' from watch list.", watched_file_map[event->wd]);
                     // IN_IGNORED means that the file was removed from the watch list.
                     watched_file_map.erase(event->wd);
                     const int fd = inotify_add_watch(inotify_fd, path.c_str(), IN_MODIFY);
@@ -106,7 +107,20 @@ void file_notifier::operator()(std::stop_token stoken)
                         watched_file_map[fd] = path;
                     }
                 } else {
-                    spdlog::info("File changed: {}", watched_file_map[event->wd]);
+                    spdlog::info("File changed: {}/{}", watched_file_map[event->wd], std::string{ event->name, ::strlen(event->name) });
+                    unsigned mask = 0;
+                    if(event->mask & IN_CREATE) {
+                        mask |= changed_file::mask::file_created;
+                    }
+                    if(event->mask & IN_DELETE) {
+                        mask |= changed_file::mask::file_deleted;
+                    }
+                    if(event->mask & IN_MODIFY) {
+                        mask |= changed_file::mask::file_modified;
+                    }
+
+                    std::lock_guard<std::mutex> lck(m_mtx);
+                    m_files_changed.emplace_back(changed_file{ std::string{ event->name, ::strlen(event->name) }, mask });
                 }
             }
         }
@@ -116,12 +130,12 @@ void file_notifier::operator()(std::stop_token stoken)
 #endif
 
         {
-            std::lock_guard<std::mutex> lck(mtx_);
-            if(watched_paths_.size() > 0) {
-                for(const auto& wp : watched_paths_) {
+            std::lock_guard<std::mutex> lck(m_mtx);
+            if(m_watched_paths.size() > 0) {
+                for(const auto& wp : m_watched_paths) {
                     spdlog::debug("Adding {} to watch list.", wp);
 #ifdef __linux__
-                    const int wfd{ inotify_add_watch(inotify_fd, wp.c_str(), IN_MODIFY) };
+                    const int wfd{ inotify_add_watch(inotify_fd, wp.c_str(), IN_MODIFY | IN_CREATE) };
                     if(wfd == -1) {
                         spdlog::warn("Unable to watch path '{}': {}", wp, strerror(errno));
                     } else {
@@ -131,7 +145,7 @@ void file_notifier::operator()(std::stop_token stoken)
                     // XXX
 #endif
                 }
-                watched_paths_.clear();
+                m_watched_paths.clear();
             }
         }
 
@@ -147,7 +161,15 @@ void file_notifier::operator()(std::stop_token stoken)
 #ifdef __linux__
         inotify_rm_watch(inotify_fd, write_fd);
 #else
-                    // XXX
+        // XXX
 #endif
     }
+}
+
+std::vector<changed_file> file_notifier::files_changed()
+{
+    std::lock_guard<std::mutex> lck(m_mtx);
+    std::vector<changed_file> changed;
+    changed.swap(m_files_changed);
+    return changed;
 }

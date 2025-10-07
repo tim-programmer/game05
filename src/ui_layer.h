@@ -19,4 +19,6 @@ private:
     std::unique_ptr<tr::ez_texture_renderer> m_ez_render;
     SkiaInstance::SurfacePtr m_surface;
     tr::texture_object_ptr m_tex;
+
+    ui::widget_ptr m_log_window;
 };

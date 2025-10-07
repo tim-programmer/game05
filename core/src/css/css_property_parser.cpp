@@ -9,9 +9,7 @@
 #include "css_parser.h"
 #include "css_property_parser.h"
 
-#include "css_property_gradient.h"
-#include "css_property_color.h"
-#include "css_property_position.h"
+#include "css_styles.h"
 
 using namespace magic_enum::bitwise_operators;
 
@@ -83,10 +81,10 @@ namespace css {
         "A semantic error occurred",
     };
 
-    struct prop_parse_error {
-        explicit prop_parse_error(parse_error_code code) : m_code(code) {}
-        explicit prop_parse_error(parse_error_code code, const std::string& msg, const css_token_ptr& p = {}) : m_code(code), m_msg(msg), m_token(p) {}
-        explicit prop_parse_error(parse_error_code code, const css_token_ptr& p) : m_code(code), m_token(p) {}
+    struct parse_error {
+        explicit parse_error(parse_error_code code) : m_code(code) {}
+        explicit parse_error(parse_error_code code, const std::string& msg, const css_token_ptr& p = {}) : m_code(code), m_msg(msg), m_token(p) {}
+        explicit parse_error(parse_error_code code, const css_token_ptr& p) : m_code(code), m_token(p) {}
         parse_error_code m_code{ parse_error_code::none };
         std::string m_msg;
         css_token_ptr m_token;
@@ -97,14 +95,14 @@ namespace css {
     enum class css_corner{ none, top_left, top_right, bottom_right, bottom_left };
 
     template<typename T> 
-    std::expected<bool, prop_parse_error> remap4_fn(std::vector<T>& lhs, const std::vector<T>& rhs)
+    std::expected<bool, parse_error> remap4_fn(std::vector<T>& lhs, const std::vector<T>& rhs)
     {
         auto rhs_copy = rhs;
         if(rhs.size() == 0) {
-            return std::unexpected(prop_parse_error{ parse_error_code::zero_values });
+            return std::unexpected(parse_error{ parse_error_code::zero_values });
         }
         if(rhs.size() > 4) {
-            return std::unexpected(prop_parse_error{ parse_error_code::too_many_values });
+            return std::unexpected(parse_error{ parse_error_code::too_many_values });
         }
         lhs.resize(4);
         if(rhs_copy.size() == 1) {
@@ -125,6 +123,8 @@ namespace css {
     struct margin_property : public property 
     {
         explicit margin_property(property_index index, css_side side = css_side::none) : property(index), m_side(side) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         css_side m_side;
         // percentages refer to *width* of containing box.
         css_length m_width;
@@ -136,6 +136,8 @@ namespace css {
         explicit color_property(property_index index) : property(index) {}
         explicit color_property(property_index index, const css_color& color) : property(index), m_color(color) {}
         explicit color_property(property_index index, bool inherited) : property(index), m_inherit(inherited) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         css_color m_color;
         // This is whether the color value is explicitly inherited. 'color' is inherited by default
         // but other color related properities (e.g. 'border-top-color') are not. It is expected that
@@ -152,6 +154,19 @@ namespace css {
             , m_length_h(lh) 
             , m_length_v(lv) 
         {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context& ctx, element_configuration& used) noexcept override {
+            size_t array_index{ 0 };
+            switch(index()) {
+                case property_index::border_top_left_radius:        array_index = 0; break;
+                case property_index::border_top_right_radius:       array_index = 1; break;
+                case property_index::border_bottom_right_radius:    array_index = 2; break;
+                case property_index::border_bottom_left_radius:     array_index = 3; break;
+                default: log_throw("Invalid property index in border radius: {}", static_cast<unsigned>(index()));
+            }
+            used.m_border_radius_h[array_index] = m_length_h.usedValue(ctx);
+            used.m_border_radius_v[array_index] = m_length_v.usedValue(ctx);
+        }
         css_length m_length_h;
         css_length m_length_v;
     };
@@ -161,6 +176,8 @@ namespace css {
         explicit line_style_property(property_index index ) : property(index) {}
         explicit line_style_property(property_index index, bool inherit) : property(index), m_inherit(inherit) {}
         explicit line_style_property(property_index index, css_line_style style) : property(index), m_style(style) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         css_line_style m_style;
         bool m_inherit{ false };
     };
@@ -170,6 +187,18 @@ namespace css {
         explicit width_property(property_index index) : property(index) {}
         explicit width_property(property_index index, bool inherit) : property(index), m_inherit(inherit) {}
         explicit width_property(property_index index, const css_length& width) : property(index), m_width(width) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context& ctx, element_configuration& used) noexcept override {
+            size_t array_index{ 0 };
+            switch(index()) {
+                case property_index::border_top_width:      array_index = 0; break;
+                case property_index::border_right_width:    array_index = 1; break;
+                case property_index::border_bottom_width:   array_index = 2; break;
+                case property_index::border_left_width:     array_index = 3; break;
+                default: log_throw("Invalid property index in border radius: {}", static_cast<unsigned>(index()));
+            }
+            used.m_border[array_index] = static_cast<float>(m_width.usedValue(ctx));
+        }
         css_length m_width;
         bool m_inherit{ false };
     };
@@ -179,6 +208,8 @@ namespace css {
         explicit bkgnd_image_property(property_index index) : property(index) {}
         bkgnd_image_property(bkgnd_image_property&& image) = default;
         bkgnd_image_property& operator=(bkgnd_image_property&& image) = default;
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<css_image> m_images;
     };
 
@@ -192,12 +223,16 @@ namespace css {
     struct bkgnd_position_property : public property
     {
         explicit bkgnd_position_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<std::pair<css_bkgnd_position, css_bkgnd_position>> m_pos;
     };
 
     struct bkgnd_color_property : public property
     {
         explicit bkgnd_color_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<css_color> m_color;
     };
 
@@ -205,6 +240,8 @@ namespace css {
     {
         enum class bkgnd_repeat { no_repeat, repeat, space, round };
         explicit bkgnd_repeat_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<std::pair<bkgnd_repeat, bkgnd_repeat>> m_repeat;
     };
 
@@ -212,12 +249,16 @@ namespace css {
     {
         enum class attach { scroll, fixed, local };
         explicit bkgnd_attachment_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<attach> m_attach;
     };
 
     struct bkgnd_origin_property : public property
     {
         explicit bkgnd_origin_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<css_box_edge> m_origin_box;
     };
 
@@ -231,12 +272,16 @@ namespace css {
     struct bkgnd_size_property : public property
     {
         explicit bkgnd_size_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<css_bkgnd_size> m_size;
     };
 
     struct bkgnd_clip_property : public property
     {
         explicit bkgnd_clip_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<css_box_edge> m_clip_box;
     };
 
@@ -258,21 +303,18 @@ namespace css {
     struct box_shadow_property : public property
     {
         explicit box_shadow_property(property_index index) : property(index) {}
+        void computedValue(const property_context&) noexcept override {}
+        void usedValue(const property_context&, element_configuration&) noexcept override {}
         std::vector<css_shadow> m_shadows;
     };
 
     namespace parse {
 
-        /// @brief list of properties for a single declaration.
-        // XXX change this to a map of std::map<property_index, property_ptr> so that when parsing properties
-        // we can correctly replace a property value. 
-        using property_list                 = std::vector<property_ptr>;
-
-        using property_fn_return          = std::expected<bool, prop_parse_error>;
+        using property_fn_return          = std::expected<bool, parse_error>;
         using register_property_parse_fn    = std::function<property_fn_return(const std::string&, property_list&, const css_token_list&)>;
         using registered_property_parse_map = std::map<std::string, register_property_parse_fn>;
 
-        struct property_registrar {
+         struct property_registrar {
             explicit property_registrar(const std::vector<std::string>& property_names, register_property_parse_fn fn) {
                 for(auto& pname : property_names) {
                     register_property(pname, fn);
@@ -306,11 +348,11 @@ namespace css {
             }
         };
 
-        static std::expected<css_side, prop_parse_error> find_side(std::string_view name);
-        [[maybe_unused]] static std::expected<css_corner, prop_parse_error> find_corner(std::string_view name);
-        [[maybe_unused]] static std::expected<css_length, prop_parse_error> convert_to_length(const css_token_ptr& p);
-        static std::expected<bool, prop_parse_error> convert_to_length_percentage(const css_token_ptr& p, css_length&, bool error_on_failure = true);
-        static std::expected<bool, prop_parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, css_color& color, bool error_on_failure = true);
+        static std::expected<css_side, parse_error> find_side(std::string_view name);
+        [[maybe_unused]] static std::expected<css_corner, parse_error> find_corner(std::string_view name);
+        [[maybe_unused]] static std::expected<css_length, parse_error> convert_to_length(const css_token_ptr& p);
+        static std::expected<bool, parse_error> convert_to_length_percentage(const css_token_ptr& p, css_length&, bool error_on_failure = true);
+        static std::expected<bool, parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, css_color& color, bool error_on_failure = true);
 
         static property_fn_return parse_color_property(property_list& pl, const css_token_list& values);
         static property_fn_return parse_margin(const std::string&, property_list& pl, const css_token_list& values);
@@ -418,9 +460,9 @@ namespace css {
          * @brief find a side in a given string value.
          * @param[in] name Thee property name to convert to a side value.
          * @return css_side if the string was converted to a side.
-         * @return prop_parse_error if the string was invalid.
+         * @return parse_error if the string was invalid.
          */
-        static std::expected<css_side, prop_parse_error> find_side(std::string_view name)
+        static std::expected<css_side, parse_error> find_side(std::string_view name)
         {
             if(name.contains("top")) {
                 return css_side::top;
@@ -431,9 +473,9 @@ namespace css {
             } else if(name.contains("left")) {
                 return css_side::left;
             }
-            return std::unexpected(prop_parse_error{ 
+            return std::unexpected(parse_error{ 
                 parse_error_code::unexpected_side_value,
-                fmt::format("Unable to determine side from property name: '{}'", name)
+                std::format("Unable to determine side from property name: '{}'", name)
             });
         }
 
@@ -441,9 +483,9 @@ namespace css {
          * @brief Find a corner name in a given string value.
          * @param[in] name Thee property name to convert to a corner value.
          * @return css_corner if the string was converted to a corner.
-         * @return prop_parse_error if the string was invalid.
+         * @return parse_error if the string was invalid.
          */
-        static std::expected<css_corner, prop_parse_error> find_corner(std::string_view name)
+        static std::expected<css_corner, parse_error> find_corner(std::string_view name)
         {
             if(name.contains("top-left")) {
                 return css_corner::top_left;
@@ -454,13 +496,13 @@ namespace css {
             } else if(name.contains("bottom-left")) {
                 return css_corner::bottom_left;
             }
-            return std::unexpected(prop_parse_error{ 
+            return std::unexpected(parse_error{ 
                 parse_error_code::unexpected_corner_value,
-                fmt::format("Unable to determine corner from property name: '{}'", name)
+                std::format("Unable to determine corner from property name: '{}'", name)
             });
         }
 
-        static std::expected<bool, prop_parse_error> parse_line_width(
+        static std::expected<bool, parse_error> parse_line_width(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             std::optional<css_length>& width,
@@ -500,7 +542,7 @@ namespace css {
             return false;
         }
 
-        static std::expected<bool, prop_parse_error> parse_line_style(
+        static std::expected<bool, parse_error> parse_line_style(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             std::optional<css_line_style>& style, 
@@ -528,11 +570,11 @@ namespace css {
                         return true;
                     }
                     if(!forgiving) {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unexpected_identifier, value });
+                        return std::unexpected(parse_error{ parse_error_code::unexpected_identifier, value });
                     }
                 } else {
                     if(!forgiving) {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, value });
+                        return std::unexpected(parse_error{ parse_error_code::unexpected_token, value });
                     }
                 }
             }
@@ -540,7 +582,7 @@ namespace css {
         }
 
 
-        static std::expected<bool, prop_parse_error> parse_color(
+        static std::expected<bool, parse_error> parse_color(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             std::optional<css_color>& color,
@@ -586,23 +628,6 @@ namespace css {
             return value->is(css_token::id::comma);
         }
 
-//         static bool is_number(const css_component_value& value, css_number& n)
-//         {
-//             if(std::holds_alternative<css_token_ptr>(value)) {
-//                 auto tokenp = std::get<css_token_ptr>(value);
-//                 if(*tokenp == css_token::id::number) {
-//                     n = css_number::from_float(tokenp->numeric_value());
-//                     return true;
-//                 }
-//             }
-//             return false;
-//         }
-
-        // static bool is_dimension(const css_token_ptr& value)
-        // {
-        //     return value->is(css_token::id::dimension) ? true : false;
-        // }
-
         static bool is_angle(const css_token_ptr& value, css_angle& angle)
         {
             if(value->is(css_token::id::dimension)) {
@@ -637,25 +662,11 @@ namespace css {
 //             return false;
 //         }
 
-        // static std::expected<css_length, prop_parse_error> convert_to_length(const css_token_ptr& p)
-        // {
-        //     if(*p == css_token::id::number) {
-        //         if(core::not_equal(p->numeric_value(), static_cast<css_token::numeric_type>(0))) {
-        //             return std::unexpected(prop_parse_error{ parse_error_code::non_zero_number } );
-        //         }
-        //         return css_length{ 0 };
-        //     } else if(*p == css_token::id::dimension) {
-        //         const css_length::unit u = css_length::convert_unit_string(p->get_string_utf8());
-        //         return css_length{ p->numeric_value(), u };
-        //     }
-        //     return std::unexpected(prop_parse_error{ parse_error_code::length_expected });
-        // }
-
-        static std::expected<bool, prop_parse_error> convert_to_length_percentage(const css_token_ptr& p, css_length& length, bool error_on_failure)
+        static std::expected<bool, parse_error> convert_to_length_percentage(const css_token_ptr& p, css_length& length, bool error_on_failure)
         {
             if(*p == css_token::id::number) {
                 if(core::not_equal(p->numeric_value(), static_cast<css_token::numeric_type>(0))) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::non_zero_number } );
+                    return std::unexpected(parse_error{ parse_error_code::non_zero_number } );
                 }
                 length.set_value(0).set_unit(css_length::unit::none);
                 return true;
@@ -668,12 +679,12 @@ namespace css {
                 return true;
             }
             if(error_on_failure) {
-                return std::unexpected(prop_parse_error{ parse_error_code::length_or_percentage_expected });
+                return std::unexpected(parse_error{ parse_error_code::length_or_percentage_expected });
             }
             return false;
         }
 
-        static std::expected<css_side, prop_parse_error> convert_to_side(const std::string& side_str)
+        static std::expected<css_side, parse_error> convert_to_side(const std::string& side_str)
         {
             if(side_str.find("top") != std::string::npos) {
                 return css_side::top;
@@ -684,8 +695,8 @@ namespace css {
             } else if(side_str.find("left") != std::string::npos) {
                 return css_side::left;
             }
-            return std::unexpected(prop_parse_error{ parse_error_code::unexpected_side_value, 
-                fmt::format("Unexpected side value in string '{}'", side_str) });
+            return std::unexpected(parse_error{ parse_error_code::unexpected_side_value, 
+                std::format("Unexpected side value in string '{}'", side_str) });
         }
 
         /**
@@ -698,7 +709,7 @@ namespace css {
          * @return The location in the list if the identifier 'inherit' is found. The value of end is
          *  returned if the keyword is not present.
          */
-        std::expected<css_token_list::const_iterator, prop_parse_error> is_inherited(
+        std::expected<css_token_list::const_iterator, parse_error> is_inherited(
             css_token_list::const_iterator it, 
             const css_token_list::const_iterator& end, 
             bool single = true)
@@ -724,7 +735,7 @@ namespace css {
                     // acceptable.
                 } else if(single && count != 0) {
                     // error, we expect only a single identifier token or whitespace
-                    return std::unexpected(prop_parse_error{ parse_error_code::one_value_expected, v });
+                    return std::unexpected(parse_error{ parse_error_code::one_value_expected, v });
                 }
                 ++it;
             }
@@ -732,7 +743,7 @@ namespace css {
                 // not found
                 return end;
             } else if(single && count != 1) {
-                return std::unexpected(prop_parse_error{ parse_error_code::one_value_expected, *first_instance });
+                return std::unexpected(parse_error{ parse_error_code::one_value_expected, *first_instance });
             }
             return first_instance;
         }
@@ -777,7 +788,7 @@ namespace css {
             }
         }
 
-        static std::expected<std::vector<double>, prop_parse_error> parse_token_list_to_numbers(css_token_list::const_iterator& it, 
+        static std::expected<std::vector<double>, parse_error> parse_token_list_to_numbers(css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             bool allow_solidus = false)
         {
@@ -789,7 +800,7 @@ namespace css {
                     if(tok_str == "," || (allow_solidus && tok_str == "/")) {
                         // legitimate seperator
                     } else {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unexpected_delimiter, tokenp });
+                        return std::unexpected(parse_error{ parse_error_code::unexpected_delimiter, tokenp });
                     }
                 } else if(tokenp->is(css_token::id::number)) {
                     result.emplace_back(tokenp->numeric_value());
@@ -805,9 +816,9 @@ namespace css {
         {
             auto pindex = property::from_string(name);
             if(!pindex.has_value()) {
-                return std::unexpected(prop_parse_error{ parse_error_code::unsupported_property, pindex.error() });
+                return std::unexpected(parse_error{ parse_error_code::unsupported_property, pindex.error() });
             }
-            auto pp = std::make_unique<margin_property>(pindex.value());
+            auto pp = std::make_shared<margin_property>(pindex.value());
             auto side = convert_to_side(name);
             if(side.has_value()) {
                 pp->m_side = side.value();
@@ -821,14 +832,14 @@ namespace css {
                     continue;
                 }
                 if(count > 1) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::one_value_expected, 
-                        fmt::format("More than one value ({}) for '{}' was provided, 1 expected.", values.size(), name) });
+                    return std::unexpected(parse_error{ parse_error_code::one_value_expected, 
+                        std::format("More than one value ({}) for '{}' was provided, 1 expected.", values.size(), name) });
                 }
                 if(*v == css_token::id::ident) {
                     if(v->get_string_utf8() == "auto") {
                         pp->m_auto = true;
                     } else {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unexpected_identifier, v });
+                        return std::unexpected(parse_error{ parse_error_code::unexpected_identifier, v });
                     }
                 } else {
                     auto lp = convert_to_length_percentage(v, pp->m_width);
@@ -840,10 +851,10 @@ namespace css {
             }
 
             if(count == 0) {
-                return std::unexpected(prop_parse_error{ parse_error_code::zero_values });
+                return std::unexpected(parse_error{ parse_error_code::zero_values });
             }
 
-            pl.emplace_back(std::move(pp));
+            pl.m_properties.emplace(std::make_pair(pp->index(), std::move(pp)));
             return true;
         }
 
@@ -861,7 +872,7 @@ namespace css {
                 }
 
                 if(count >= 4) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, v });
+                    return std::unexpected(parse_error{ parse_error_code::too_many_values, v });
                 }
 
                 if(*v == css_token::id::ident && v->get_string_utf8() == "auto") {
@@ -876,7 +887,7 @@ namespace css {
             }
             
             if(count == 0) {
-                return std::unexpected(prop_parse_error{ parse_error_code::zero_values });
+                return std::unexpected(parse_error{ parse_error_code::zero_values });
             }
 
             std::array<margin_property, 4> props{
@@ -907,13 +918,13 @@ namespace css {
             }
 
             for(auto& p : props) {
-                pl.emplace_back(std::make_unique<margin_property>(p));
+                pl.m_properties.emplace(std::make_pair(p.index(), std::make_shared<margin_property>(p)));
             }
 
             return true;
         }
 
-        static std::expected<bool, prop_parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, css_color& color, bool error_on_failure)
+        static std::expected<bool, parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, css_color& color, bool error_on_failure)
         {
             auto value = *it;
             if(*value == css_token::id::hash) {
@@ -938,7 +949,7 @@ namespace css {
                     return true;
                 } else {
                     if(error_on_failure) {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unrecognised_identifier, value });
+                        return std::unexpected(parse_error{ parse_error_code::unrecognised_identifier, value });
                     } else {
                         return false;
                     }
@@ -947,13 +958,13 @@ namespace css {
                 const auto& fn_name = value->get_string_utf8();
                 if(fn_name == "contrast-color" || fn_name == "device-cmyk" 
                     || fn_name == "light-dark" || fn_name == "color-mix") {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_function, 
-                        fmt::format("not currently accepting {} color values.", fn_name) } );
+                    return std::unexpected(parse_error{ parse_error_code::unknown_function, 
+                        std::format("not currently accepting {} color values.", fn_name) } );
                 } else if(fn_name == "hsl" || fn_name == "hsla" || fn_name == "hwb" 
                     || fn_name == "lab" || fn_name == "lch" || fn_name == "oklab" 
                     || fn_name == "oklch" || fn_name == "alpha" || fn_name == "color") {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_function, 
-                        fmt::format("not currently accepting {} color values.", fn_name) } );
+                    return std::unexpected(parse_error{ parse_error_code::unknown_function, 
+                        std::format("not currently accepting {} color values.", fn_name) } );
                 } else if(fn_name == "rgb" || fn_name == "rgba") {
                     // parse modern and legacy style rgb values.
                     auto numbers = parse_token_list_to_numbers(it, end, true);
@@ -971,14 +982,14 @@ namespace css {
                     }
                 } else {
                     if(error_on_failure) {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unknown_function });
+                        return std::unexpected(parse_error{ parse_error_code::unknown_function });
                     } else {
                         return false;
                     }
                 }
             } else {
                 if(error_on_failure) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_color_value, value });
+                    return std::unexpected(parse_error{ parse_error_code::unknown_color_value, value });
                 } else {
                     return false;
                 }
@@ -995,7 +1006,7 @@ namespace css {
             if(inherited.has_value()) {
                 auto inherit = inherited.value();
                 if(inherit != end) {
-                    pl.emplace_back(std::make_unique<color_property>(property_index::color, true));
+                    pl.m_properties.emplace(std::make_pair(property_index::color, std::make_shared<color_property>(property_index::color, true)));
                     return true;
                 }
             } else {
@@ -1009,14 +1020,14 @@ namespace css {
             }
 
             if(color.has_value()) {
-                pl.emplace_back(std::make_unique<color_property>(property_index::color, color.value()));
+                pl.m_properties.emplace(std::make_pair(property_index::color, std::make_shared<color_property>(property_index::color, color.value())));
             } else {
-                return std::unexpected(prop_parse_error{ parse_error_code::unknown_color_value, *values.begin() });
+                return std::unexpected(parse_error{ parse_error_code::unknown_color_value, *values.begin() });
             }
             return true;
         }
 
-        static property_fn_return parse_border_radius(const std::string& name, property_list& props, const css_token_list& values)
+        static property_fn_return parse_border_radius(const std::string& name, property_list& pl, const css_token_list& values)
         {
             std::array<css_length, 4> lengths_h;
             std::array<css_length, 4> lengths_v;
@@ -1037,7 +1048,7 @@ namespace css {
                         processing = false;
                     } else {
                         if(count_h >= 4) {
-                            return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, value });
+                            return std::unexpected(parse_error{ parse_error_code::too_many_values, value });
                         }
                         auto l = convert_to_length_percentage(value, lengths_h[count_h]);
                         if(l.has_value()) {
@@ -1057,7 +1068,7 @@ namespace css {
                     }
 
                     if(count_v >= 4) {
-                        return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, value });
+                        return std::unexpected(parse_error{ parse_error_code::too_many_values, value });
                     }
                     auto l = convert_to_length_percentage(value, lengths_v[count_v]);
                     if(l.has_value()) {
@@ -1117,7 +1128,7 @@ namespace css {
                     convert4<border_radius_property, css_length, &border_radius_property::m_length_v>(radii, lengths_v);
 
                     for(const auto& r : radii) {
-                        props.emplace_back(std::make_unique<border_radius_property>(r));
+                        pl.m_properties.emplace(std::make_pair(r.index(), std::make_shared<border_radius_property>(r)));
                     }
                 }
             } else {
@@ -1133,7 +1144,7 @@ namespace css {
                     if(l.has_value()) {
                         lengths.emplace_back(len);
                     } else {
-                        return std::unexpected(prop_parse_error{ parse_error_code::length_or_percentage_expected, v });
+                        return std::unexpected(parse_error{ parse_error_code::length_or_percentage_expected, v });
                     }
 
                     if(lengths.size() > 2) {
@@ -1142,19 +1153,23 @@ namespace css {
                 }
 
                 if(lengths.empty()) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::zero_values, values[0] });
+                    return std::unexpected(parse_error{ parse_error_code::zero_values, values[0] });
                 } else if(lengths.size() == 1) {
                     lengths.emplace_back(lengths[0]);
                 }
 
                 if(name == "border-top-left-radius") {
-                    props.emplace_back(std::make_unique<border_radius_property>(property_index::border_top_left_radius, lengths[0], lengths[1]));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_left_radius, 
+                        std::make_shared<border_radius_property>(property_index::border_top_left_radius, lengths[0], lengths[1])));
                 } else if(name == "border-top-right-radius") {
-                    props.emplace_back(std::make_unique<border_radius_property>(property_index::border_top_right_radius, lengths[0], lengths[1]));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_right_radius, 
+                        std::make_shared<border_radius_property>(property_index::border_top_right_radius, lengths[0], lengths[1])));
                 } else if(name == "border-bottom-left-radius") {
-                    props.emplace_back(std::make_unique<border_radius_property>(property_index::border_bottom_right_radius, lengths[0], lengths[1]));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_right_radius, 
+                        std::make_shared<border_radius_property>(property_index::border_bottom_right_radius, lengths[0], lengths[1])));
                 } else if(name == "border-bottom-right-radius") {
-                    props.emplace_back(std::make_unique<border_radius_property>(property_index::border_bottom_left_radius, lengths[0], lengths[1]));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_left_radius, 
+                        std::make_shared<border_radius_property>(property_index::border_bottom_left_radius, lengths[0], lengths[1])));
                 }
             }
             return true;
@@ -1170,17 +1185,17 @@ namespace css {
                 auto inherit = inherited.value();
                 if(inherit != end) {
                     if(side == css_side::top) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_top_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_top_style, std::make_shared<line_style_property>(property_index::border_top_style, true)));
                     } else if(side == css_side::right) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_right_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_right_style, std::make_shared<line_style_property>(property_index::border_right_style, true)));
                     } else if(side == css_side::bottom) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_bottom_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_bottom_style, std::make_shared<line_style_property>(property_index::border_bottom_style, true)));
                     } else if(side == css_side::left) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_left_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_left_style, std::make_shared<line_style_property>(property_index::border_left_style, true)));
                     } else {
-                        return std::unexpected(prop_parse_error{ 
+                        return std::unexpected(parse_error{ 
                             parse_error_code::unexpected_side_value,
-                            fmt::format("programming bug side passed in is invalid. {}", static_cast<unsigned>(side))
+                            std::format("programming bug side passed in is invalid. {}", static_cast<unsigned>(side))
                         });
                     }
                     return true;
@@ -1198,13 +1213,13 @@ namespace css {
             if(style.has_value()) {
                 const auto& s = style.value();
                 if(side == css_side::top) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_top_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_style, std::make_shared<line_style_property>(property_index::border_top_style, s)));
                 } else if(side == css_side::right) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_right_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_right_style, std::make_shared<line_style_property>(property_index::border_right_style, s)));
                 } else if(side == css_side::bottom) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_bottom_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_style, std::make_shared<line_style_property>(property_index::border_bottom_style, s)));
                 } else if(side == css_side::left) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_left_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_left_style, std::make_shared<line_style_property>(property_index::border_left_style, s)));
                 } else {
                     return false;
                 }
@@ -1223,17 +1238,17 @@ namespace css {
                 auto inherit = inherited.value();
                 if(inherit != end) {
                     if(side == css_side::top) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_top_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_top_width, std::make_shared<width_property>(property_index::border_top_width, true)));
                     } else if(side == css_side::right) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_right_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_right_width, std::make_shared<width_property>(property_index::border_right_width, true)));
                     } else if(side == css_side::bottom) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_bottom_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_bottom_width, std::make_shared<width_property>(property_index::border_bottom_width, true)));
                     } else if(side == css_side::left) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_left_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_left_width, std::make_shared<width_property>(property_index::border_left_width, true)));
                     } else {
-                        return std::unexpected(prop_parse_error{ 
+                        return std::unexpected(parse_error{ 
                             parse_error_code::unexpected_side_value,
-                            fmt::format("programming bug side passed in is invalid. {}", static_cast<unsigned>(side))
+                            std::format("programming bug side passed in is invalid. {}", static_cast<unsigned>(side))
                         });
                     }
                     return true;
@@ -1251,13 +1266,13 @@ namespace css {
             if(width.has_value()) {
                 const auto& w = width.value();
                 if(side == css_side::top) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_top_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_width, std::make_shared<width_property>(property_index::border_top_width, w)));
                 } else if(side == css_side::right) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_right_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_right_width, std::make_shared<width_property>(property_index::border_right_width, w)));
                 } else if(side == css_side::bottom) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_bottom_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_width, std::make_shared<width_property>(property_index::border_bottom_width, w)));
                 } else if(side == css_side::left) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_left_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_left_width, std::make_shared<width_property>(property_index::border_left_width, w)));
                 } else {
                     return false;
                 }
@@ -1275,7 +1290,7 @@ namespace css {
             if(inherited.has_value()) {
                 auto inherit = inherited.value();
                 if(inherit != end) {
-                    pl.emplace_back(std::make_unique<color_property>(index, true));
+                    pl.m_properties.emplace(std::make_pair(index, std::make_shared<color_property>(index, true)));
                     return true;
                 }
             } else {
@@ -1290,7 +1305,7 @@ namespace css {
 
             if(color.has_value()) {
                 const auto& c = color.value();
-                pl.emplace_back(std::make_unique<color_property>(index, c));
+                pl.m_properties.emplace(std::make_pair(index, std::make_shared<color_property>(index, c)));
                 return true;
             }
             return false;
@@ -1307,42 +1322,42 @@ namespace css {
                 if(inherit != end) {
                     // inherit keyword detected.
                     if(side == css_side::none || side == css_side::top) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_top_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_top_width, std::make_shared<width_property>(property_index::border_top_width, true)));
                     }
                     if(side == css_side::none || side == css_side::right) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_right_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_right_width, std::make_shared<width_property>(property_index::border_right_width, true)));
                     }
                     if(side == css_side::none || side == css_side::bottom) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_bottom_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_bottom_width, std::make_shared<width_property>(property_index::border_bottom_width, true)));
                     }
                     if(side == css_side::none || side == css_side::left) {
-                        pl.emplace_back(std::make_unique<width_property>(property_index::border_left_width, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_left_width, std::make_shared<width_property>(property_index::border_left_width, true)));
                     }
 
                     if(side == css_side::none || side == css_side::top) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_top_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_top_style, std::make_shared<line_style_property>(property_index::border_top_style, true)));
                     }
                     if(side == css_side::none || side == css_side::right) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_right_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_right_style, std::make_shared<line_style_property>(property_index::border_right_style, true)));
                     }
                     if(side == css_side::none || side == css_side::bottom) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_bottom_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_bottom_style, std::make_shared<line_style_property>(property_index::border_bottom_style, true)));
                     }
                     if(side == css_side::none || side == css_side::left) {
-                        pl.emplace_back(std::make_unique<line_style_property>(property_index::border_left_style, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_left_style, std::make_shared<line_style_property>(property_index::border_left_style, true)));
                     }
 
                     if(side == css_side::none || side == css_side::top) {
-                        pl.emplace_back(std::make_unique<color_property>(property_index::border_top_color, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_top_color, std::make_shared<color_property>(property_index::border_top_color, true)));
                     }
                     if(side == css_side::none || side == css_side::right) {
-                        pl.emplace_back(std::make_unique<color_property>(property_index::border_right_color, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_right_color, std::make_shared<color_property>(property_index::border_right_color, true)));
                     }
                     if(side == css_side::none || side == css_side::bottom) {
-                        pl.emplace_back(std::make_unique<color_property>(property_index::border_bottom_color, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_bottom_color, std::make_shared<color_property>(property_index::border_bottom_color, true)));
                     }
                     if(side == css_side::none || side == css_side::left) {
-                        pl.emplace_back(std::make_unique<color_property>(property_index::border_left_color, true));
+                        pl.m_properties.emplace(std::make_pair(property_index::border_left_color, std::make_shared<color_property>(property_index::border_left_color, true)));
                     }
                     return true;
                 }
@@ -1372,48 +1387,48 @@ namespace css {
             if(width.has_value()) {
                 const auto& w = width.value();
                 if(side == css_side::none || side == css_side::top) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_top_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_width, std::make_shared<width_property>(property_index::border_top_width, w)));
                 }
                 if(side == css_side::none || side == css_side::right) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_right_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_right_width, std::make_shared<width_property>(property_index::border_right_width, w)));
                 }
                 if(side == css_side::none || side == css_side::bottom) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_bottom_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_width, std::make_shared<width_property>(property_index::border_bottom_width, w)));
                 }
                 if(side == css_side::none || side == css_side::left) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_left_width, w));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_left_width, std::make_shared<width_property>(property_index::border_left_width, w)));
                 }
             }
 
             if(style.has_value()) {
                 const auto& s = style.value();
                 if(side == css_side::none || side == css_side::top) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_top_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_style, std::make_shared<line_style_property>(property_index::border_top_style, s)));
                 }
                 if(side == css_side::none || side == css_side::right) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_right_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_right_style, std::make_shared<line_style_property>(property_index::border_right_style, s)));
                 }
                 if(side == css_side::none || side == css_side::bottom) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_bottom_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_style, std::make_shared<line_style_property>(property_index::border_bottom_style, s)));
                 }
                 if(side == css_side::none || side == css_side::left) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_left_style, s));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_left_style, std::make_shared<line_style_property>(property_index::border_left_style, s)));
                 }
             }
 
             if(color.has_value()) {
                 const auto& c = color.value();
                 if(side == css_side::none || side == css_side::top) {
-                    pl.emplace_back(std::make_unique<color_property>(property_index::border_top_color, c));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_color, std::make_shared<color_property>(property_index::border_top_color, c)));
                 }
                 if(side == css_side::none || side == css_side::right) {
-                    pl.emplace_back(std::make_unique<color_property>(property_index::border_right_color, c));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_right_color, std::make_shared<color_property>(property_index::border_right_color, c)));
                 }
                 if(side == css_side::none || side == css_side::bottom) {
-                    pl.emplace_back(std::make_unique<color_property>(property_index::border_bottom_color, c));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_color, std::make_shared<color_property>(property_index::border_bottom_color, c)));
                 }
                 if(side == css_side::none || side == css_side::left) {
-                    pl.emplace_back(std::make_unique<color_property>(property_index::border_left_color, c));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_left_color, std::make_shared<color_property>(property_index::border_left_color, c)));
                 }
             }
 
@@ -1429,10 +1444,10 @@ namespace css {
             if(inherited.has_value()) {
                 auto inherit = inherited.value();
                 if(inherit != end) {
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_top_style, true));
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_right_style, true));
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_bottom_style, true));
-                    pl.emplace_back(std::make_unique<line_style_property>(property_index::border_left_style, true));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_style, std::make_shared<line_style_property>(property_index::border_top_style, true)));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_right_style, std::make_shared<line_style_property>(property_index::border_right_style, true)));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_style, std::make_shared<line_style_property>(property_index::border_bottom_style, true)));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_left_style, std::make_shared<line_style_property>(property_index::border_left_style, true)));
                 }
             }
 
@@ -1444,7 +1459,7 @@ namespace css {
                 auto ls = parse_line_style(it, end, style, false);
 
                 if(count >= 4) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, *it });
+                    return std::unexpected(parse_error{ parse_error_code::too_many_values, *it });
                 }
 
                 if(ls.has_value()) {
@@ -1455,7 +1470,7 @@ namespace css {
             }
 
             if(count == 0) {
-                return std::unexpected(prop_parse_error{ parse_error_code::zero_values, values.front() });
+                return std::unexpected(parse_error{ parse_error_code::zero_values, values.front() });
             } else if(count == 1) {
                 // 0 -> sets top=0, right=0, bottom=0, left=0
                 line_styles[1] = line_styles[2] = line_styles[3] = line_styles[0];
@@ -1468,10 +1483,10 @@ namespace css {
                 line_styles[3] = line_styles[1];
             }
             // 0 1 2 3 as is
-            pl.emplace_back(std::make_unique<line_style_property>(property_index::border_top_style, line_styles[0]));
-            pl.emplace_back(std::make_unique<line_style_property>(property_index::border_right_style, line_styles[1]));
-            pl.emplace_back(std::make_unique<line_style_property>(property_index::border_bottom_style, line_styles[2]));
-            pl.emplace_back(std::make_unique<line_style_property>(property_index::border_left_style, line_styles[3]));
+            pl.m_properties.emplace(std::make_pair(property_index::border_top_style, std::make_shared<line_style_property>(property_index::border_top_style, line_styles[0])));
+            pl.m_properties.emplace(std::make_pair(property_index::border_right_style, std::make_shared<line_style_property>(property_index::border_right_style, line_styles[1])));
+            pl.m_properties.emplace(std::make_pair(property_index::border_bottom_style, std::make_shared<line_style_property>(property_index::border_bottom_style, line_styles[2])));
+            pl.m_properties.emplace(std::make_pair(property_index::border_left_style, std::make_shared<line_style_property>(property_index::border_left_style, line_styles[3])));
             return true;
         }
 
@@ -1484,10 +1499,10 @@ namespace css {
             if(inherited.has_value()) {
                 auto inherit = inherited.value();
                 if(inherit != end) {
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_top_width, true));
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_right_width, true));
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_bottom_width, true));
-                    pl.emplace_back(std::make_unique<width_property>(property_index::border_left_width, true));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_top_width, std::make_shared<width_property>(property_index::border_top_width, true)));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_right_width, std::make_shared<width_property>(property_index::border_right_width, true)));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_bottom_width, std::make_shared<width_property>(property_index::border_bottom_width, true)));
+                    pl.m_properties.emplace(std::make_pair(property_index::border_left_width, std::make_shared<width_property>(property_index::border_left_width, true)));
                 }
             }
 
@@ -1499,7 +1514,7 @@ namespace css {
                 (void) parse_line_width(it, end, width, false);
 
                 if(count >= 4) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, *it });
+                    return std::unexpected(parse_error{ parse_error_code::too_many_values, *it });
                 }
 
                 if(width.has_value()) {
@@ -1508,7 +1523,7 @@ namespace css {
             }
 
             if(count == 0) {
-                return std::unexpected(prop_parse_error{ parse_error_code::zero_values, values.front() });
+                return std::unexpected(parse_error{ parse_error_code::zero_values, values.front() });
             } else if(count == 1) {
                 // 0 -> sets top=0, right=0, bottom=0, left=0
                 line_widths[1] = line_widths[2] = line_widths[3] = line_widths[0];
@@ -1521,10 +1536,10 @@ namespace css {
                 line_widths[3] = line_widths[1];
             }
             // 0 1 2 3 as is
-            pl.emplace_back(std::make_unique<width_property>(property_index::border_top_width, line_widths[0]));
-            pl.emplace_back(std::make_unique<width_property>(property_index::border_right_width, line_widths[1]));
-            pl.emplace_back(std::make_unique<width_property>(property_index::border_bottom_width, line_widths[2]));
-            pl.emplace_back(std::make_unique<width_property>(property_index::border_left_width, line_widths[3]));
+            pl.m_properties.emplace(std::make_pair(property_index::border_top_width, std::make_shared<width_property>(property_index::border_top_width, line_widths[0])));
+            pl.m_properties.emplace(std::make_pair(property_index::border_right_width, std::make_shared<width_property>(property_index::border_right_width, line_widths[1])));
+            pl.m_properties.emplace(std::make_pair(property_index::border_bottom_width, std::make_shared<width_property>(property_index::border_bottom_width, line_widths[2])));
+            pl.m_properties.emplace(std::make_pair(property_index::border_left_width, std::make_shared<width_property>(property_index::border_left_width, line_widths[3])));
             return true;
         }
 
@@ -1541,7 +1556,7 @@ namespace css {
                 auto inherit{ inherited.value() };
                 if(inherit != end) {
                     for(auto& index : indicies) {
-                        pl.emplace_back(std::make_unique<color_property>(index, true));
+                        pl.m_properties.emplace(std::make_pair(index, std::make_shared<color_property>(index, true)));
                     }
                 }
             }
@@ -1554,11 +1569,11 @@ namespace css {
                 if(pc.has_value()) {
 
                 } else {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_color_value, *it });
+                    return std::unexpected(parse_error{ parse_error_code::unknown_color_value, *it });
                 }
 
                 if(colors.size() >= indicies.size()) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, *it });
+                    return std::unexpected(parse_error{ parse_error_code::too_many_values, *it });
                 }
 
                 if(bc.has_value()) {
@@ -1575,19 +1590,19 @@ namespace css {
             }
 
             if(converted_colors.size() != indicies.size()) {
-                return std::unexpected(prop_parse_error{ parse_error_code::internal_error, 
-                fmt::format("Inconsistent internal state, expected converted_colors.size({}) == indicies.size({})", 
+                return std::unexpected(parse_error{ parse_error_code::internal_error, 
+                std::format("Inconsistent internal state, expected converted_colors.size({}) == indicies.size({})", 
                     converted_colors.size(), 
                     indicies.size()) });
             }
              
             for(size_t n = 0; n != indicies.size(); ++n) {
-                pl.emplace_back(std::make_unique<color_property>(indicies[n], converted_colors[n]));
+                pl.m_properties.emplace(std::make_pair(indicies[n], std::make_shared<color_property>(indicies[n], converted_colors[n])));
             }
             return true;
         }
 
-        std::expected<bool, prop_parse_error> parse_color_stops(
+        std::expected<bool, parse_error> parse_color_stops(
             gradient* gradient, 
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end)
@@ -1650,7 +1665,7 @@ namespace css {
             }
 
             if(color_stop_list.empty()) {
-                return std::unexpected(prop_parse_error{ parse_error_code::unknown_color_value, *it });
+                return std::unexpected(parse_error{ parse_error_code::unknown_color_value, *it });
             }
 
             for(auto& cs : color_stop_list) {
@@ -1659,7 +1674,7 @@ namespace css {
             return true;
         }
 
-        std::expected<bool, prop_parse_error> parse_linear_gradient(
+        std::expected<bool, parse_error> parse_linear_gradient(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             bkgnd_image_property* image, 
@@ -1705,7 +1720,7 @@ namespace css {
                     } else if(ident == "right") {
                         direction |= 8;
                     } else {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unrecognised_identifier, *it });
+                        return std::unexpected(parse_error{ parse_error_code::unrecognised_identifier, *it });
                     }
                     ++it;
                 }
@@ -1728,10 +1743,10 @@ namespace css {
                     case 9:     angle.m_angle = 315;    break;
                     // bottom-left
                     case 12:    angle.m_angle = 225;    break;
-                    default:    return std::unexpected(prop_parse_error{ parse_error_code::unexpected_side_value, *it });
+                    default:    return std::unexpected(parse_error{ parse_error_code::unexpected_side_value, *it });
                 }
             } else if(!is_comma(*it)) {
-                return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+                return std::unexpected(parse_error{ parse_error_code::unexpected_token, *it });
             }
 
             while((*it)->is(css_token::id::whitespace)) {
@@ -1743,7 +1758,7 @@ namespace css {
                 if(is_comma(*it)) {
                     ++it;
                 } else {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+                    return std::unexpected(parse_error{ parse_error_code::unexpected_token, *it });
                 }
 
                 while((*it)->is(css_token::id::whitespace)) {
@@ -1761,7 +1776,7 @@ namespace css {
             return true;
         }
 
-        static std::expected<bool, prop_parse_error> parse_image(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, bkgnd_image_property* image)
+        static std::expected<bool, parse_error> parse_image(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, bkgnd_image_property* image)
         {
             consume_whitespace(it, end);
             auto value = *it;
@@ -1786,7 +1801,7 @@ namespace css {
                 } else if(fn_name == "repeating-radial-gradient") {
                     //parse_repeat_radial_gradient(layer, fnp->value);
                 } else {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unknown_function, value });
+                    return std::unexpected(parse_error{ parse_error_code::unknown_function, value });
                 }
 
                 // parse to rparens to close function
@@ -1807,7 +1822,7 @@ namespace css {
             auto end{ values.cend() };
 
             // one image per-background layer
-            auto image{ std::make_unique<bkgnd_image_property>(property_index::bkgnd_image) };
+            auto image{ std::make_shared<bkgnd_image_property>(property_index::bkgnd_image) };
             bool require_comma{ false };
             while(it != end) {
                 auto value = *it;
@@ -1821,10 +1836,10 @@ namespace css {
                         ++it;
                         continue;
                     } else {
-                        return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+                        return std::unexpected(parse_error{ parse_error_code::unexpected_token, *it });
                     }
                 } else if(require_comma) {
-                    return std::unexpected(prop_parse_error{ parse_error_code::unexpected_token, *it });
+                    return std::unexpected(parse_error{ parse_error_code::unexpected_token, *it });
                 }
 
                 auto result = parse_image(it, end, image.get());
@@ -1836,15 +1851,15 @@ namespace css {
             }
             
             if(image->m_images.empty()) {
-                return std::unexpected(prop_parse_error{ parse_error_code::zero_values, *values.cbegin() });
+                return std::unexpected(parse_error{ parse_error_code::zero_values, *values.cbegin() });
             }
 
-            pl.emplace_back(std::move(image));
+            pl.m_properties.emplace(std::make_pair(property_index::bkgnd_image, std::move(image)));
 
             return true;
         }
 
-        static std::expected<bool, prop_parse_error> parse_box_edge(
+        static std::expected<bool, parse_error> parse_box_edge(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             css_box_edge& edge)
@@ -1884,7 +1899,7 @@ namespace css {
             return false;
         }
 
-        static std::expected<bool, prop_parse_error> parse_attachment(
+        static std::expected<bool, parse_error> parse_attachment(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             bkgnd_attachment_property* attach)
@@ -1908,7 +1923,7 @@ namespace css {
             return false;
         }
 
-        static std::expected<bool, prop_parse_error> parse_repeat(
+        static std::expected<bool, parse_error> parse_repeat(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end, 
             bkgnd_repeat_property* repeat)
@@ -1965,7 +1980,7 @@ namespace css {
             return false;
         }
 
-        static std::expected<bool, prop_parse_error> parse_background_size(
+        static std::expected<bool, parse_error> parse_background_size(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end,
             bkgnd_size_property* size
@@ -2013,7 +2028,7 @@ namespace css {
             return false;
         }
 
-        static std::expected<bool, prop_parse_error> parse_background_position(
+        static std::expected<bool, parse_error> parse_background_position(
             css_token_list::const_iterator& it, 
             const css_token_list::const_iterator& end,
             bkgnd_position_property* position
@@ -2032,7 +2047,7 @@ namespace css {
 
             bool has_one_value{ false };
 
-            std::expected<bool, prop_parse_error> result;
+            std::expected<bool, parse_error> result;
 
             if(it == end) {
                 return false;
@@ -2101,17 +2116,17 @@ namespace css {
             auto end{ values.cend() };
 
             if(it == end) {
-                return std::unexpected(prop_parse_error{ parse_error_code::empty_declaration });
+                return std::unexpected(parse_error{ parse_error_code::empty_declaration });
             }
 
-            auto attach{ std::make_unique<bkgnd_attachment_property>(property_index::bckgnd_attachment) };
-            auto origin{ std::make_unique<bkgnd_origin_property>(property_index::bkgnd_origin) };
-            auto clip{ std::make_unique<bkgnd_clip_property>(property_index::bkgnd_clip) };
-            auto repeat{ std::make_unique<bkgnd_repeat_property>(property_index::bkgnd_repeat) };
-            auto image{ std::make_unique<bkgnd_image_property>(property_index::bkgnd_image) };
-            std::unique_ptr<color_property> color;
-            auto position{ std::make_unique<bkgnd_position_property>(property_index::bkgnd_position) };
-            auto size{ std::make_unique<bkgnd_size_property>(property_index::bkgnd_size) };
+            auto attach{ std::make_shared<bkgnd_attachment_property>(property_index::bckgnd_attachment) };
+            auto origin{ std::make_shared<bkgnd_origin_property>(property_index::bkgnd_origin) };
+            auto clip{ std::make_shared<bkgnd_clip_property>(property_index::bkgnd_clip) };
+            auto repeat{ std::make_shared<bkgnd_repeat_property>(property_index::bkgnd_repeat) };
+            auto image{ std::make_shared<bkgnd_image_property>(property_index::bkgnd_image) };
+            std::shared_ptr<color_property> color;
+            auto position{ std::make_shared<bkgnd_position_property>(property_index::bkgnd_position) };
+            auto size{ std::make_shared<bkgnd_size_property>(property_index::bkgnd_size) };
             bool require_comma{ false };
 
             css_box_edge visual_box_clip{ css_box_edge::border_box };
@@ -2124,7 +2139,7 @@ namespace css {
                 if(require_comma) {
                     require_comma = false;
                     if(!is_comma(*it)) {
-                        return std::unexpected(prop_parse_error{ parse_error_code::comma_expected, *it });
+                        return std::unexpected(parse_error{ parse_error_code::comma_expected, *it });
                     }
                     ++it;
                     consume_whitespace(it, end);
@@ -2231,7 +2246,7 @@ namespace css {
                         auto color_result = parse_single_color(it, end, cvalue, false);
                         if(color_result.has_value()) {
                             if(color_result.value()) {
-                                color = std::make_unique<color_property>(property_index::bkgnd_color);
+                                color = std::make_shared<color_property>(property_index::bkgnd_color);
                                 color->m_color = cvalue;
                             }
                         } else {
@@ -2243,28 +2258,28 @@ namespace css {
             }
 
             if(!attach->m_attach.empty()) {
-                pl.emplace_back(std::move(attach));
+                pl.m_properties.emplace(std::make_pair(attach->index(), std::move(attach)));
             }
             if(!origin->m_origin_box.empty()) {
-                pl.emplace_back(std::move(origin));
+                pl.m_properties.emplace(std::make_pair(origin->index(), std::move(origin)));
             }
             if(!clip->m_clip_box.empty()) {
-                pl.emplace_back(std::move(clip));
+                pl.m_properties.emplace(std::make_pair(clip->index(), std::move(clip)));
             }
             if(!repeat->m_repeat.empty()) {
-                pl.emplace_back(std::move(repeat));
+                pl.m_properties.emplace(std::make_pair(repeat->index(), std::move(repeat)));
             }
             if(!image->m_images.empty()) {
-                pl.emplace_back(std::move(image));
+                pl.m_properties.emplace(std::make_pair(image->index(), std::move(image)));
             }
             if(color) {
-                pl.emplace_back(std::move(color));
+                pl.m_properties.emplace(std::make_pair(color->index(), std::move(color)));
             }
             if(!position->m_pos.empty()) {
-                pl.emplace_back(std::move(position));
+                pl.m_properties.emplace(std::make_pair(position->index(), std::move(position)));
             }
             if(!size->m_size.empty()) {
-                pl.emplace_back(std::move(size));
+                pl.m_properties.emplace(std::make_pair(size->index(), std::move(size)));
             }
             return true;
         }
@@ -2277,7 +2292,7 @@ namespace css {
             auto end{ values.cend() };
 
             if(it == end) {
-                return std::unexpected(prop_parse_error{ parse_error_code::empty_declaration });
+                return std::unexpected(parse_error{ parse_error_code::empty_declaration });
             }
 
             // if it's none it's none. But not a parse error.
@@ -2285,7 +2300,7 @@ namespace css {
                 return true;
             }
 
-            auto box_shadows{ std::make_unique<box_shadow_property>(property_index::box_shadow) };
+            auto box_shadows{ std::make_shared<box_shadow_property>(property_index::box_shadow) };
 
             bool require_comma{ false };
 
@@ -2295,7 +2310,7 @@ namespace css {
                 if(require_comma) {
                     require_comma = false;
                     if(!is_comma(*it)) {
-                        return std::unexpected(prop_parse_error{ parse_error_code::comma_expected, *it });
+                        return std::unexpected(parse_error{ parse_error_code::comma_expected, *it });
                     }
                     ++it;
                     consume_whitespace(it, end);
@@ -2320,7 +2335,7 @@ namespace css {
                     auto result = convert_to_length_percentage(*it, length, false);
                     if(result.has_value() && result.value()) {
                         if(count >= 4) {
-                            return std::unexpected(prop_parse_error{ parse_error_code::too_many_values, *it });
+                            return std::unexpected(parse_error{ parse_error_code::too_many_values, *it });
                         }
                         shadow.m_params[count++] = length;
                         ++it;
@@ -2343,9 +2358,9 @@ namespace css {
 
                 if(require_comma) {
                     if(count < 2 || count > 4) {
-                        return std::unexpected(prop_parse_error{ 
+                        return std::unexpected(parse_error{ 
                             parse_error_code::semantic_error,
-                            fmt::format("box-shadow declaration expects between 2 and 4 lengths, but only counted {}", count)
+                            std::format("box-shadow declaration expects between 2 and 4 lengths, but only counted {}", count)
                         });
                     }
 
@@ -2354,7 +2369,7 @@ namespace css {
             }
 
             if(!box_shadows->m_shadows.empty()) {
-                pl.emplace_back(std::move(box_shadows));
+                pl.m_properties.emplace(std::make_pair(property_index::box_shadow, std::move(box_shadows)));
             }
 
             return true;
@@ -2370,8 +2385,8 @@ namespace css {
                 std::string tok_str;
                 std::string tok_row_col;
                 if(err.m_token) {
-                    tok_row_col = fmt::format("line:{}; col:{}; ", err.m_token->row(), err.m_token->column());
-                    tok_str = fmt::format(" ({})", err.m_token->to_string());
+                    tok_row_col = std::format("line:{}; col:{}; ", err.m_token->row(), err.m_token->column());
+                    tok_str = std::format(" ({})", err.m_token->to_string());
                 }
 
                 if(!err.m_msg.empty()) {
@@ -2388,10 +2403,10 @@ namespace css {
 
 void test_valid_value(std::string_view prop, std::string_view value, bool result = true, std::size_t count = 1)
 {
-    css::parse::property_list p;
+    css::property_list p;
     auto values = css::css_tokenizer(value);
     EXPECT_EQ(css::parse::parse_property(p, std::string{ prop }, values, false), result);
-    EXPECT_EQ(p.size(), count);
+    EXPECT_EQ(p.m_properties.size(), count);
 }
 
 TEST(css_property_parse_tests, color_tests)
@@ -2448,18 +2463,16 @@ TEST(css_property_parse_tests, margin_tests)
     };
 
     for(const auto& t : tests) {
-        css::parse::property_list p;
+        css::property_list p;
         auto values = css::css_tokenizer(t.tokstr);
         EXPECT_EQ(css::parse::parse_property(p, t.pname, values, false), t.result);
-        EXPECT_EQ(p.size(), t.pcount);
+        EXPECT_EQ(p.m_properties.size(), t.pcount);
     }
 
-    css::parse::property_list p;
+    css::property_list p;
     auto values = css::css_tokenizer("auto");
     EXPECT_EQ(css::parse::parse_property(p, "margin", values, false), true);
-    EXPECT_EQ(p.size(), 4);
-    auto mp = static_cast<css::margin_property*>(p.back().get());
-    EXPECT_EQ(mp->m_auto, true);
+    EXPECT_EQ(p.m_properties.size(), 4);
 }
 
 TEST(css_property_parse_tests, border_radius_tests)

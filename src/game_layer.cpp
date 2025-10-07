@@ -24,14 +24,59 @@ struct health {
 struct drawable {
 };
 
+
+void game_layer::wrenWriteFn(WrenVM*, const char* text)
+{
+    spdlog::info("{}", text);
+}
+
+void game_layer::wrenErrorFn(WrenVM*, WrenErrorType errorType, const char* module, const int line, const char* msg)
+{
+    switch (errorType) {
+        case WREN_ERROR_COMPILE: {
+            spdlog::error("[{} line {}] [Compile Error] {}", module, line, msg);
+            break;
+        } 
+        case WREN_ERROR_STACK_TRACE: {
+            spdlog::critical("[{} line {}] in {}", module, line, msg);
+            break;
+        } 
+        case WREN_ERROR_RUNTIME: {
+            spdlog::error("[Runtime Error] {}", msg);
+            break;
+        } 
+    }
+}
+
+WrenVM* game_layer::createWrenVM()
+{
+    WrenConfiguration config;
+    wrenInitConfiguration(&config);
+    config.writeFn = &game_layer::wrenWriteFn;
+    config.errorFn = &game_layer::wrenErrorFn;
+    return wrenNewVM(&config);
+}
+
 game_layer::game_layer(const nlohmann::json& game_data)
     : m_game_data(game_data)
+    , m_vm(createWrenVM(), wrenFreeVM)
 {
+    m_file_notifier.watch(tr::resource::get_resource_path());
+
+    const char* module = "main";
+    const char* script = "System.print(\"I am running in a VM!\")";
+
+    WrenInterpretResult result = wrenInterpret(m_vm.get(), module, script);
+
+    switch (result) {
+        case WREN_RESULT_COMPILE_ERROR: spdlog::error("Compile Error!");  break;
+        case WREN_RESULT_RUNTIME_ERROR: spdlog::error("Runtime Error!");  break;
+        case WREN_RESULT_SUCCESS:       spdlog::info("Success!");        break;
+    }
+
     ///////////////////////////////////////////////////////////
     ///////////////////////////////////////////////////////////
     // RL TESTING
-    // file_notifier notifier;
-    // notifier.watch(resource_path);
 
     rl::dungeon_map map1;
     nlohmann::json map_control = tr::resource::load_json("map.json");
@@ -87,6 +132,22 @@ void game_layer::onEvent(const core::event& evt)
 void game_layer::onUpdate(double delta)
 {
     (void) delta;
+
+    // XXX should hide this behind a m_allow_file_edits and have a command line switch to enable.
+    auto changed_files = m_file_notifier.files_changed();
+    for(const auto& fn : changed_files) {
+        if(fn.m_name == "test.wren" && (fn.m_flags & changed_file::mask::file_modified) == changed_file::mask::file_modified) {
+            spdlog::info("XXX file changed {} {}", fn.m_name, fn.m_flags);
+            auto script = tr::resource::load("test.wren");
+            WrenInterpretResult result = wrenInterpret(m_vm.get(), "test.wren", script.c_str());
+
+            switch (result) {
+                case WREN_RESULT_COMPILE_ERROR: spdlog::error("Compile Error!");  break;
+                case WREN_RESULT_RUNTIME_ERROR: spdlog::error("Runtime Error!");  break;
+                case WREN_RESULT_SUCCESS:       spdlog::info("Success!");        break;
+            }
+        }
+    }
 
     const bool progress = m_world.progress(static_cast<ecs_ftime_t>(delta));
     if(!progress) {

@@ -2,7 +2,7 @@
 
 #include <spdlog/spdlog.h>
 
-#include "css_property_color.h"
+#include "css_color.h"
 
 namespace css {
 

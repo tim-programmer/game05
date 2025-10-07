@@ -47,13 +47,14 @@ namespace css {
         return true;
     }
 
-    bool compound_selector::match_by(const selector_list& selectors, selector_type id, std::string_view name, std::string_view value)
+    std::optional<selector_specicifity> compound_selector::match_by(const selector_list& selectors, selector_type id, std::string_view name, std::string_view value)
     {
-        bool matched_any{ false };
         for(const auto& cs : selectors) {
-            matched_any |= cs.match_by(id, name, value);
+            if(cs.match_by(id, name, value)) {
+                return cs.m_specicifity;
+            }
         }
-        return matched_any;
+        return{ };
     }
 
     bool selector::match(const xhtml::element*) const noexcept

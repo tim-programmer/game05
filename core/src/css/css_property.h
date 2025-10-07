@@ -2,16 +2,13 @@
 
 #include <array>
 #include <expected>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "css_tokenizer.h"
-
-#include "css_property_image.h"
-#include "css_property_line_style.h"
-#include "css_property_gradient.h"
+#include "css_property_used.h"
 
 namespace css {
 
@@ -26,28 +23,6 @@ namespace css {
         box_shadow,
     };
 
-    enum class css_box_edge { content_box, padding_box, border_box, margin_box, fill_box, stroke_box, view_box };
-
-    // /**
-    //  * @brief Concrete/computed versions of properties in device dependent units.
-    //  */
-    // struct computed_properties {
-    //     // 0xaabbggrr format
-    //     std::array<uint32_t, 4> m_border_color;
-    //     // value in pixels, t, r, b, l
-    //     std::array<float, 4> m_border_line_width;
-    //     std::array<css_line_style, 4> m_border_line_style;
-    //     // top-left, top-right, bottom-right, bottom-left
-    //     std::array<float, 4> m_border_radius_h;
-    //     std::array<float, 4> m_border_radius_v;
-    // };
-    
-    // struct bg_layer {
-    //     std::array<side, 2> m_position_anchor;
-    //     std::array<css_length, 2> m_position_offset;
-    //     css_image m_image;
-    // };
-
     class property
     {
     public:
@@ -57,38 +32,25 @@ namespace css {
         property(const property& rhs) noexcept = default;
         property& operator=(property&& rhs) noexcept = default;
         property& operator=(const property& rhs) noexcept = default;
-    //     enum class side_index { top, right, bottom, left };
-    //     enum class corner : unsigned { top_left = 1, top_right = 2, bottom_left = 4, bottom_right = 8 };
-    //     property() = default;
-    //     explicit property(std::string_view name) : m_name(name) {}
         virtual ~property() = default;
-
-    //     property& set_border_color(side s, const css_color& c);
-    //     property& set_border_width(side s, const css_length& lw);
-    //     property& set_border_style(side s, css_line_style ls);
-    //     property& set_border_radius(corner s, const css_length& horiz, const css_length& vert);
-    //     property& add_bg_layer(const bg_layer& layer);
-
         void merge(const property& p);
-
-    //     void compute_properties(computed_properties& p, float top, float left, float width, float height) const;
-
         constexpr property_index index() const noexcept { return m_index; }
-
+        virtual void computedValue(const property_context&) noexcept {}
+        virtual void usedValue(const property_context&, element_configuration&) noexcept {}
         static std::expected<property_index, std::string> from_string(std::string_view name);
     private:
         property_index m_index;
-    //     std::array<css_color, 4> m_border_color;
-    //     std::array<css_length, 4> m_border_line_width;
-    //     std::array<css_line_style, 4> m_border_line_style;
-    //     // Pairing is top-left 0,4; top-right 1,5; bottom-right 2;6; bottom-left 3;7
-    //     // with horizontal first and vertical second
-    //     enum class corner_index{ top_left, top_right, bottom_left, bottom_right };
-    //     std::array<css_length, 4> m_border_radius_h;
-    //     std::array<css_length, 4> m_border_radius_v;
-    //     std::vector<bg_layer> m_bg_layers;
     };
 
-    using property_ptr = std::unique_ptr<property>;
+    //using property_ptr = std::unique_ptr<property>;
+    using property_ptr = std::shared_ptr<property>;
 
+    struct property_list {
+        using iterator = std::map<property_index, property_ptr>::iterator;
+        std::map<property_index, property_ptr> m_properties;
+        // template< class... Args> std::pair<iterator, bool> emplace(Args&&... args) { return m_properties.emplace(std::forward<Args>(args)...); }
+        // constexpr std::size_t size() const noexcept { return m_properties.size(); }
+        void usedValue(const property_context&, element_configuration&) const noexcept;
+        void computedValue(const property_context&) const noexcept;
+    };
 }

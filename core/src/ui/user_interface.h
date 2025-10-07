@@ -4,8 +4,6 @@
 #include <string_view>
 #include <vector>
 
-#include "tr_pipeline_factory.h"
-#include "ez_texture_render.h"
 #include "geometry.h"
 
 #include "skia_instance.h"
@@ -25,26 +23,22 @@ namespace ui {
     class user_interface
     {
     public:
-        user_interface(tr::pipeline_factory& pipeline_factory, std::string_view config, int width, int height);
+        user_interface(std::string_view config, int width, int height);
         ~user_interface();
 
-        bool handle_event(SDL_Event& evt);
-        void update();
-        void render();
-        void destroy();
+        bool onEvent(const SDL_Event& evt);
+        void onUpdate(double delta);
+        bool onRender(SkCanvas* canvas);
+        void onDestroy();
+        void onResize(int width, int height);
 
-        void resize(int width, int height);
-
-        void set_stylesheet(std::optional<css::stylesheet> ss) { m_stylesheet = ss; }
+        void setStylesheet(std::optional<css::stylesheet> ss) { m_stylesheet = ss; }
 
         // Factory function to create widgets.
-        widget_ptr create_widget(std::string_view name, const tr::rect& rect, std::string_view attr_name, std::string_view attr_value);
+        widget_ptr createWidget(std::string_view name, const tr::rect& rect, std::string_view type, std::string_view value);
+        widget_ptr createWidget(std::string_view name, css::element_configuration&& properties);
     private:
         std::vector<widget_ptr> m_widgets;
-        tr::texture_object_ptr m_tex;
-        /// @brief  The vertex object used to render the frame buffer.
-        std::unique_ptr<tr::ez_texture_renderer> m_ez_render;
-        SkiaInstance::SurfacePtr m_surface;
         int m_width{ 0 };
         int m_height{ 0 };
 

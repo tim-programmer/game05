@@ -9,6 +9,8 @@
 #include <gtest/gtest.h>
 
 #include "css.h"
+#include "css_token.h"
+#include "css_tokenizer.h"
 #include "css_parser.h"
 #include "css_property_parser.h"
 
@@ -35,62 +37,6 @@ namespace css {
         struct css_rule;
         using css_rule_list = std::vector<css_rule>;
 
-        // static std::string cv_to_string(const css_component_value& cv);
-
-        // std::string cv_to_string(const css_component_value& cv) {
-        //     std::string value_str;
-        //     if(std::holds_alternative<css_function_ptr>(cv)) {
-        //         value_str += std::get<css_function_ptr>(cv)->to_string() + " ";
-        //     } else if(std::holds_alternative<css_simple_block_ptr>(cv)) {
-        //         value_str += std::get<css_simple_block_ptr>(cv)->to_string() + " ";
-        //     } else { 
-        //         value_str += std::get<css_token_ptr>(cv)->to_string() + " ";
-        //     }
-        //     return value_str;
-        // }
-
-        // std::string css_function::to_string() {
-        //     std::string value_str;
-        //     for(auto& v : value) {
-        //         value_str += " " + cv_to_string(v);
-        //     }
-        //     return fmt::format("{}: {}", name, value_str);
-        // }
-
-        // std::string css_simple_block::to_string() {
-        //     std::string value_str;
-        //     for(auto& v : value) {
-        //         value_str += " " + cv_to_string(v);
-        //     }
-        //     return fmt::format("{}: {}", association, value_str);
-        // }
-
-        // std::vector<css_number> parse_cv_list_to_numbers(const css_component_value_list& cv_list, bool allow_solidus)
-        // {
-        //     std::vector<css_number> result;
-        //     for(auto &value : cv_list) {
-        //         if(std::holds_alternative<css_token_ptr>(value)) {
-        //             auto tokenp = std::get<css_token_ptr>(value);
-        //             const auto& tok_str = tokenp->get_string_utf8();
-        //             if(*tokenp == css_token::id::delimiter) {
-        //                 if(tok_str == "," || (allow_solidus && tok_str == "/")) {
-        //                     // legitimate seperator
-        //                 } else {
-        //                     throw parse_error("While parsing component value list, unexpected delimeter. {}", tokenp, tok_str);
-        //                 }
-        //             } else if(*tokenp == css_token::id::number) {
-        //                 result.emplace_back(css_number::from_float(tokenp->numeric_value()));
-        //             } else if(*tokenp == css_token::id::percentage) {
-        //                 result.emplace_back(css_number::from_percent(tokenp->numeric_value()));
-        //             }
-        //         } else {
-        //             throw parse_error("While parsing component value list expected a token.");
-        //         }
-        //     }
-
-        //     return result;
-        // }
-
         struct declaration 
         {
             std::string m_property_name;
@@ -103,10 +49,10 @@ namespace css {
                 std::string token_str;
                 for(auto& toklist : m_tokens) {
                     for(auto& tok : toklist) {
-                        token_str += fmt::format("{:s}", *tok);
+                        token_str += std::format("{:s}", *tok);
                     }
                 }
-                return fmt::format("[{},{}] {} : {} {}", m_location.first, m_location.second, m_property_name, token_str, m_priority ? "!important" : "");
+                return std::format("[{},{}] {} : {} {}", m_location.first, m_location.second, m_property_name, token_str, m_priority ? "!important" : "");
             }
         };
         using declaration_ptr = std::shared_ptr<declaration>;
@@ -123,13 +69,15 @@ namespace css {
             }
             std::vector<declaration_ptr> m_declarations;
             void add_declaration(declaration_ptr declp) { m_declarations.emplace_back(declp); }
-            // property parse_declarations() const {
-            //     property p;
-            //     for(auto& decl : declarations) {
-            //         //parse_property(p, decl.name, decl.value, decl.important);
-            //     }
-            //     return p;
-            // }
+            property_list parse_declarations() const {
+                property_list p;
+                for(const auto& decl : m_declarations) {
+                    for(const auto& token_list : decl->m_tokens) {
+                        parse_property(p, decl->m_property_name, token_list, decl->m_priority);
+                    }
+                }
+                return p;
+            }
             std::string rtype_to_string(rtype type) const noexcept
             {
                 switch(type) {
@@ -143,12 +91,12 @@ namespace css {
                 std::string indent_str(static_cast<size_t>(indent), ' ');
                 std::string decls;
                 if(!m_declarations.empty()) {
-                    decls = fmt::format("\n{}Declarations:\n", indent_str);
+                    decls = std::format("\n{}Declarations:\n", indent_str);
                     for(auto& decl : m_declarations) {
                         decls += decl->to_string(indent + 2);
                     }
                 }
-                return fmt::format("{}name: {}; type: {}, {}\n", indent_str, m_name, rtype_to_string(m_type), decls);
+                return std::format("{}name: {}; type: {}, {}\n", indent_str, m_name, rtype_to_string(m_type), decls);
             }
         };
 
@@ -194,6 +142,11 @@ namespace css {
                             result.emplace_back(rule.value());
                         } else {
                             spdlog::error("parsing error: {}", rule.error());
+                            // attempt to re-synchronise by consuming tokens upp to next rbrace.
+                            do {
+                                consume_token();
+                                la = next_token();
+                            } while(*la != css_token::id::token_eof && *la != css_token::id::rbrace);
                         }
                     }
                 }
@@ -669,9 +622,8 @@ namespace css {
             for(auto& r : rules) {
                 if(r.m_type == parse::css_rule::rtype::style) {
                     auto sr = std::make_shared<style_rule>();
-                    sr->set_selectors(r.m_selectors);
-                    //sr->set_declarations(r.parse_declarations());
-
+                    sr->setSelectors(r.m_selectors);
+                    sr->setProperties(r.parse_declarations());
                     ss.add_rule(sr);
                     result = true;
                 } else {
@@ -810,12 +762,12 @@ TEST(css_parser, match_tag_tests)
     EXPECT_EQ(selectors[1].size(), 1);
     EXPECT_EQ(selectors[2].size(), 1);
     EXPECT_EQ(selectors[3].size(), 2);
-    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "h1"), true);
-    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "h2"), true);
-    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "h3"), true);
-    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "em"), false);
-    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sClass, "test1"), false);
-    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sId, "test2"), false);
+    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "h1").has_value(), true);
+    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "h2").has_value(), true);
+    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "h3").has_value(), true);
+    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sTag, "em").has_value(), false);
+    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sClass, "test1").has_value(), false);
+    EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sId, "test2").has_value(), false);
     // I need to think more about this one.
     //EXPECT_EQ(compound_selector::match_by(selectors, selector_type::sPseudo, "div", "hover"), true);
     // since what is actually required is

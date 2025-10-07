@@ -6,6 +6,29 @@
 
 namespace css {
 
+    std::optional<selector_specicifity> style_rule::match_by(selector_type id, std::string_view name, std::string_view value) const
+    {
+        return compound_selector::match_by(m_selectors, id, name, value);
+    }
+
+    rule_ptr stylesheet::match_by(selector_type id, std::string_view name, std::string_view value) const
+    {
+        selector_specicifity spec{ 0, 0, 0 };
+        rule_ptr result{ };
+        for(const auto& r : m_rules) {
+            const auto matched = r->match_by(id, name, value);
+            if(matched.has_value()) {
+                if(matched.value() > spec) {
+                    //r->merge(p);
+                    spec = matched.value();
+                    result = r;
+                    spdlog::debug("matched rule");
+                }
+            }
+        }
+        return result;
+    }
+
     // void style_rule::merge(property& pl) const
     // {
     //     pl.merge(m_property);

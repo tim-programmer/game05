@@ -85,4 +85,18 @@ namespace css {
     //     p.m_border_line_width[2] = m_border_line_width[2].calculate(height);
     //     p.m_border_line_width[3] = m_border_line_width[3].calculate(width);
     // }
+
+    void property_list::usedValue(const property_context& ctx, element_configuration& used) const noexcept
+    {
+        for(const auto& [ndx, prop] : m_properties) {
+            prop->usedValue(ctx, used);
+        }
+    }
+
+    void property_list::computedValue(const property_context& ctx) const noexcept
+    {
+        for(const auto& [ndx, prop] : m_properties) {
+            prop->computedValue(ctx);
+        }
+    }
 }

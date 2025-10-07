@@ -155,6 +155,7 @@ namespace core {
                 layer->onUpdate(delta_time);
             }
 
+            m_graphics.setViewport(glm::ivec2(0, 0), getFramebufferSize());
             // XXX we should cache the clear color and just set once.
             m_graphics.clear(glm::vec4{ 0.0f, 0.0f, 0.0f, 1.0f }, tr::pipeline_factory::clear_mask::all);
 

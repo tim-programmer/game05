@@ -3,6 +3,7 @@
 
 #include "resource.h"
 #include "tr_pipeline_factory.h"
+#include "core_util.h"
 
 namespace tr {
 
@@ -25,7 +26,7 @@ namespace tr {
             return fmt::format("Unrecognised opengl error 0x{:04x}", err);
         }
     }
-    void GLAPIENTRY gl_debug_callback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam)
+    void GLAPIENTRY glDebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam)
     {
         (void)length; // Unused parameter
         (void)userParam; // Unused parameter
@@ -34,9 +35,9 @@ namespace tr {
 
         if(type == GL_DEBUG_TYPE_ERROR) {
             spdlog::critical("** GL ERROR ** source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
-            throw std::runtime_error("Fatal Open GL Error");
+            log_throw("Fatal Open GL Error");
         } else {
-            spdlog::debug("source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
+            // spdlog::debug("source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
         }
     }
 
@@ -157,10 +158,10 @@ namespace tr {
         if(m_api == api::opengl && GLAD_GL_KHR_debug) {
             if(en) {
                 glEnable(GL_DEBUG_OUTPUT);
-                glDebugMessageCallback(gl_debug_callback, 0);
+                glDebugMessageCallback(glDebugCallback, 0);
             } else {
                 glDisable(GL_DEBUG_OUTPUT);
-                glDebugMessageCallback(gl_debug_callback, 0);
+                glDebugMessageCallback(glDebugCallback, 0);
             }
         }
     }

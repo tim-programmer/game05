@@ -124,21 +124,21 @@ namespace css {
     using css_token_list = std::vector<css_token_ptr>;
 }
 
-template <> struct fmt::formatter<css::css_token> {
+template <> struct std::formatter<css::css_token> {
     char presentation = 'f';
-    constexpr auto parse(format_parse_context& ctx) -> decltype(ctx.begin()) {
+    constexpr auto parse(std::format_parse_context& ctx) -> decltype(ctx.begin()) {
         auto it = ctx.begin(), end = ctx.end();
         if (it != end && (*it == 'f' || *it == 's' || *it == 'r')) {
             presentation = *it++;
         }
         if (it != end && *it != '}') {
-            throw format_error("invalid format");
+            throw std::format_error("invalid format");
         }
         return it;
     }
 
     // Formatting implementation
-    auto format(const css::css_token& token, format_context& ctx) const -> decltype(ctx.out()) {
+    auto format(const css::css_token& token, std::format_context& ctx) const -> decltype(ctx.out()) {
         using namespace css;
         std::string id_str;
         static const char* const id_table[] = {
@@ -202,15 +202,15 @@ template <> struct fmt::formatter<css::css_token> {
         } else if(presentation == 's' || presentation == 'r') {
             std::string row_column;
             if(presentation == 'r') {
-                row_column = fmt::format("line:{}; col:{}; ", token.row(), token.column());
+                row_column = std::format("line:{}; col:{}; ", token.row(), token.column());
             }
             std::string value = token.get_string_utf8();
             if(token == css_token::id::dimension) {
-                value = fmt::format("{}{}", token.numeric_value(), value);
+                value = std::format("{}{}", token.numeric_value(), value);
             } else if(token == css_token::id::number) {
-                value = fmt::format("{}", token.numeric_value());
+                value = std::format("{}", token.numeric_value());
             } else if(token == css_token::id::percentage) {
-                value = fmt::format("{}%", token.numeric_value());
+                value = std::format("{}%", token.numeric_value());
             }
             return format_to(ctx.out(), "{}{} {}", row_column, id_table[static_cast<size_t>(token.token_id())], value);
         } else {

@@ -5,6 +5,8 @@
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 
+#include "imgui.h"
+
 #include "layer.h"
 
 class debug_layer final : public core::layer 
@@ -24,4 +26,6 @@ private:
     size_t m_max_shown{ 128 };
     bool m_scroll_to_bottom{ true };
     std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> m_ringbuffer_sink;
+    ImFont* m_console_font;
+    ImFont* m_debug_font;
 };

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-#include "css_property_gradient.h"
+#include "css_gradient.h"
 
 namespace css {
 

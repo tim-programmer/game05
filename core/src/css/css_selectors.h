@@ -112,7 +112,7 @@ namespace css {
          *  to match the input to the selector type and string value. Doesn't work with combinators 
          *  at all since we aren't passing in a full document. 
          */
-        static bool match_by(const selector_list& selectors, selector_type id, std::string_view name, std::string_view value = {});
+        static std::optional<selector_specicifity> match_by(const selector_list& selectors, selector_type id, std::string_view name, std::string_view value = {});
     private:
         std::vector<selector_ptr> m_selectors;
         selector_specicifity m_specicifity;

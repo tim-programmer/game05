@@ -10,24 +10,19 @@
 
 namespace ui {
 
-    user_interface::user_interface(tr::pipeline_factory& engine, std::string_view config, int width, int height)
-        : m_tex(engine.create_empty_texture(width, height, tr::data_format::UINT32))
-        , m_ez_render(std::make_unique<tr::ez_texture_renderer>(engine, true))
-        , m_surface(getSkiaInstance().CreateSurface(width, height))
-        , m_width(width)
+    user_interface::user_interface(std::string_view config, int width, int height)
+        : m_width(width)
         , m_height(height)
     {
         nlohmann::json ui_config = tr::resource::load_json(config);
         (void) ui_config;
-
-        m_tex->swizzle(tr::texture_object::swizzles::BLUE, tr::texture_object::swizzles::GREEN, tr::texture_object::swizzles::RED, tr::texture_object::swizzles::ALPHA);
     }
 
     user_interface::~user_interface()
     {
     }
 
-    bool user_interface::handle_event(SDL_Event& evt)
+    bool user_interface::onEvent(const SDL_Event& evt)
     {
         bool handled = false;
         // XXX
@@ -36,21 +31,22 @@ namespace ui {
             float x = 0;
             float y = 0;
             (void) SDL_GetMouseState(&x, &y);
-            const bool in_bounds = x >= w->bounds().x1<float>() && x <= w->bounds().x2<float>() && y >= w->bounds().y1<float>() && y <= w->bounds().y2<float>();
-            handled |= w->handle_event(evt, in_bounds);
+            const bool in_bounds = x >= w->bounds().left() && x <= w->bounds().right() && y >= w->bounds().top() && y <= w->bounds().bottom();
+            handled |= w->onEvent(evt, in_bounds);
         }
         return handled;
     }
 
-    void user_interface::update()
+    void user_interface::onUpdate(double delta)
     {
-        // XXX
+        for(auto& w : m_widgets) {
+            w->onUpdate(delta);
+        }
     }
 
-    void user_interface::render()
+    bool user_interface::onRender(SkCanvas* canvas)
     {
         bool needs_canvas_update{ false };
-        auto canvas = m_surface->getCanvas();
 
         // check for widgets that might have changed.
         for(auto w : m_widgets) {
@@ -60,54 +56,36 @@ namespace ui {
         }
 
          if(needs_canvas_update) {
-            canvas->clear(SK_ColorTRANSPARENT);
-            needs_canvas_update = false;
             for(auto w : m_widgets) {
-                // for a new canvase true if things definitely have changed.
-                if(w->render(canvas)) {
-                    needs_canvas_update = true;
-                }
+                w->onRender(canvas);
             }
-
-            if(needs_canvas_update) {
-                // We should enforce alpha blend here.
-                m_tex->update(m_width, m_height, m_surface->getPixels());
-            }
+            return true;
         }
         
-        m_ez_render->render(m_tex);
+        return false;
     }
 
-    void user_interface::resize(int width, int height)
+    void user_interface::onResize(int width, int height)
     {
         m_width = width;
         m_height = height;
         
-        m_surface->Resize(m_width, m_height);
-
         for(auto w : m_widgets) {
-            w->resize(width, height);
+            w->onResize(width, height);
         }
     }
 
-    void user_interface::destroy()
+    void user_interface::onDestroy()
     {
-        m_ez_render->destroy();
     }
 
-    // Factory function to create widgets.
-    widget_ptr user_interface::create_widget(std::string_view name, const tr::rect& rect, std::string_view, std::string_view)
+    widget_ptr user_interface::createWidget(std::string_view name, css::element_configuration&& properties)
     {
-        css::property p;
-        if(m_stylesheet.has_value()) {
-            // m_stylesheet.value().match_attribute(p, attr_name, attr_value);
-        }
-
         widget_ptr widgetp{ nullptr };
         if(name == "border") {
-            widgetp = std::shared_ptr<widget>(new border_widget{ rect, p });
+            widgetp = std::shared_ptr<widget>(new border_widget{ std::move(properties) });
         } else if(name == "text") {
-            widgetp = std::shared_ptr<widget>(new text_widget{ rect, p });
+            widgetp = std::shared_ptr<widget>(new text_widget{ std::move(properties) });
         }
 
         if(!widgetp) {
@@ -115,13 +93,41 @@ namespace ui {
             throw std::runtime_error("");
         }
 
-        // widgetp->set_zorder(zorder);
-
         // Add the widget to the list ...
         m_widgets.emplace_back(widgetp);
         // ... then sort the list based on z-order.
         std::stable_sort(m_widgets.begin(), m_widgets.end(), std::less<widget_ptr>{ } );
 
         return widgetp;
+    }
+
+    // Factory function to create widgets.
+    widget_ptr user_interface::createWidget(std::string_view name, const tr::rect& rect, std::string_view type, std::string_view value)
+    {
+        css::property_context ctx;
+        css::element_configuration properties;
+
+        if(m_stylesheet.has_value()) {
+            css::selector_type stype{ css::selector_type::sNone };
+            if(type == "class") {
+                stype = css::selector_type::sClass;
+            } else if(type == "id") {
+                stype = css::selector_type::sId;
+            } else if(type == "tag") {
+                stype = css::selector_type::sTag;
+            } else {
+                log_throw("Unknown selector type '{}'", type);
+            }
+
+            auto rulep = m_stylesheet.value().match_by(stype, value);
+            if(rulep) {
+                rulep->getProperties().usedValue(ctx, properties);
+            }
+        }
+        properties.m_x = rect.x1<float>();
+        properties.m_y = rect.y1<float>();
+        properties.m_width = rect.width<float>();
+        properties.m_height = rect.height<float>();
+        return createWidget(name, std::move(properties));
     }
 }

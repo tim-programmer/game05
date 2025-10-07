@@ -31,39 +31,46 @@ FetchContent_Declare(assimp
 FetchContent_MakeAvailable(assimp)
 
 set(CSS_SOURCES 
-    # CSS code
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_tokenizer.cpp
-
+    # Entry point for interfacing code.
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css.h
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.cpp
+
+    # Tokenization
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_token.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_tokenizer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_tokenizer.h
+
+    # Selectors
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_selectors.h
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_selectors.cpp
+
+    # Properties
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_used.h
+
+    # Styles
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_angle.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_color.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_color.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_image.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_gradient.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_length.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_length.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_line_style.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_position.h
+
+    # Parsing
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_parser.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_color.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_parser.cpp
 
-    # CSS headers
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_token.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_tokenizer.h
-    
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_selectors.h
-
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_parser.h
-
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_angle.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_color.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_image.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_gradient.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_length.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_line_style.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_position.h
-
-    ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_parser.h
+    # xhtml
     ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_document.h
     ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_element.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/rapidxml.h
 )
 
@@ -136,18 +143,21 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/external/include/include/ports/SkFontMgr_fontconfig.h
  )
 
-target_include_directories(tr INTERFACE 
-    ${CMAKE_CURRENT_LIST_DIR}/src
-    ${CMAKE_CURRENT_LIST_DIR}/src/tr 
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui 
-    ${CMAKE_CURRENT_LIST_DIR}/src/css 
+target_include_directories(tr 
+    PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/src
+        ${CMAKE_CURRENT_LIST_DIR}/src/css
+        ${CMAKE_CURRENT_LIST_DIR}/src/tr 
+        ${CMAKE_CURRENT_LIST_DIR}/external/include 
+    INTERFACE 
+        ${CMAKE_CURRENT_LIST_DIR}/src
+        ${CMAKE_CURRENT_LIST_DIR}/src/tr 
+        ${CMAKE_CURRENT_LIST_DIR}/src/ui 
+        ${CMAKE_CURRENT_LIST_DIR}/src/css
+        ${CMAKE_CURRENT_LIST_DIR}/external/include 
 )
 
-target_include_directories(tr PUBLIC 
-    ${CMAKE_CURRENT_LIST_DIR}/src
-    ${CMAKE_CURRENT_LIST_DIR}/src/tr 
-    ${CMAKE_CURRENT_LIST_DIR}/external/include 
-)
+message("---XXX" "${CMAKE_CURRENT_LIST_DIR}/external/include")
 
 target_link_libraries(tr 
     SDL3::SDL3-static 

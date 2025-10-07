@@ -17,6 +17,11 @@ void set_resource_path(std::string_view base_path)
     resource_path = base_path;
 }
 
+const std::string& get_resource_path()
+{
+    return resource_path;
+}
+
 std::vector<uint8_t> load_binary(std::string_view filename)
 {
     fs::path p;

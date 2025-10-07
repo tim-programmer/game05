@@ -7,10 +7,10 @@
 #include <string_view>
 #include <vector>
 
-#include "css_property_angle.h"
-#include "css_property_color.h"
-#include "css_property_length.h"
-#include "css_property_position.h"
+#include "css_angle.h"
+#include "css_color.h"
+#include "css_length.h"
+#include "css_position.h"
 
 namespace css {
 

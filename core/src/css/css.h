@@ -1,14 +1,11 @@
 #pragma once
 
-#include <spdlog/spdlog.h>
-
 #include <array>
 #include <cstdint>
 #include <format>
 #include <memory>
-#include <optional>
 #include <string>
-#include <variant>
+#include <string_view>
 #include <vector>
 
 #include "xhtml/xhtml_element.h"
@@ -44,7 +41,11 @@ namespace css {
         // virtual bool match(const xhtml::element* e) const = 0;
         // virtual bool match_attribute(std::string_view attr_name, std::string_view attr_value) const = 0;
         virtual void merge(property&) const {}
+        virtual std::optional<selector_specicifity> match_by(selector_type id, std::string_view name, std::string_view value) const = 0;
+        void setProperties(const property_list& pl) { m_property = pl; }
+        constexpr const property_list& getProperties() const noexcept { return m_property; }
     private:
+        property_list m_property;
     };
     using rule_ptr = std::shared_ptr<rule>;
     using rule_list = std::vector<rule_ptr>;
@@ -58,16 +59,15 @@ namespace css {
         type get_type() const noexcept override { return type::style_rule; }
         bool computed() const { return m_computed; }
         bool readonly() const { return m_readonly; }
-        void set_selectors(const selector_list& selectors) { m_selectors = selectors; }
+        void setSelectors(const selector_list& selectors) { m_selectors = selectors; }
         // bool match(const xhtml::element* e) const;
         // bool match_attribute(std::string_view attr_name, std::string_view attr_value) const;
-        // void set_properties(const property& pl) { m_property = pl; }
         //void merge(property& pl) const override;
+        std::optional<selector_specicifity> match_by(selector_type id, std::string_view name, std::string_view value) const override;
     private:
         bool m_computed{ false };
         bool m_readonly{ false };
         selector_list m_selectors;
-        // property m_property;
         // stylesheet* m_parent_stylesheet;
     };
 
@@ -79,6 +79,7 @@ namespace css {
         void add_rule(rule_ptr r) { m_rules.emplace_back(r); }
         // void match(property& p, const xhtml::element* e) const;
         // void match_attribute(property& p, std::string_view attr_name, std::string_view attr_value);
+        rule_ptr match_by(selector_type id, std::string_view name, std::string_view value = { }) const;
     private:
         std::string m_title;
         // std::string m_href;

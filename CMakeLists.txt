@@ -72,9 +72,17 @@ FetchContent_Declare (
 )
 FetchContent_MakeAvailable(tracy)
 
+FetchContent_Declare(wren
+    GIT_REPOSITORY https://github.com/wren-lang/wren.git
+    GIT_TAG        main
+    GIT_SHALLOW    TRUE
+    GIT_PROGRESS   TRUE
+)
+FetchContent_MakeAvailable(wren)
+
 FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG        v1.91.9b-docking
+    GIT_TAG        v1.92.3-docking
     GIT_SHALLOW    TRUE
     GIT_PROGRESS   TRUE
 )
@@ -96,6 +104,51 @@ target_include_directories(imgui-lib PUBLIC
     ${imgui_SOURCE_DIR}/backends
 )
 target_link_libraries(imgui-lib PUBLIC SDL3::SDL3-static)
+
+add_library(wren-lib)
+target_sources(wren-lib PRIVATE 
+    ${wren_SOURCE_DIR}/src/vm/wren_common.h
+    ${wren_SOURCE_DIR}/src/vm/wren_compiler.c
+    ${wren_SOURCE_DIR}/src/vm/wren_compiler.h
+    ${wren_SOURCE_DIR}/src/vm/wren_core.c
+    ${wren_SOURCE_DIR}/src/vm/wren_core.h
+    ${wren_SOURCE_DIR}/src/vm/wren_debug.c
+    ${wren_SOURCE_DIR}/src/vm/wren_debug.h
+    ${wren_SOURCE_DIR}/src/vm/wren_math.h
+    ${wren_SOURCE_DIR}/src/vm/wren_opcodes.h
+    ${wren_SOURCE_DIR}/src/vm/wren_primitive.c
+    ${wren_SOURCE_DIR}/src/vm/wren_primitive.h
+    ${wren_SOURCE_DIR}/src/vm/wren_utils.c
+    ${wren_SOURCE_DIR}/src/vm/wren_utils.h
+    ${wren_SOURCE_DIR}/src/vm/wren_value.c
+    ${wren_SOURCE_DIR}/src/vm/wren_value.h
+    ${wren_SOURCE_DIR}/src/vm/wren_vm.c
+    ${wren_SOURCE_DIR}/src/vm/wren_vm.h
+    ${wren_SOURCE_DIR}/src/include/wren.h
+    ${wren_SOURCE_DIR}/src/include/wren.hpp
+    ${wren_SOURCE_DIR}/src/optional/wren_opt_meta.c
+    ${wren_SOURCE_DIR}/src/optional/wren_opt_meta.h
+    ${wren_SOURCE_DIR}/src/optional/wren_opt_random.c
+    ${wren_SOURCE_DIR}/src/optional/wren_opt_random.h
+ )
+target_include_directories(wren-lib 
+    PRIVATE
+        ${wren_SOURCE_DIR}/src/vm
+        ${wren_SOURCE_DIR}/src/optional
+        ${wren_SOURCE_DIR}/src/include
+    INTERFACE
+        ${wren_SOURCE_DIR}/src/include
+)
+include(CheckCCompilerFlag)
+check_c_compiler_flag(-Wextra-semi HAVE_EXTRA_SEMI)
+check_c_compiler_flag(-Wunused-parameter HAVE_UNUSED_PARAMETER)
+if(HAVE_EXTRA_SEMI)
+    target_compile_options(wren-lib PRIVATE "-Wno-extra-semi")
+endif()
+if(HAVE_UNUSED_PARAMETER)
+    target_compile_options(wren-lib PRIVATE "-Wno-unused-parameter")
+endif()
+
 
 # https://github.com/ValveSoftware/GameNetworkingSockets 
 
@@ -141,6 +194,7 @@ target_link_libraries(${PROJECT_NAME}
     spdlog
     flecs::flecs_static
     imgui-lib
+    wren-lib
     $<$<BOOL:${PROFILE}>:TracyClient>
 )
 

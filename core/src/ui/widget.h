@@ -5,59 +5,47 @@
 
 #include <SDL3/SDL.h>
 
-#include "include/gpu/gl/GrGLInterface.h"
-#include "include/gpu/ganesh/SkSurfaceGanesh.h"
-#include "include/core/SkData.h"
-#include "include/core/SkImage.h"
-#include "include/core/SkStream.h"
-#include "include/core/SkSurface.h"
-#include "include/core/SkTextBlob.h"
-#include "include/core/SkTypeface.h"
-#include "include/core/SkFontMgr.h"
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wnested-anon-types"
-#  include "include/core/SkPaint.h"
-#  include "include/core/SkPath.h"
-#  include "include/core/SkCanvas.h"
-#  include "include/effects/SkGradientShader.h"
-#pragma clang diagnostic pop
-
+#include "skia_instance.h"
 #include "css/css_property.h"
 #include "geometry.h"
-#include "box.h"
+
+class SkShader;
 
 namespace ui {
 
     class widget;
     typedef std::shared_ptr<widget> widget_ptr;
     
-    class widget : public box
+    class widget
     {
     public:
-        widget(const tr::rect& rect, const css::property& p);
+        explicit widget(css::element_configuration&& p);
         virtual ~widget();
-        virtual void update() = 0;
-        virtual bool render(SkCanvas* canvas) const = 0;
-        virtual bool handle_event(SDL_Event& evt, bool mouse_in_bounds) = 0;
+        virtual void onUpdate(double delta) = 0;
+        virtual bool onRender(SkCanvas* canvas) const;
+        virtual bool onEvent(const SDL_Event& evt, bool mouse_in_bounds) = 0;
         virtual void message(std::any) {}
         virtual void clear() {}
 
-        virtual void resize(int width, int height);
-        virtual const tr::rect& bounds() const { return m_rect; }
+        virtual void onResize(int width, int height);
+        /// @brief Content bounds, taking into account margin/padding/border.
+        const SkRect& bounds() const { return m_bounds; } 
         bool is_changed() const noexcept { return m_changed; }
-        int zorder() const noexcept { return m_zorder; }
-        void set_zorder(int zorder) { m_zorder = zorder; m_changed = true; }
-        auto operator<=>(const widget& other) const { return m_zorder <=> other.m_zorder; };
+        auto operator<=>(const widget& other) const { return m_properties.m_zindex <=> other.m_properties.m_zindex; };
         auto operator<=>(widget_ptr other) const { return widget::operator<=>(*other); }
-        // const css::computed_properties& properties() const { return m_properties; }
+        const css::element_configuration& properties() const { return m_properties; }
     protected:
         void mark_changed(bool changed = true) const { m_changed = changed; }
+        void calculateBounds();
     private:
         // Bounding rectangle of the widget
-        tr::rect m_rect;
-        // css::computed_properties m_properties;
-        int m_zorder{ 0 };
-        mutable bool m_changed{ false };
+        css::element_configuration m_properties;
+        /// @brief Cached bounds of content region, to avoid recalculating it every frame.
+        SkRect m_bounds;
+        // Mark as true to force initial render.
+        mutable bool m_changed{ true };
+        sk_sp<SkShader> m_border_fill;
+        sk_sp<SkShader> m_bkgnd_fill;
     };
 
     static inline bool operator<(const widget& lhs, const widget& rhs)

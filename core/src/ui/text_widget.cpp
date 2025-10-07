@@ -1,5 +1,16 @@
 #include <spdlog/spdlog.h>
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnested-anon-types"
+#pragma clang diagnostic ignored "-Wgnu-zero-variadic-macro-arguments" 
+# include "include/core/SkData.h"
+# include "include/core/SkFont.h"
+# include "include/core/SkTextBlob.h"
+# include "include/core/SkTypeface.h"
+# include "include/core/SkFontMgr.h"
+# include "include/core/SkFontMetrics.h"
+#pragma clang diagnostic pop
+
 #include "resource.h"
 
 #include "text_widget.h"
@@ -31,8 +42,8 @@ namespace {
 
 namespace ui {
 
-    text_widget::text_widget(const tr::rect& rect, const css::property& p)
-        : widget(rect, p)
+    text_widget::text_widget(css::element_configuration&& p)
+        : widget(std::move(p))
     {
         // std::string font_file1{ "fonts/roboto/Roboto-VariableFont_wdth,wght.ttf" };
         // auto font_data = tr::resource::load_binary(font_file1);
@@ -46,14 +57,16 @@ namespace ui {
         sk_sp<SkTypeface> typeface = font_mgr->makeFromData(data);
 
         if(typeface) {
-            m_font.setTypeface(typeface);
-            m_font.setSize(m_font_size);
-            m_font.setEdging(SkFont::Edging::kAntiAlias);
+            m_font = std::make_unique<SkFont>(typeface, m_font_size);
+            // m_font->setTypeface(typeface);
+            // m_font->setSize(m_font_size);
+            m_font->setEdging(SkFont::Edging::kAntiAlias);
 
-            m_line_height = m_font.getMetrics(nullptr);
-            m_x_height = 0;
+            SkFontMetrics metrics;
+            m_line_height = m_font->getMetrics(&metrics);
+            m_descent = metrics.fDescent;
 
-            // This is to manually release the reference, afteer makeFromData() was called as per api docs.
+            // This is to manually release the reference, after makeFromData() was called as per api docs.
             typeface->unref();
         } else {
             // typeface = SkTypeface:::makeDefault();
@@ -67,47 +80,40 @@ namespace ui {
 
     }
     
-    void text_widget::update()
+    void text_widget::onUpdate(double)
     {
     }
 
-    bool text_widget::render(SkCanvas* canvas) const
+    bool text_widget::onRender(SkCanvas* canvas) const
     {
-        if(is_changed()) {
-            spdlog::debug("Render text widget");
-            // Calculate how many lines of text we can fit in the bounding rect.
-            const int lines_showable = (bounds().height<float>() / (m_x_height + m_line_height)) + 2;
+        const bool changed = widget::onRender(canvas);
+        spdlog::debug("onRender text widget");
+        
+        auto content_bounds = bounds();
+        // Calculate how many lines of text we can fit in the bounding rect.
+        const int lines_showable = (content_bounds.height() / (m_line_height)) + 1;
 
-            const int start_pos = static_cast<int>(m_text.size()) > lines_showable ? static_cast<int>(m_text.size()) - lines_showable : 0;
+        const int start_pos = static_cast<int>(m_text.size()) > lines_showable ? static_cast<int>(m_text.size()) - lines_showable : 0;
 
-            float y = bounds().bottom<float>();
+        // Start drawing at the bottom of the content area, and work upwards.
+        // We use descent to make sure we don't clip the bottom of the text.
+        float y = content_bounds.bottom() - m_descent - m_line_height * (lines_showable - 1);
 
-            for(int n = static_cast<int>(m_text.size()) - 1; n != start_pos; --n) {
-                const auto& msg = m_text[n];
+        for(const auto& msg : std::ranges::subrange(m_text.cbegin() + start_pos, m_text.cend())) {
+            SkPaint paint;
+            paint.setARGB(m_font_color.a, m_font_color.r, m_font_color.g, m_font_color.b);
 
-                SkPaint paint;
-                paint.setARGB(m_font_color.a, m_font_color.r, m_font_color.g, m_font_color.b);
+            canvas->save();
+            canvas->clipRect(content_bounds);
+            canvas->drawString(msg.c_str(), content_bounds.left(), y, *m_font, paint);
+            canvas->restore();
 
-                canvas->save();
-                canvas->clipRect(SkRect::MakeLTRB(
-                    bounds().x1<float>(),
-                    bounds().y1<float>(),
-                    bounds().x2<float>(),
-                    bounds().y2<float>()
-                ));
-                canvas->drawString(msg.c_str(), bounds().left<float>(), y, m_font, paint);
-                canvas->restore();
-
-                y -= m_x_height + m_line_height;
-            }
-
-            mark_changed(false);
-            return true;
+            y += m_line_height;
         }
-        return false;
+        return changed;
     }
 
-    bool text_widget::handle_event(SDL_Event&, bool)
+    bool text_widget::onEvent(const SDL_Event&, bool)
     {
         return false;
     }
@@ -134,14 +140,29 @@ namespace ui {
             msg = std::any_cast<std::string_view>(param);
         } else if(param.type() == typeid(const char*)) {
             msg = std::string{ std::any_cast<const char*>(param) };
+        } else if(param.type() == typeid(int)) {
+            setMaxLines(static_cast<size_t>(std::any_cast<int>(param)));
+        } else if(param.type() == typeid(size_t)) {
+            setMaxLines(std::any_cast<size_t>(param));
+        }
+
+        if(m_max_lines > 0) {
+            if(m_text.size() == m_max_lines) {
+                // If we have a max line count, and we're at it, pop the front.
+                m_text.pop_front();
+            } else if(m_text.size() > m_max_lines) {
+                // Just in case, trim excess lines.
+                m_text.erase(m_text.begin(), m_text.begin() + (m_text.size() - m_max_lines + 1));
+            }
         }
 
         // not nescessarily an error.
-        if(msg.empty()) {
-            spdlog::warn("text_widget::message with empty message.");
+        if(!msg.empty()) {
+            m_text.emplace_back(msg);
         }
 
-        m_text.emplace_back(msg);
+        spdlog::debug("text count: {}", m_text.size());
+
         mark_changed();
     }
 
