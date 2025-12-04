@@ -5,7 +5,9 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-#include "tr_pipeline_factory.h"
+#include "core_util.h"
+
+#include "tr_graphics_api.h"
 #include "tr_shader.h"
 #include "tr_uniform.h"
 #include "resource.h"
@@ -141,8 +143,7 @@ namespace tr {
         //         case GL_UNSIGNED_INT_IMAGE_2D_MULTISAMPLE_ARRAY:
         //         case GL_UNSIGNED_INT_ATOMIC_COUNTER:
         //         default:
-        //             spdlog::critical("fixme");
-        //             throw std::runtime_error("");
+        //             log_throw("fixme");
         //     }
         //     return 0;
         // }
@@ -168,8 +169,7 @@ namespace tr {
                     std::vector<char> log;
                     log.resize(log_length);
                     glGetShaderInfoLog(index_, log_length, NULL, log.data());
-                    spdlog::critical("Shader compilation of \"{}\"failed.\n{}", shader_name,  std::string{ log.begin(), log.end() });
-                    throw std::runtime_error("");
+                    log_throw("Shader compilation of \"{}\"failed.\n{}", shader_name,  std::string{ log.begin(), log.end() });
                 }
             }
 
@@ -190,8 +190,7 @@ namespace tr {
                     std::vector<char> log;
                     log.resize(log_length);
                     glGetShaderInfoLog(index_, log_length, NULL, log.data());
-                    spdlog::critical("Shader compilation of \"{}\" failed.\n{}", shader_name, std::string{ log.begin(), log.end() });
-                    throw std::runtime_error("");
+                    log_throw("Shader compilation of \"{}\" failed.\n{}", shader_name, std::string{ log.begin(), log.end() });
                 }
             }
             unsigned index_ = 0;
@@ -202,8 +201,7 @@ namespace tr {
         shader_object::shader_stage_ptr gl_shader_factory(std::string_view shader_name, const std::string& content, std::string_view type)
         {
             if(content.empty() || content.size() == 0) {
-                spdlog::critical("No shader source found for \"{}\"", shader_name);
-                throw std::runtime_error("");
+                log_throw("No shader source found for \"{}\"", shader_name);
             }
 
             if(type == "vertex" || type == "vert" || type == "v") {
@@ -225,8 +223,7 @@ namespace tr {
         shader_object::shader_stage_ptr gl_binary_shader_factory(std::string_view shader_name, const std::vector<uint8_t>& content, std::string_view type)
         {
             if(content.empty() || content.size() == 0) {
-                spdlog::critical("No shader binary data found for \"{}\"", shader_name);
-                throw std::runtime_error("");
+                log_throw("No shader binary data found for \"{}\"", shader_name);
             }
 
             if(type == "vertex" || type == "vert" || type == "v") {
@@ -252,7 +249,7 @@ namespace tr {
         gl_shader_object_impl() = default;
         virtual ~gl_shader_object_impl() 
         { 
-            spdlog::debug("Last use of shader program {}. Deleting shader.", m_program);
+            // spdlog::debug("Last use of shader program {}. Deleting shader.", m_program);
             glDeleteProgram(m_program); 
         }
 
@@ -260,19 +257,17 @@ namespace tr {
         /// @param program_name Name of the program, used to generate a sstring purely for debugging/informational purposes.
         /// @param shader_list An array of maps, expected to be { "type":"vertex" }, { "shader":"shader source" } and have
         ///   type and shader fields at a minimum.
-        void compile_and_link(const std::string& program_name, const std::vector<std::map<std::string, std::string>>& shader_list) override
+        void compileAndLink(const std::string& program_name, const std::vector<std::map<std::string, std::string>>& shader_list) override
         {
             std::vector<shader_object::shader_stage_ptr> interim;
 
             for(auto& stage : shader_list) {
                 // expect 'type' and 'shader' fields.
                 if(!stage.contains("type")) {
-                    spdlog::critical("Expected 'type' field in list of shader stages.");
-                    throw std::runtime_error("");
+                    log_throw("Expected 'type' field in list of shader stages.");
                 }
                 if(!stage.contains("shader")) {
-                    spdlog::critical("Expected 'shader' field in list of shader stages.");
-                    throw std::runtime_error("");
+                    log_throw("Expected 'shader' field in list of shader stages.");
                 }
 
                 const std::string& shader_type{ stage.at("type") };
@@ -291,8 +286,7 @@ namespace tr {
 
             for(const auto& shader : cfg) {
                 if(!shader.is_object()) {
-                    spdlog::critical("Expected shader to be an object, was {}.", shader.type_name());
-                    throw std::runtime_error("");
+                    log_throw("Expected shader to be an object, was {}.", shader.type_name());
                 }
 
                 const std::string shader_type{ shader["type"].get<std::string>() };
@@ -314,20 +308,17 @@ namespace tr {
                 } else if(shader.contains("shader")) {
                     stage = gl_shader_factory(shader_name, shader["shader"].get<std::string>(), shader_type);
                 } else {
-                    spdlog::critical("Expected shader to specify \"file\" and \"type\" fields.");
-                    throw std::runtime_error("");
+                    log_throw("Expected shader to specify \"file\" and \"type\" fields.");
                 }
 
                 if(!stage) {
-                    spdlog::critical("Unable to convert shader type ({}) to a shader.", shader_type);
-                    throw std::runtime_error("");
+                    log_throw("Unable to convert shader type ({}) to a shader.", shader_type);
                 }
 
                 if(shader.contains("entry_point")) {
                     auto gl_stage_ptr = static_cast<gl_shader_stage*>(stage.get());
                     if(gl_stage_ptr == nullptr) {
-                        spdlog::critical("Unable to up-cast pointer to derived type.");
-                        throw std::runtime_error("");
+                        log_throw("Unable to up-cast pointer to derived type.");
                     }
                     gl_stage_ptr->entry_point_ = shader["entry_point"].get<std::string>();
                     spdlog::debug("Setting entry point for shader \"{}\" to \"{}\"", shader_name, gl_stage_ptr->entry_point_);
@@ -344,8 +335,7 @@ namespace tr {
             for(auto& stage : shader_list) {
                 auto gl_stage_ptr = static_cast<gl_shader_stage*>(stage.get());
                 if(gl_stage_ptr == nullptr) {
-                    spdlog::critical("Unable to up-cast pointer to derived type.");
-                    throw std::runtime_error("");
+                    log_throw("Unable to up-cast pointer to derived type.");
                 }
                 glAttachShader(m_program, gl_stage_ptr->index_);
             }
@@ -359,8 +349,7 @@ namespace tr {
                 std::vector<char> log;
                 log.resize(log_length);
                 glGetProgramInfoLog(m_program, log_length, NULL, log.data());
-                spdlog::critical("Shader program linking of \"{}\" failed.\n{}", name, std::string{ log.begin(), log.end() });
-                throw std::runtime_error("");
+                log_throw("Shader program linking of \"{}\" failed.\n{}", name, std::string{ log.begin(), log.end() });
             }
 
             glValidateProgram(m_program);
@@ -380,8 +369,7 @@ namespace tr {
                 glGetActiveUniform(m_program, (GLuint) n, max_length, &length, &size, &type, buffer.data());
                 GLenum err = GL_NO_ERROR;
                 if(length <= 0 || (err = glGetError()) != GL_NO_ERROR) {
-                    spdlog::critical("Error getting uniform information. shader({}); GLerror:0x{:04x}; length: {}", name, static_cast<int>(err), length);
-                    throw std::runtime_error("");
+                    log_throw("Error getting uniform information. shader({}); GLerror:0x{:04x}; length: {}", name, static_cast<int>(err), length);
                 }
                 const std::string uniform_name(buffer.data(), length);
                 GLint location = glGetUniformLocation(m_program, uniform_name.c_str());
@@ -393,8 +381,7 @@ namespace tr {
             for(auto& stage : shader_list) {
                 auto gl_stage_ptr = static_cast<gl_shader_stage*>(stage.get());
                 if(gl_stage_ptr == nullptr) {
-                        spdlog::critical("Unable to up-cast pointer to derived type.");
-                        throw std::runtime_error("");
+                        log_throw("Unable to up-cast pointer to derived type.");
                 }
                 glDetachShader(m_program, gl_stage_ptr->index_);
             }
@@ -406,11 +393,10 @@ namespace tr {
             last_active_shader_id = m_program;
         }
 
-        void bind_texture(const std::vector<std::string>& bindnames, texture_object_ptr texobj) const override
+        void bindTexture(const std::vector<std::string>& bindnames, texture_object_ptr texobj) const override
         {
             if(last_active_shader_id != m_program) {
-                spdlog::critical("Attempt to bind texture to inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
-                throw std::runtime_error("");
+                log_throw("Attempt to bind texture to inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
             }
 
             auto any_bp = texobj->bindpoint();
@@ -428,26 +414,23 @@ namespace tr {
                     }
                 }
             } else {
-                spdlog::critical("texture object id list was non-existant.");
-                throw std::runtime_error("");
+                log_throw("texture object id list was non-existant.");
             }
         }
 
-        std::any get_uniform_id(std::string_view name) const override
+        std::any getUniformId(std::string_view name) const override
         {
             auto it = m_uniform_info.find(std::string(name));
             if(it == m_uniform_info.end()) {
-                spdlog::critical("uniform name {} not found in shader.", name);
-                throw std::runtime_error("");
+                log_throw("uniform name {} not found in shader.", name);
             }
             return it->second;
         }
 
-        void set_uniform(std::any id, const std::any& uniform, size_t length) const override
+        void setUniform(std::any id, const texture_object_ptr& tex) const override 
         {
             if(last_active_shader_id != m_program) {
-                spdlog::critical("Attempt to set uniform on inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
-                throw std::runtime_error("");
+                log_throw("Attempt to set uniform on inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
             }
 
             gl_uniform_info info;
@@ -460,8 +443,43 @@ namespace tr {
                 }
                 auto it = m_uniform_info.find(name);
                 if(it == m_uniform_info.end()) {
-                    spdlog::critical("uniform name {} not found in shader.", name);
-                    throw std::runtime_error("");
+                    log_throw("uniform name {} not found in shader.", name);
+                }
+                info = std::any_cast<gl_uniform_info>(it->second);
+            } else {
+                info = std::any_cast<gl_uniform_info>(id);
+            }
+
+            auto any_bp = tex->bindpoint();
+            if(any_bp.has_value()) {
+                auto bp_list = std::any_cast<std::vector<unsigned>>(any_bp);
+                if(bp_list.size() != 1) {
+                    log_throw("Expected exactly one bind point for texture when setting single texture uniform.");
+                }
+                
+                glUniform1i(info.location, bp_list[0]);
+            } else {
+                log_throw("texture object id list was non-existant.");
+            }
+        }
+
+        void setUniform(std::any id, const std::any& uniform, size_t length) const override
+        {
+            if(last_active_shader_id != m_program) {
+                log_throw("Attempt to set uniform on inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
+            }
+
+            gl_uniform_info info;
+            if(id.type() == typeid(std::string) || id.type() == typeid(const char*)) {
+                std::string name;
+                if(id.type() == typeid(std::string)) {
+                    name = std::any_cast<std::string>(id);
+                } else if(id.type() == typeid(const char*)) {
+                    name = std::any_cast<const char*>(id);
+                }
+                auto it = m_uniform_info.find(name);
+                if(it == m_uniform_info.end()) {
+                    log_throw("uniform name {} not found in shader.", name);
                 }
                 info = std::any_cast<gl_uniform_info>(it->second);
             } else {
@@ -614,8 +632,7 @@ namespace tr {
                 case GL_INT_SAMPLER_BUFFER:
                 case GL_INT_SAMPLER_2D_RECT:
                     if(info.size != 1) {
-                        spdlog::critical("fixme");
-                        throw std::runtime_error("");
+                        log_throw("fixme");
                     }
                     glUniform1i(info.location, std::any_cast<int>(uniform));
                     break;
@@ -630,8 +647,7 @@ namespace tr {
                 case GL_UNSIGNED_INT_SAMPLER_BUFFER:
                 case GL_UNSIGNED_INT_SAMPLER_2D_RECT:
                     if(info.size != 1) {
-                        spdlog::critical("fixme");
-                        throw std::runtime_error("");
+                        log_throw("fixme");
                     }
                     glUniform1ui(info.location, std::any_cast<unsigned>(uniform));
                     break;
@@ -656,8 +672,7 @@ namespace tr {
                 case GL_INT_IMAGE_2D_MULTISAMPLE:
                 case GL_INT_IMAGE_2D_MULTISAMPLE_ARRAY:
                     if(info.size != 1) {
-                        spdlog::critical("fixme");
-                        throw std::runtime_error("");
+                        log_throw("fixme");
                     }
                     glUniform1i(info.location, std::any_cast<int>(uniform));
                     break;
@@ -673,12 +688,16 @@ namespace tr {
                 case GL_UNSIGNED_INT_IMAGE_2D_MULTISAMPLE_ARRAY:
                 case GL_UNSIGNED_INT_ATOMIC_COUNTER:
                     if(info.size != 1) {
-                        spdlog::critical("fixme");
-                        throw std::runtime_error("");
+                        log_throw("fixme");
                     }
                     glUniform1ui(info.location, std::any_cast<unsigned>(uniform));
                     break;
             }
+        }
+
+        int getAttributeLocation(std::string_view name) const
+        {
+            return glGetAttribLocation(m_program, name.data());
         }
 
         struct gl_uniform_info 
@@ -705,22 +724,18 @@ namespace tr {
         : m_pimpl{ std::move(impl) }
         , m_name{ name }
     {
-        m_pimpl->compile_and_link(name, shader_list);
+        m_pimpl->compileAndLink(name, shader_list);
     }
 
     void shader_object::apply() const
     {
-        if(!m_pimpl) {
-            spdlog::critical("shader_object::apply, implementation is null.");
-            throw std::runtime_error("");
-        }
         m_pimpl->apply();
         if(m_color_target) {
             m_color_target->apply();
         }
     }
 
-    void shader_object::set_color_target(color_target_ptr ct)
+    void shader_object::setColorTarget(const color_target_ptr& ct)
     {
         m_color_target = ct;
     }
@@ -729,36 +744,43 @@ namespace tr {
     {
     }
 
-    void shader_object::bind_texture(const std::vector<std::string>& bindname, texture_object_ptr texobj)
+    void shader_object::bindTexture(const std::vector<std::string>& bindnames, texture_object_ptr texobj)
     {
         // appy shader, so we can get the uniform id from it.
         apply();
-        if(!m_pimpl) {
-            spdlog::critical("shader_object::apply, implementation is null.");
-            throw std::runtime_error("");
-        }
-        m_pimpl->bind_texture(bindname, texobj);
+        m_pimpl->bindTexture(bindnames, texobj);
     }
 
-    std::any shader_object::get_uniform_id(std::string_view name)
+    std::any shader_object::getUniformId(std::string_view name)
     {
-        return m_pimpl->get_uniform_id(name);
+        return m_pimpl->getUniformId(name);
     }
 
-    void shader_object::set_uniform(std::any id, const std::any& uniform, size_t length)
+    void shader_object::setUniform(std::any id, const texture_object_ptr& tex)
+    {
+        if(!id.has_value()) {
+            log_throw("uniform id must have a value");
+        }
+        if(!tex) {
+            log_throw("Texture object must be valid.");
+        }
+
+        m_pimpl->setUniform(id, tex);
+    }
+
+    void shader_object::setUniform(std::any id, const std::any& uniform, size_t length)
     {
         if(!uniform.has_value()) {
-            spdlog::critical("uniforms must have values");
-            throw std::runtime_error("");
+            log_throw("uniforms must have values");
         }
 
-        m_pimpl->set_uniform(id, uniform, length);
+        m_pimpl->setUniform(id, uniform, length);
     }
 
     // Expects objects, each object having a 'name' and 'shaders' attribute.
     // The name is the name of the shader program and the shaders is a list of objects
     // for the individual shaders.
-    shader_map shader_object::create(const pipeline_factory& engine, const nlohmann::json& cfg)
+    shader_map shader_object::create(const graphics_api& engine, const nlohmann::json& cfg)
     {
         if(engine.api_name() == "opengl") {
             shader_map programs;
@@ -768,18 +790,16 @@ namespace tr {
             }
             return programs;
         } else {
-            spdlog::critical("unrecognised api specified '{}'", engine.api_name());
-            throw std::runtime_error("");
+            log_throw("unrecognised api specified '{}'", engine.api_name());
         }
     }
 
-    shader_ptr shader_object::create(const pipeline_factory& engine, const std::string& program_name, const std::vector<std::map<std::string, std::string>>& shader_list)
+    shader_ptr shader_object::create(const graphics_api& engine, const std::string& program_name, const std::vector<std::map<std::string, std::string>>& shader_list)
     {
         if(engine.api_name() == "opengl") {
             return shader_ptr{ new shader_object(impl_ptr(new gl_shader_object_impl), program_name, shader_list) };
         } else {
-            spdlog::critical("unrecognised api specified '{}'", engine.api_name());
-            throw std::runtime_error("");
+            log_throw("unrecognised api specified '{}'", engine.api_name());
         }
     }
 }

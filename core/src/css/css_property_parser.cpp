@@ -350,7 +350,7 @@ namespace css {
 
         static std::expected<css_side, parse_error> find_side(std::string_view name);
         [[maybe_unused]] static std::expected<css_corner, parse_error> find_corner(std::string_view name);
-        [[maybe_unused]] static std::expected<css_length, parse_error> convert_to_length(const css_token_ptr& p);
+        // [[maybe_unused]] static std::expected<css_length, parse_error> convert_to_length(const css_token_ptr& p);
         static std::expected<bool, parse_error> convert_to_length_percentage(const css_token_ptr& p, css_length&, bool error_on_failure = true);
         static std::expected<bool, parse_error> parse_single_color(css_token_list::const_iterator& it, const css_token_list::const_iterator& end, css_color& color, bool error_on_failure = true);
 

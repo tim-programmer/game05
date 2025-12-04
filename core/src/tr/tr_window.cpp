@@ -2,6 +2,7 @@
 #include <glad/gl.h>
 
 #include "tr_window.h"
+#include "core_util.h"
 
 namespace {
 
@@ -64,8 +65,7 @@ namespace tr {
     void window_object::init()
     {
         if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
-            spdlog::critical("SDL could not initialize! SDL error: {}\n", SDL_GetError());
-            throw std::runtime_error("");
+            log_throw("SDL could not initialize! SDL error: {}\n", SDL_GetError());
         }
         m_initialised = true;
     }

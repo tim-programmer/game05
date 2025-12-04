@@ -6,20 +6,9 @@
 
 #include <glm/glm.hpp>
 
-#include "tr_pipeline_factory.h"
+#include "tr_graphics_api.h"
 
 namespace tr {
-
-    class batch_renderer
-    {
-    public:
-        batch_renderer() = default;
-        virtual ~batch_renderer() = default;
-
-        virtual void begin() = 0;
-        virtual void render(shader_object& shader) = 0;
-    private:
-    };
 
     struct sprite_ptc
     {
@@ -34,25 +23,31 @@ namespace tr {
         glm::vec2 tex;
     };
 
-    class sprite_batcher_2d : public batch_renderer
+    class sprite_batcher_2d
     {
     public:
-        explicit sprite_batcher_2d(tr::pipeline_factory& graphics_engine, tr::texture_object_ptr texptr);
-        void begin() override;
+        enum clear_mask : unsigned
+        {
+            vertex   = (1u << 0),
+            color    = (1u << 1),
+            all      = vertex | color,
+        };
+        explicit sprite_batcher_2d(tr::graphics_api& graphics_engine, tr::texture_object_ptr texptr);
+        void begin(clear_mask mask = clear_mask::all);
+        void reserve(size_t length);
 
-        void render(shader_object& shader) override;
+        void render(const shader_ptr& shader);
         void push(const glm::vec2& pos, const glm::vec2& dim, const glm::vec4& tc, const glm::u8vec4& color);
         void push(const glm::vec4& pos, const glm::vec4& tc, const glm::u8vec4& color);
         void push(const std::array<glm::vec4, 4>& color);
         void push(const glm::vec4& pos, const glm::vec4& tc);
         void push(const glm::vec4* color);
+        void push(const glm::u8vec4& color);
     private:
         vertex_object m_vto;
         texture_object_ptr m_tex;
-        std::vector<sprite_pt> m_data;
-        std::vector<glm::u8vec4> m_color_data;
-        bool m_vertex_updated{ false };
-        bool m_color_updated{ false };
+        size_t m_pt_offset{ 0 };
+        size_t m_color_offset{ 0 };
     };
 
 }

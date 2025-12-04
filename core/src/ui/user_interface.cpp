@@ -8,6 +8,17 @@
 #include "border_widget.h"
 #include "text_widget.h"
 
+double getTime()
+{
+    SDL_Time ticks;
+    if(SDL_GetCurrentTime(&ticks)) {
+        double flt_time{ ticks / 1000000000.0 };
+        return flt_time;
+    }
+    log_throw("Call to SDL_GetCurrentTime failed with error {}", SDL_GetError());
+    return 0;
+}
+
 namespace ui {
 
     user_interface::user_interface(std::string_view config, int width, int height)
@@ -56,9 +67,12 @@ namespace ui {
         }
 
          if(needs_canvas_update) {
+            const auto start_time = getTime();
             for(auto w : m_widgets) {
                 w->onRender(canvas);
             }
+            const auto end_time = getTime();
+            spdlog::debug("UI rendered in {:.3f} ms", (end_time - start_time) * 1000.0);
             return true;
         }
         
@@ -86,18 +100,15 @@ namespace ui {
             widgetp = std::shared_ptr<widget>(new border_widget{ std::move(properties) });
         } else if(name == "text") {
             widgetp = std::shared_ptr<widget>(new text_widget{ std::move(properties) });
+        } else if(name == "button") {
+            widgetp = std::shared_ptr<widget>(new text_widget{ std::move(properties) });
         }
 
         if(!widgetp) {
-            spdlog::critical("Unknown widget requested: {}", name);
-            throw std::runtime_error("");
+            log_throw("Unknown widget requested: {}", name);
         }
 
-        // Add the widget to the list ...
-        m_widgets.emplace_back(widgetp);
-        // ... then sort the list based on z-order.
-        std::stable_sort(m_widgets.begin(), m_widgets.end(), std::less<widget_ptr>{ } );
-
+        addWidget(widgetp);
         return widgetp;
     }
 

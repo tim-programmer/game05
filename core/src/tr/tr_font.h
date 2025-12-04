@@ -10,7 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <glm/glm.hpp>
 
-#include "tr_pipeline_factory.h"
+#include "tr_graphics_api.h"
 #include "tr_render.h"
 
 namespace tr {
@@ -37,10 +37,10 @@ namespace tr {
         void draw(sprite_batcher_2d& batch, int x, int y, float size, std::string_view str_utf8);
 
         // Load a font from a given ttf/otf file and return the font object.
-        static font load(pipeline_factory& engine, std::string_view filename, int sdf_padding = 5, int sdf_edge = 128, float pixel_scale = 25.6f);
+        static font load(graphics_api& engine, std::string_view filename, int sdf_padding = 5, int sdf_edge = 128, float pixel_scale = 25.6f);
         // Load a font from a image file and json description. This is a more efficient way to load a font, but requires
         // pre-generation of the font image and json data.
-        static font load(pipeline_factory& engine, std::string_view img_filename, std::string_view json_filename);
+        static font load(graphics_api& engine, std::string_view img_filename, std::string_view json_filename);
         static void generate_sdf_image(std::string_view input_file, std::string_view output_file, int sdf_padding, int sdf_edge, float pixel_scale);
 
         texture_object_ptr texture() const { return m_tex_ptr; }

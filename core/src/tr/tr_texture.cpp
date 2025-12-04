@@ -4,9 +4,13 @@
 #include <glad/gl.h>
 #include <spdlog/spdlog.h>
 
-#define STB_IMAGE_IMPLEMENTATION
-#include "stb_image.h"
+#include "lunasvg.h"
 
+#include "stb_image.h"
+#include "stb_rect_pack.h"
+
+#include "core_util.h"
+#include "tr_graphics_api.h"
 #include "tr_texture.h"
 #include "resource.h"
 
@@ -24,177 +28,6 @@ namespace tr
     //     return tm;
     // }
 
-    struct texture_object_impl
-    {
-        texture_object_impl() = default;
-        virtual ~texture_object_impl() = default;
-        virtual void bind() = 0;
-        virtual void destroy() = 0;
-        virtual std::any bindpoint() = 0;
-        virtual bool load(const void* img_data, size_t width, size_t height, size_t channels, tr::data_format dfmt) = 0;
-        virtual void update(int width, int height, const void* img_data) = 0;
-        virtual void update(int xoffs, int yoffs, int width, int height, const void* img_data) = 0;
-        virtual bool create(size_t width, size_t height, size_t channels, tr::data_format dfmt) = 0;
-        virtual void swizzle(texture_object::swizzles red, texture_object::swizzles green, texture_object::swizzles blue, texture_object::swizzles alpha) = 0;
-    };
-
-    namespace {
-        GLenum gl_transform_swizzle(texture_object::swizzles swizzle)
-        {
-            switch (swizzle)
-            {
-                case texture_object::swizzles::RED:     return GL_RED;
-                case texture_object::swizzles::GREEN:   return GL_GREEN;
-                case texture_object::swizzles::BLUE:    return GL_BLUE;
-                case texture_object::swizzles::ALPHA:   return GL_ALPHA;
-                case texture_object::swizzles::ZERO:    return GL_ZERO;
-                case texture_object::swizzles::ONE:     return GL_ONE;
-                default:
-                    spdlog::critical("Unrecognised swizzle given {}.", static_cast<int>(swizzle));
-                    throw std::runtime_error("");
-                break;
-            }
-        }
-    }
-
-    struct gl_texure_object_impl final : public texture_object_impl
-    {
-        std::vector<unsigned> m_id_list{ };
-        std::vector<unsigned> m_bindpoints{ };
-        int m_width{ 0 };
-        int m_height{ 0 };
-        GLenum m_format{ GL_INVALID_ENUM };
-        bool m_force_update{ true };
-
-        gl_texure_object_impl() {}
-
-        virtual ~gl_texure_object_impl()
-        {
-            destroy();
-        }
-
-        GLenum convert_channels(size_t channels) const 
-        {
-            return channels == 1 ? GL_RED : channels == 3 ? GL_RGB : channels == 4 ? GL_RGBA : GL_INVALID_ENUM;
-        }
-
-        bool create(size_t width, size_t height, size_t channels, tr::data_format dfmt) override
-        {
-            m_width = width;
-            m_height = height;
-            m_format = convert_channels(channels);
-            if(m_format == GL_INVALID_ENUM) {
-                spdlog::critical("Failed to create empty opengl texture.");
-                throw std::runtime_error("");
-            }
-
-            // XXX deal with this later.
-            (void) dfmt;
-
-            unsigned int texture;
-            glGenTextures(1, &texture);
-            glBindTexture(GL_TEXTURE_2D, texture);
-            // set the texture wrapping/filtering options (on the currently bound texture object)
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);	
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            // glGenerateMipmap(GL_TEXTURE_2D);
-
-            m_id_list.emplace_back(texture);
-            m_bindpoints.emplace_back(0);
-
-            return true;
-        }
-
-        bool load(const void* img_data, size_t width, size_t height, size_t channels, tr::data_format dfmt) override
-        {
-            if(m_width != static_cast<int>(width) || m_height != static_cast<int>(height)) {
-                m_format = convert_channels(channels);
-            }
-
-            if(!create(width, height, channels, dfmt)) {
-                return false;
-            }
-
-            update(0, 0, width, height, img_data);
-
-            return true;
-        }
-
-        void update(int width, int height, const void* img_data) override
-        {
-            update(0, 0, width, height, img_data);
-        }
-
-        void update(int xoffs, int yoffs, int width, int height, const void* img_data) override
-        {
-            // Indicates whether we need  to do a TexImage or SubTexImage
-            bool rebuild_texture = false;
-            if(m_width != width || m_height != height || xoffs != 0 || yoffs != 0) {
-                rebuild_texture = true;
-                m_width = width;
-                m_height = height;
-            }
-
-            if(xoffs >= m_width || yoffs >= m_height || xoffs < 0 || yoffs < 0) {
-                spdlog::critical("Invalid texture offset: ({}, {}), texture size: ({}, {})", xoffs, yoffs, m_width, m_height);
-                throw std::runtime_error("");
-            }
-
-            if(m_format == GL_INVALID_ENUM) {
-                spdlog::critical("Unsupported texture format 0x{:04x}", m_format);
-                throw std::runtime_error("");
-            }
-
-            bind();
-            if(rebuild_texture || m_force_update) {
-                glTexImage2D(GL_TEXTURE_2D, 0, m_format == GL_RED ? GL_RED : GL_RGBA, width, height, 0, m_format, GL_UNSIGNED_BYTE, img_data);
-                m_force_update = false;
-            } else {
-                glTexSubImage2D(GL_TEXTURE_2D, 0, xoffs, yoffs, width, height, m_format, GL_UNSIGNED_BYTE, img_data);
-            }
-        }
-
-        void bind() override
-        { 
-            size_t n = 0;
-            for(auto id : m_id_list) {
-                glActiveTexture(GL_TEXTURE0 + n);
-                glBindTexture(GL_TEXTURE_2D, id);
-                ++n;
-            }
-
-            glActiveTexture(GL_TEXTURE0);
-        }
-
-        void destroy() override
-        {
-            for(auto id : m_id_list) {
-                glDeleteTextures(1, &id);
-            }
-            m_id_list.clear();
-        }
-
-        std::any bindpoint() override 
-        { 
-            return m_bindpoints;
-        }
-
-        void swizzle(texture_object::swizzles red, texture_object::swizzles green, texture_object::swizzles blue, texture_object::swizzles alpha) override
-        {
-            for(auto id : m_id_list) {
-                glBindTexture(GL_TEXTURE_2D, id);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, gl_transform_swizzle(red));
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, gl_transform_swizzle(green));
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, gl_transform_swizzle(blue));
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, gl_transform_swizzle(alpha));
-            }
-        }
-    };
-
     /**
      * @brief Construct a texture object from raw image data.
      *
@@ -207,15 +40,14 @@ namespace tr
      *
      * If the texture fails to load, the program will exit with an error message.
      */
-    texture_object::texture_object(std::unique_ptr<texture_object_impl> impl, const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt)
+    texture_object::texture_object(impl_ptr impl, const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt)
         : m_pimpl(std::move(impl))
     {
         m_width  = width;
         m_height = height;
         const bool load_result = m_pimpl->load(data.data(), width, height, channels, dfmt);
         if(!load_result) {
-            spdlog::critical("Failed to create texture from memory.");
-            throw std::runtime_error("");
+            log_throw("Failed to create texture from memory.");
         }
     }
 
@@ -231,25 +63,106 @@ namespace tr
      *
      * If the texture fails to load, the program will exit with an error message.
      */
-    texture_object::texture_object(std::unique_ptr<texture_object_impl> impl, size_t width, size_t height, size_t channels, tr::data_format dfmt)
+    texture_object::texture_object(impl_ptr impl, size_t width, size_t height, size_t channels, tr::data_format dfmt)
         : m_pimpl(std::move(impl))
         , m_width(width)
         , m_height(height)
     {
         const bool result = m_pimpl->create(m_width, m_height, channels, dfmt);
         if(!result) {
-            spdlog::critical("Failed to create empty texture.");
-            throw std::runtime_error("");
+            log_throw("Failed to create empty texture.");
         }
     }
 
-    texture_object::texture_object(std::unique_ptr<texture_object_impl> impl, std::string_view filename, bool inverted)
+    texture_object::texture_object(impl_ptr impl, std::string_view filename, bool inverted, bool use_rp)
+        : m_pimpl(std::move(impl))
+        , m_inverted(inverted)
+    {
+        bool load_result{ loadFromFile(filename, inverted, use_rp) };
+        if(!load_result) {
+            log_throw("Failed to load texture '{}'", filename);
+        }
+    }
+
+    texture_object::texture_object(impl_ptr impl, const nlohmann::json& cfg)
         : m_pimpl(std::move(impl))
     {
-        bool load_result{ load_from_file(filename, inverted) };
-        if(!load_result) {
-            spdlog::critical("Failed to load texture '{}'", filename);
-            throw std::runtime_error("");
+        if(cfg.is_string()) {
+            bool load_result{ loadFromFile(cfg.get<std::string>(), true) };
+            if(!load_result) {
+                log_throw("Failed to load texture from file '{}'", cfg.get<std::string>());
+            }
+        } else if(cfg.is_object()) {
+            if(!cfg.contains("file") || !cfg["file"].is_string()) {
+                log_throw("Texture 'file' field is not a string.");
+            }
+            const std::string filename = cfg["file"].get<std::string>();
+            // load file data
+            auto data = resource::load_binary(filename);
+
+            if(cfg.contains("invert") && cfg["invert"].is_boolean()) {
+                m_inverted = cfg["invert"].get<bool>();
+            } else if(cfg.contains("inverted") && cfg["inverted"].is_boolean()) {
+                m_inverted = cfg["inverted"].get<bool>();
+            }
+            
+            if(m_inverted) {
+                stbi_set_flip_vertically_on_load(true);
+            } else {
+                stbi_set_flip_vertically_on_load(false);
+            }
+
+            int width, height, channel_cnt;
+            // load and generate the texture
+            stbi_uc* img_data = stbi_load_from_memory(data.data(), data.size(), &width, &height, &channel_cnt, 0);
+            m_width  = static_cast<size_t>(width);
+            m_height = static_cast<size_t>(height);
+
+            m_pimpl->create(cfg, width, height, channel_cnt, img_data);
+            stbi_image_free(img_data);
+        } else {
+            log_throw("Invalid texture configuration format. i.e. not string or object.");
+        }
+    }
+
+    texture_object::texture_object(impl_ptr impl, const toml::value& cfg)
+        : m_pimpl(std::move(impl))
+    {
+        if(cfg.is_string()) {
+            bool load_result{ loadFromFile(cfg.as_string(), true) };
+            if(!load_result) {
+                log_throw("Failed to load texture from file '{}'", cfg.as_string());
+            }
+        } else if(cfg.is_table()) {
+            if(!cfg.contains("file") || !cfg.at("file").is_string()) {
+                log_throw("Texture 'file' field is not a string.");
+            }
+            const std::string filename = cfg.at("file").as_string();
+            // load file data
+            auto data = resource::load_binary(filename);
+
+            if(cfg.contains("invert") && cfg.at("invert").is_boolean()) {
+                m_inverted = cfg.at("invert").as_boolean();
+            } else if(cfg.contains("inverted") && cfg.at("inverted").is_boolean()) {
+                m_inverted = cfg.at("inverted").as_boolean();
+            }
+
+            if(m_inverted) {
+                stbi_set_flip_vertically_on_load(true);
+            } else {
+                stbi_set_flip_vertically_on_load(false);
+            }
+
+            int width, height, channel_cnt;
+            // load and generate the texture
+            stbi_uc* img_data = stbi_load_from_memory(data.data(), data.size(), &width, &height, &channel_cnt, 0);
+            m_width  = static_cast<size_t>(width);
+            m_height = static_cast<size_t>(height);
+
+            m_pimpl->create(cfg, width, height, channel_cnt, img_data);
+            stbi_image_free(img_data);
+        } else {
+            log_throw("Invalid texture configuration format. i.e. not string or object.");
         }
     }
 
@@ -260,24 +173,68 @@ namespace tr
     void texture_object::bind()
     {
         if(m_pimpl == nullptr) {
-            spdlog::critical("implementation was null in texture object.");
-            throw std::runtime_error("");
+            log_throw("implementation was null in texture object.");
         }
         m_pimpl->bind();
     }
 
-    bool texture_object::load_from_file(std::string_view filename, bool inverted)
+    bool texture_object::loadSvgFromMemory(const std::string& data, const std::string& stylesheet)
     {
+        std::unique_ptr<lunasvg::Document> document = lunasvg::Document::loadFromData(data);
+        if(!document) {
+            log_throw("Failed to load SVG data");
+        }
+        if(!stylesheet.empty()) {
+            document->applyStyleSheet(stylesheet);
+        }
+        // Render the SVG to a raster image
+        lunasvg::Bitmap bitmap = document->renderToBitmap(m_width, m_height);
+
+        // Load the bitmap data into the texture
+        m_pimpl->update(m_width, m_height, bitmap.data());
+        return true;
+    }
+
+    bool texture_object::loadSvgFromFile(std::string_view filename, std::string_view stylesheet_file)
+    {
+        m_name = filename;
+        const auto data = resource::load(filename);
+
+        // Load and parse the SVG file
+        std::unique_ptr<lunasvg::Document> document = lunasvg::Document::loadFromData(data);
+        if(!document) {
+            log_throw("Failed to load SVG file: {}", filename);
+        }
+
+        if(!stylesheet_file.empty()) {
+            auto ss_data = resource::load(stylesheet_file);
+            document->applyStyleSheet(ss_data);
+        }
+
+        // Render the SVG to a raster image
+        lunasvg::Bitmap bitmap = document->renderToBitmap(m_width, m_height);
+
+        // Load the bitmap data into the texture
+        // XXX fix data format
+        m_pimpl->update(m_width, m_height, bitmap.data());
+        return true;
+    }
+
+    bool texture_object::loadFromFile(std::string_view filename, bool inverted, bool use_rp)
+    {
+        m_name = filename;
+        m_inverted = inverted;
         if(m_pimpl == nullptr) {
-            spdlog::critical("implementation was null in texture object.");
-            throw std::runtime_error("");
+            log_throw("implementation was null in texture object.");
         }
 
         // load file data
-        auto data = resource::load_binary(filename);
+        auto data = resource::load_binary(filename, use_rp);
 
-        if(inverted) {
+        if(m_inverted) {
             stbi_set_flip_vertically_on_load(true);
+        } else {
+            stbi_set_flip_vertically_on_load(false);
         }
 
         int width, height, channel_cnt;
@@ -285,8 +242,7 @@ namespace tr
         stbi_uc* img_data = stbi_load_from_memory(data.data(), data.size(), &width, &height, &channel_cnt, 0);
 
         if(!img_data) {
-            spdlog::critical("Error processing image data.");
-            throw std::runtime_error("");
+            log_throw("Error processing image data.");
         }
 
         m_width  = static_cast<size_t>(width);
@@ -320,8 +276,7 @@ namespace tr
     void texture_object::destroy()
     {
         if(m_pimpl == nullptr) {
-            spdlog::critical("implementation was null in texture object.");
-            throw std::runtime_error("");
+            log_throw("implementation was null in texture object.");
         }
         
         m_pimpl->destroy();
@@ -334,42 +289,126 @@ namespace tr
         return m_pimpl->bindpoint();
     }
 
-    void texture_object::swizzle(swizzles red, swizzles green, swizzles blue, swizzles alpha)
+    texture_atlas::texture_atlas(std::string_view name)
+        : m_name(name)
     {
-        m_pimpl->swizzle(red, green, blue, alpha);
     }
 
-    texture_object_ptr texture_object::create(std::string_view api, std::string_view filename, bool inverted)
+    texture_atlas& texture_atlas::generateAtlas(graphics_api& gfx, size_t max_width, size_t max_height, tr::data_format format)
     {
-        if(api == "opengl") {
-            auto impl = std::unique_ptr<gl_texure_object_impl>(new gl_texure_object_impl);
-            return std::make_shared<texture_object>(texture_object(std::move(impl), filename, inverted));
-        } else {
-            spdlog::critical("Unrecognised graphics pipeline given {}.", api);
-            throw std::runtime_error("");
+        if(m_entries.empty()) {
+            log_throw("No entries in texture atlas '{}'", m_name);
         }
-    }
 
-    texture_object_ptr texture_object::create_from_memory(std::string_view api, const std::vector<uint8_t>& data, size_t width, size_t height, size_t channels, tr::data_format dfmt)
-    {
-        if(api == "opengl") {
-            auto impl = std::unique_ptr<gl_texure_object_impl>(new gl_texure_object_impl);
-            return std::make_shared<texture_object>(texture_object(std::move(impl), data, width, height, channels, dfmt));
-        } else {
-            spdlog::critical("Unrecognised graphics pipeline given {}.", api);
-            throw std::runtime_error("");
+        // Rough estimate of the packing size needed.
+        size_t total_area{ 0 };
+        for(const auto& entry : m_entries) {
+            total_area += entry.width * entry.height;
         }
-    }
-
-    texture_object_ptr texture_object::create_empty_texture(std::string_view api, size_t width, size_t height, size_t channels, tr::data_format dfmt)
-    {
-        if(api == "opengl") {
-            auto impl = std::unique_ptr<gl_texure_object_impl>(new gl_texure_object_impl);
-            return std::make_shared<texture_object>(texture_object(std::move(impl), width, height, channels, dfmt));
-        } else {
-            spdlog::critical("Unrecognised graphics pipeline given {}.", api);
-            throw std::runtime_error("");
+        size_t surface_n = 16;
+        while((surface_n * surface_n) < total_area) {
+            surface_n *= 2;
         }
+        if(surface_n > max_width || surface_n > max_height) {
+            log_throw("Texture atlas '{}' is too large ({}x{}) for the maximum size ({}x{})", m_name, surface_n, surface_n, max_width, max_height);
+        }
+
+        std::vector<stbrp_rect> rects;
+        for(size_t n = 0; auto& entry : m_entries) {
+            if(entry.width > max_width || entry.height > max_height) {
+                log_throw("Texture '{}' is too large for the atlas '{}'", entry.name, m_name);
+            }
+            rects.emplace_back(stbrp_rect {
+                .id = static_cast<stbrp_coord>(n),
+                .w = static_cast<stbrp_coord>(entry.width),
+                .h = static_cast<stbrp_coord>(entry.height),
+                .x = 0,
+                .y = 0,
+                .was_packed = 0
+            });
+
+            ++n;
+        }
+
+        stbrp_context pack_context;
+        memset(&pack_context, 0, sizeof(pack_context));
+        const int num_nodes = surface_n; // this is what the docs recommend
+        std::vector<stbrp_node> nodes(num_nodes);
+        stbrp_init_target(&pack_context, surface_n, surface_n, nodes.data(), num_nodes);
+        stbrp_setup_heuristic(&pack_context, STBRP_HEURISTIC_Skyline_BL_sortHeight);
+        stbrp_pack_rects(&pack_context, rects.data(), rects.size());
+        for(auto& r : rects) {
+            if(!r.was_packed) {
+                log_throw("Failed packing at {}x{}", surface_n, surface_n);
+            }
+        }
+        spdlog::debug("Packed {} textures into {}x{} atlas '{}'", rects.size(), surface_n, surface_n, m_name);
+
+        // Create the underlying texture object for the atlas.
+        m_texture = gfx.createEmptyTexture(surface_n, surface_n, format);
+
+        // Update sub-regions of the texture object.
+        for(auto& r : rects) {
+            const auto& entry = m_entries[r.id];
+            spdlog::debug("Placing texture '{}' at {},{} ({}x{}) in atlas '{}'", entry.name, r.x, r.y, r.w, r.h, m_name);
+            m_texture->update(r.x, r.y, r.w, r.h, entry.pixel_data);
+
+            m_uvs[entry.name] = texture_coords{ 
+                glm::ivec2{ static_cast<int>(r.w), static_cast<int>(r.h) },
+                static_cast<float>(r.x) / static_cast<float>(surface_n), 
+                static_cast<float>(r.y) / static_cast<float>(surface_n),
+                static_cast<float>(r.x + r.w) / static_cast<float>(surface_n), 
+                static_cast<float>(r.y + r.h) / static_cast<float>(surface_n)
+            };
+        }
+        m_entries.clear();
+        return *this;
     }
 
+    texture_atlas& texture_atlas::addSvgFromFile(std::string_view name, std::string_view filename, size_t width, size_t height, std::string_view stylesheet)
+    {
+        const auto data = resource::load(filename);
+
+        // Load and parse the SVG file
+        std::unique_ptr<lunasvg::Document> document = lunasvg::Document::loadFromData(data);
+        if(!document) {
+            log_throw("Failed to load SVG file: {}", filename);
+        }
+
+        if(!stylesheet.empty()) {
+            auto ss_data = resource::load(stylesheet);
+            document->applyStyleSheet(ss_data);
+        }
+
+        // Render the SVG to a raster image
+        lunasvg::Bitmap bitmap = document->renderToBitmap(width, height);
+
+        m_entries.emplace_back(atlas_data{ std::string(name), width, height, width * 4, std::vector<uint8_t>(bitmap.data(), bitmap.data() + (width * height * 4)) });
+        return *this;
+    }
+
+    texture_atlas& texture_atlas::addSvgFromString(std::string_view name, const std::string& data, size_t width, size_t height, const std::string& stylesheet)
+    {
+        std::unique_ptr<lunasvg::Document> document = lunasvg::Document::loadFromData(data);
+        if(!document) {
+            log_throw("Failed to load SVG data");
+        }
+        if(!stylesheet.empty()) {
+            document->applyStyleSheet(stylesheet);
+        }
+        // Render the SVG to a raster image
+        lunasvg::Bitmap bitmap = document->renderToBitmap(width, height);
+
+        m_entries.emplace_back(atlas_data{ std::string(name), width, height, width * 4, std::vector<uint8_t>(bitmap.data(), bitmap.data() + (width * height * 4)) });
+        return *this;
+    }
+
+    const texture_coords& texture_atlas::getUVs(std::string_view name) const
+    {
+        auto it = m_uvs.find(std::string(name));
+        if(it == m_uvs.end()) {
+            log_throw("Texture atlas '{}' has no entry for '{}'", m_name, name);
+        }
+        return it->second;
+    }
 }

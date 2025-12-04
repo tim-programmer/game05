@@ -1,131 +1,529 @@
+#include <spdlog/spdlog.h>
+
+#include <RmlUi_Backend.h>
+#include <RmlUi_Renderer_GL3.h>
+
 #include "application.h"
 #include "ui_layer.h"
-
 #include "tr/resource.h"
-#include "css_parser.h"
+#include "core_util.h"
 
-ui_layer::ui_layer()
+RenderInterface_GL3* GetRmlRenderInterface()
+{
+    auto& gfx = core::application::get().getGraphics();
+    if(gfx.getApi() == tr::graphics_api::api::opengl) {
+        static RenderInterface_GL3 render_interface;
+        return &render_interface;
+    } else {
+        log_throw("RmlUi RenderInterface not implemented for graphics API: {}", gfx.api_name());
+    }
+}
+
+Rml::Input::KeyIdentifier SDLScancodeToRmlKeyIdentifier(SDL_Scancode scancode)
+{
+    using KI = Rml::Input::KeyIdentifier;
+    switch(scancode) {
+        case SDL_SCANCODE_ESCAPE:       return KI::KI_ESCAPE;
+        case SDL_SCANCODE_SPACE:        return KI::KI_SPACE;
+        case SDL_SCANCODE_0:            return KI::KI_0;
+        case SDL_SCANCODE_1:            return KI::KI_1;
+        case SDL_SCANCODE_2:            return KI::KI_2;
+        case SDL_SCANCODE_3:            return KI::KI_3;
+        case SDL_SCANCODE_4:            return KI::KI_4;
+        case SDL_SCANCODE_5:            return KI::KI_5;
+        case SDL_SCANCODE_6:            return KI::KI_6;
+        case SDL_SCANCODE_7:            return KI::KI_7;
+        case SDL_SCANCODE_8:            return KI::KI_8;
+        case SDL_SCANCODE_9:            return KI::KI_9;
+        case SDL_SCANCODE_A:            return KI::KI_A;
+        case SDL_SCANCODE_B:            return KI::KI_B;
+        case SDL_SCANCODE_C:            return KI::KI_C;
+        case SDL_SCANCODE_D:            return KI::KI_D;
+        case SDL_SCANCODE_E:            return KI::KI_E;
+        case SDL_SCANCODE_F:            return KI::KI_F;
+        case SDL_SCANCODE_G:            return KI::KI_G;
+        case SDL_SCANCODE_H:            return KI::KI_H;
+        case SDL_SCANCODE_I:            return KI::KI_I;
+        case SDL_SCANCODE_J:            return KI::KI_J;
+        case SDL_SCANCODE_K:            return KI::KI_K;
+        case SDL_SCANCODE_L:            return KI::KI_L;
+        case SDL_SCANCODE_M:            return KI::KI_M;
+        case SDL_SCANCODE_N:            return KI::KI_N;
+        case SDL_SCANCODE_O:            return KI::KI_O;
+        case SDL_SCANCODE_P:            return KI::KI_P;
+        case SDL_SCANCODE_Q:            return KI::KI_Q;
+        case SDL_SCANCODE_R:            return KI::KI_R;
+        case SDL_SCANCODE_S:            return KI::KI_S;
+        case SDL_SCANCODE_T:            return KI::KI_T;
+        case SDL_SCANCODE_U:            return KI::KI_U;
+        case SDL_SCANCODE_V:            return KI::KI_V;
+        case SDL_SCANCODE_W:            return KI::KI_W;
+        case SDL_SCANCODE_X:            return KI::KI_X;
+        case SDL_SCANCODE_Y:            return KI::KI_Y;
+        case SDL_SCANCODE_Z:            return KI::KI_Z;
+        case SDL_SCANCODE_SEMICOLON:    return KI::KI_OEM_1;
+        case SDL_SCANCODE_EQUALS:       return KI::KI_OEM_PLUS;
+        case SDL_SCANCODE_COMMA:        return KI::KI_OEM_COMMA;
+        case SDL_SCANCODE_MINUS:        return KI::KI_OEM_MINUS;
+        case SDL_SCANCODE_PERIOD:       return KI::KI_OEM_PERIOD;
+        case SDL_SCANCODE_SLASH:        return KI::KI_OEM_2;
+        case SDL_SCANCODE_GRAVE:        return KI::KI_OEM_3;
+        case SDL_SCANCODE_LEFTBRACKET:  return KI::KI_OEM_4;
+        case SDL_SCANCODE_BACKSLASH:    return KI::KI_OEM_5;
+        case SDL_SCANCODE_RIGHTBRACKET: return KI::KI_OEM_6;
+        case SDL_SCANCODE_APOSTROPHE:   return KI::KI_OEM_7;
+        case SDL_SCANCODE_KP_0:         return KI::KI_NUMPAD0;
+        case SDL_SCANCODE_KP_1:         return KI::KI_NUMPAD1;
+        case SDL_SCANCODE_KP_2:         return KI::KI_NUMPAD2;
+        case SDL_SCANCODE_KP_3:         return KI::KI_NUMPAD3;
+        case SDL_SCANCODE_KP_4:         return KI::KI_NUMPAD4;
+        case SDL_SCANCODE_KP_5:         return KI::KI_NUMPAD5;
+        case SDL_SCANCODE_KP_6:         return KI::KI_NUMPAD6;
+        case SDL_SCANCODE_KP_7:         return KI::KI_NUMPAD7;
+        case SDL_SCANCODE_KP_8:         return KI::KI_NUMPAD8;
+        case SDL_SCANCODE_KP_9:         return KI::KI_NUMPAD9;
+        case SDL_SCANCODE_KP_ENTER:     return KI::KI_NUMPADENTER;
+        case SDL_SCANCODE_KP_MULTIPLY:  return KI::KI_MULTIPLY;
+        case SDL_SCANCODE_KP_PLUS:      return KI::KI_ADD;
+        case SDL_SCANCODE_KP_MINUS:     return KI::KI_SUBTRACT;
+        case SDL_SCANCODE_KP_PERIOD:    return KI::KI_DECIMAL;
+        case SDL_SCANCODE_KP_DIVIDE:    return KI::KI_DIVIDE;
+        case SDL_SCANCODE_KP_EQUALS:    return KI::KI_OEM_NEC_EQUAL;
+        case SDL_SCANCODE_BACKSPACE:    return KI::KI_BACK;
+        case SDL_SCANCODE_TAB:          return KI::KI_TAB;
+        case SDL_SCANCODE_CLEAR:        return KI::KI_CLEAR;
+        case SDL_SCANCODE_RETURN:       return KI::KI_RETURN;
+        case SDL_SCANCODE_PAUSE:        return KI::KI_PAUSE;
+        case SDL_SCANCODE_CAPSLOCK:     return KI::KI_CAPITAL;
+        case SDL_SCANCODE_PAGEUP:       return KI::KI_PRIOR;
+        case SDL_SCANCODE_PAGEDOWN:     return KI::KI_NEXT;
+        case SDL_SCANCODE_END:          return KI::KI_END;
+        case SDL_SCANCODE_HOME:         return KI::KI_HOME;
+        case SDL_SCANCODE_LEFT:         return KI::KI_LEFT;
+        case SDL_SCANCODE_UP:           return KI::KI_UP;
+        case SDL_SCANCODE_RIGHT:        return KI::KI_RIGHT;
+        case SDL_SCANCODE_DOWN:         return KI::KI_DOWN;
+        case SDL_SCANCODE_INSERT:       return KI::KI_INSERT;
+        case SDL_SCANCODE_DELETE:       return KI::KI_DELETE;
+        case SDL_SCANCODE_HELP:         return KI::KI_HELP;
+        case SDL_SCANCODE_F1:           return KI::KI_F1;
+        case SDL_SCANCODE_F2:           return KI::KI_F2;
+        case SDL_SCANCODE_F3:           return KI::KI_F3;
+        case SDL_SCANCODE_F4:           return KI::KI_F4;
+        case SDL_SCANCODE_F5:           return KI::KI_F5;
+        case SDL_SCANCODE_F6:           return KI::KI_F6;
+        case SDL_SCANCODE_F7:           return KI::KI_F7;
+        case SDL_SCANCODE_F8:           return KI::KI_F8;
+        case SDL_SCANCODE_F9:           return KI::KI_F9;
+        case SDL_SCANCODE_F10:          return KI::KI_F10;
+        case SDL_SCANCODE_F11:          return KI::KI_F11;
+        case SDL_SCANCODE_F12:          return KI::KI_F12;
+        case SDL_SCANCODE_F13:          return KI::KI_F13;
+        case SDL_SCANCODE_F14:          return KI::KI_F14;
+        case SDL_SCANCODE_F15:          return KI::KI_F15;
+        case SDL_SCANCODE_NUMLOCKCLEAR: return KI::KI_NUMLOCK;
+        case SDL_SCANCODE_SCROLLLOCK:   return KI::KI_SCROLL;
+        case SDL_SCANCODE_LSHIFT:       return KI::KI_LSHIFT;
+        case SDL_SCANCODE_RSHIFT:       return KI::KI_RSHIFT;
+        case SDL_SCANCODE_LCTRL:        return KI::KI_LCONTROL;
+        case SDL_SCANCODE_RCTRL:        return KI::KI_RCONTROL;
+        case SDL_SCANCODE_LALT:         return KI::KI_LMENU;
+        case SDL_SCANCODE_RALT:         return KI::KI_RMENU;
+        case SDL_SCANCODE_LGUI:         return KI::KI_LMETA;
+        case SDL_SCANCODE_RGUI:         return KI::KI_RMETA;
+        case SDL_SCANCODE_NONUSHASH:    return KI::KI_OEM_102;
+        case SDL_SCANCODE_POWER:        return KI::KI_POWER;
+        case SDL_SCANCODE_SLEEP:        return KI::KI_SLEEP;
+        // Add more key mappings as needed
+        default:
+            return KI::KI_UNKNOWN;
+    }
+}
+
+HoverListener::HoverListener(const std::string& target_id, Rml::Element* target, const std::string& popup_id, Rml::Element* popup)
+    : m_target_id(target_id)
+    , m_popup_id(popup_id)
+    , m_target(target)
+    , m_popup(popup)
+{
+    if(!target || !popup) {
+        spdlog::warn("Failed to find target or popup element for hover popup setup");
+    }
+
+    target->AddEventListener("mouseover", this, false);
+    target->AddEventListener("mouseout", this, false);
+
+    popup->AddEventListener("mouseover", this, false);
+    popup->AddEventListener("mouseout", this, false);
+}
+
+HoverListener::~HoverListener()
+{
+    if(m_target) {
+        m_target->RemoveEventListener("mouseover", this, false);
+        m_target->RemoveEventListener("mouseout", this, false);
+    }
+    if(m_popup) {
+        m_popup->RemoveEventListener("mouseover", this, false);
+        m_popup->RemoveEventListener("mouseout", this, false);
+    }
+}
+
+void HoverListener::ProcessEvent(Rml::Event& event)
+{
+    const Rml::String event_type = event.GetType();
+    Rml::Element* current = event.GetCurrentElement();
+
+    if(current == m_target || current == m_popup) {
+        if(event_type == "mouseover" && !m_hovering)
+        {
+            m_hovering = true;
+            ShowPopup();
+        }
+        else if(event_type == "mouseout" && m_hovering)
+        {
+            m_hovering = false;
+            HidePopup();
+        }
+    }
+}
+
+void HoverListener::ShowPopup()
+{
+    if(!m_target || !m_popup) {
+        spdlog::warn("ShowPopup called but target or popup element is missing");
+        return;
+    }
+
+    // Compute absolute position of the target to position the popup.
+    Rml::Vector2f offset = m_target->GetAbsoluteOffset(Rml::BoxArea::Border);
+
+    // Position popup to the right of the target by default. Adjust as needed.
+    float left = offset.x - m_popup->GetClientWidth();
+    float top  = offset.y;
+
+    // If you'd like to clamp the popup so it doesn't go off-screen, you can query the context size here.
+
+    // Apply inline styles for positioning. We leave display toggling to a CSS class
+    // but update left/top through the style attribute so we can place it precisely.
+    std::string style = "left:" + std::to_string((int)std::round(left)) + "px; "
+                        + "top:"  + std::to_string((int)std::round(top))  + "px;"
+    // Add a visible class to show it (CSS controls display/visibility).
+                        + "display:block;";
+
+    m_popup->SetAttribute("style", style);
+}
+
+void HoverListener::HidePopup()
+{
+    if(!m_popup) {
+        return;
+    }
+
+    m_popup->SetAttribute("style", "display:none;");
+}
+
+ui_layer::ui_layer(std::string_view name)
+    : core::layer(name)
 {
     auto& app{ core::application::get() };
     auto size{ app.getFramebufferSize() };
-    m_surface = getSkiaInstance().CreateSurface(size.x, size.y);
-    m_ez_render = std::make_unique<tr::ez_texture_renderer>(app.getGraphics(), true);
-    m_tex = app.getGraphics().create_empty_texture(size.x, size.y, tr::data_format::RGBA);
+    // m_surface = getSkiaInstance().CreateSurface(size.x, size.y);
+    // m_ez_render = std::make_unique<tr::ez_texture_renderer>(app.getGraphics(), true);
+    // m_tex = app.getGraphics().createEmptyTexture(size.x, size.y, tr::data_format::ARGB);
 
-    m_ui.reset(new ui::user_interface{ "ui.cfg", static_cast<int>(size.x), static_cast<int>(size.y) });
+    GetRmlRenderInterface()->SetViewport(size.x, size.y);
 
-    // auto stylesheet = css::parse_stylesheet("ui", tr::resource::load("ui.css"));
-    // if(stylesheet.has_value()) {
-    //     m_ui->setStyleSheet(stylesheet.value());
-    // }
+    Rml::SetRenderInterface(GetRmlRenderInterface());
+    Rml::Initialise();
+    m_context = Rml::CreateContext("main", Rml::Vector2i(size.x, size.y));
 
-    // Create a window to render the log information.
-    //m_ui->createWidget("border", tr::rect{  0, static_cast<int>(size.y * 0.8f), static_cast<int>(size.x * 0.8f), static_cast<int>(size.y) }, "class", "scroll-border");
+    Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/LatoLatin-Regular.ttf");
+    Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/NotoEmoji-Regular.ttf");
+    Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/casual-dragon/casual-dragon-monospaced.otf");
+    Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/dungeon-grunge.otf");
+    Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/Tiny RPG - Vampire Ire.ttf");
+    Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/Inika/Inika-Bold.ttf");
+    Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/Inika/Inika-Regular.ttf");
 
-    css::element_configuration bw;
-    bw.m_x = 0;
-    bw.m_y = size.y * 0.8f;
-    bw.m_width = size.x * 0.8f;
-    bw.m_height = size.y * 0.2f;
-    bw.m_draw_border = true;
-    bw.m_margin[0] = bw.m_margin[1] = bw.m_margin[2] = bw.m_margin[3] = 0.0f;
-    bw.m_border[0] = bw.m_border[1] = bw.m_border[2] = bw.m_border[3] = 3.0f;
-    bw.m_border_line_style[0] = css::css_line_style::solid;
-    bw.m_border_color[0] = 0xff87ceeb;
-    bw.m_border_radius_h[0] = bw.m_border_radius_h[1] = 3.0f;
-    bw.m_border_radius_v[0] = bw.m_border_radius_v[1] = 3.0f;
-    bw.m_draw_bkgnd = true;
-    bw.m_padding[0] = bw.m_padding[1] = bw.m_padding[2] = bw.m_padding[3] = 8.0f;
-    bw.m_background_color = 0x807f7f7f;
-    //bw.m_draw_bkgnd = true;
-    bw.m_zindex = 1;
-    m_log_window = m_ui->createWidget("text", std::move(bw));
+    Rml::DataModelConstructor player_data_model = m_context->CreateDataModel("player");
+    if(player_data_model) {
+        player_data_model.Bind("name", &m_player_stats.name);
+        player_data_model.Bind("race", &m_player_stats.race);
+        player_data_model.Bind("age", &m_player_stats.age);
+        player_data_model.Bind("strength", &m_player_stats.str);
+        player_data_model.Bind("dexterity", &m_player_stats.dex);
+        player_data_model.Bind("constitution", &m_player_stats.con);
+        player_data_model.Bind("intelligence", &m_player_stats.intel);
+        player_data_model.Bind("wisdom", &m_player_stats.wis);
+        player_data_model.Bind("charisma", &m_player_stats.cha);
+        player_data_model.Bind("health", &m_player_harmable.cur_hp);
+        player_data_model.Bind("max_health", &m_player_harmable.max_hp);
+        player_data_model.Bind("mana", &m_player_mana.cur_mana);
+        player_data_model.Bind("max_mana", &m_player_mana.max_mana);
+        player_data_model.Bind("stamina", &m_player_stamina.cur_stamina);
+        player_data_model.Bind("max_stamina", &m_player_stamina.max_stamina);
 
-    m_log_window->message("Testing 1 2 3.");
-    m_log_window->message("a. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("b. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("c. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("e. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("f. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("g. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("h. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("i. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("j. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
-    m_log_window->message("k. Lorem ipsum dolor sit <tspan fill=\"red\">amet</tspan>, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.");
+        player_data_model.Bind("physical_critical_strike_chance", &m_player_derived_stats.physical_critical_strike_chance);
+        player_data_model.Bind("physical_critical_strike_damage", &m_player_derived_stats.physical_critical_strike_damage);
+        player_data_model.Bind("physical_damage_modifier", &m_player_derived_stats.physical_damage_modifier);
+        player_data_model.Bind("physical_evasion", &m_player_derived_stats.physical_evasion); 
+
+        player_data_model.Bind("magical_critical_strike_chance", &m_player_derived_stats.magical_critical_strike_chance);
+        player_data_model.Bind("magical_critical_strike_damage", &m_player_derived_stats.magical_critical_strike_damage);
+        player_data_model.Bind("magical_damage_modifier", &m_player_derived_stats.magical_damage_modifier);
+        player_data_model.Bind("magical_evasion", &m_player_derived_stats.magical_evasion); 
+
+        m_player_data_model = player_data_model.GetModelHandle();
+    }
+    
+    Rml::DataModelConstructor log_data_model = m_context->CreateDataModel("log");
+    if(log_data_model) {
+        log_data_model.RegisterArray<std::vector<std::string>>();
+        log_data_model.Bind("entries", &m_log_entries);
+        m_log_data_model = log_data_model.GetModelHandle();
+    }
+
+    // Spellbook data model, needs to go before loading the document so it's available when the document is parsed.
+    m_spellbook = std::make_unique<ui::spellbook>(m_context);
+
+    m_document = m_context->LoadDocument(tr::resource::get_resource_path() + "/ui.rml");
+    if(!m_document) {
+        log_throw("Failed to load RmlUi document");
+    }
+    m_document->Show();
+
+    std::map<std::string, std::string> popup_mappings{
+        { "strength", "popup-strength" },
+        { "dexterity", "popup-dexterity" },
+        { "constitution", "popup-constitution" },
+        { "intelligence", "popup-intelligence" },
+        { "wisdom", "popup-wisdom" },
+        { "charisma", "popup-charisma" }
+    };
+    for(auto& [target, popup] : popup_mappings) {
+        m_hover_listeners.emplace_back(std::make_unique<HoverListener>(target, m_document->GetElementById(target), popup, m_document->GetElementById(popup)));
+    }
+
+    m_sp_dragging = std::make_unique<drag_listener>();
+    drag_listener::registerDraggableContainer(m_sp_dragging.get(), m_document->GetElementById("spellbook-inner-left"), "hotbar-slot");
+    drag_listener::registerDraggableContainer(m_sp_dragging.get(), m_document->GetElementById("spellbook-inner-right"), "hotbar-slot");
+    // Add everything in the "hotbar-slot" class as draggable.
+    Rml::ElementList slots;
+    m_document->GetElementsByClassName(slots, "hotbar-slot");
+    for(auto el : slots) {
+        drag_listener::registerDraggableContainer(m_sp_dragging.get(), el, "hotbar-slot");
+    }
+
+    // Set the spellbook element for the spellbook UI, needs to go after loading the document.
+    m_spellbook->setSpellbookElement(m_document->GetElementById("spellbook-inner-left"));
+    auto prev_page = m_document->GetElementById("sb-controls-prev");
+    prev_page->AddEventListener(Rml::EventId::Click, m_spellbook.get(), false);
+    auto next_page = m_document->GetElementById("sb-controls-next");
+    next_page->AddEventListener(Rml::EventId::Click, m_spellbook.get(), false);
+
+	m_document->AddEventListener(Rml::EventId::Keydown, &m_test);
+	m_document->AddEventListener(Rml::EventId::Keyup, &m_test);
+    
+    // Attach click listener to hotbar slot
+    auto hotbar_slot_1 = m_document->GetElementById("hotbar-slot-1");
+    if(hotbar_slot_1) {
+        spdlog::info("Attaching click listener to hotbar-slot-1");
+        hotbar_slot_1->AddEventListener(Rml::EventId::Click, &m_test, false);
+        hotbar_slot_1->AddEventListener(Rml::EventId::Mousedown, &m_test, false);
+        hotbar_slot_1->AddEventListener(Rml::EventId::Mouseup, &m_test, false);
+    } else {
+        spdlog::error("Failed to find hotbar-slot-1 element!");
+    }
 }
 
-void ui_layer::onEvent(const core::event& evt)
+bool ui_layer::onEvent(const core::event& evt, bool swallowed)
 {
     const SDL_Event* e = static_cast<const SDL_Event*>(evt.getEvent());
-    m_ui->onEvent(*e);
+    if(swallowed || e == nullptr) {
+        return swallowed;
+    }
+
+    auto mod_state = SDL_GetModState();
+    // convert to RmlUI modifier state.
+    unsigned rml_mod_state = 0;
+    if(mod_state & SDL_KMOD_SHIFT)  { rml_mod_state |= Rml::Input::KM_SHIFT; }
+    if(mod_state & SDL_KMOD_CTRL)   { rml_mod_state |= Rml::Input::KM_CTRL; }
+    if(mod_state & SDL_KMOD_ALT)    { rml_mod_state |= Rml::Input::KM_ALT; }
+    if(mod_state & SDL_KMOD_GUI)    { rml_mod_state |= Rml::Input::KM_META; }
+    if(mod_state & SDL_KMOD_CAPS)   { rml_mod_state |= Rml::Input::KM_CAPSLOCK; }
+    if(mod_state & SDL_KMOD_NUM)    { rml_mod_state |= Rml::Input::KM_NUMLOCK; }
+    if(mod_state & SDL_KMOD_SCROLL) { rml_mod_state |= Rml::Input::KM_SCROLLLOCK; }
+
+    switch(e->type) {
+        case SDL_EVENT_WINDOW_RESIZED:
+            // m_context->SetDimensions(Rml::Vector2i(e->window.data1, e->window.data2));
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            swallowed |= !m_context->ProcessMouseMove(e->motion.x, e->motion.y, rml_mod_state);
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            spdlog::debug("Mouse button down: {} at ({}, {})", static_cast<int>(e->button.button), e->button.x, e->button.y);
+            swallowed |= !m_context->ProcessMouseButtonDown(e->button.button - 1, rml_mod_state);
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            spdlog::debug("Mouse button up: {} at ({}, {})", static_cast<int>(e->button.button), e->button.x, e->button.y);
+            swallowed |= !m_context->ProcessMouseButtonUp(e->button.button - 1, rml_mod_state);
+            break;
+        case SDL_EVENT_TEXT_INPUT:
+            swallowed |= !m_context->ProcessTextInput(e->text.text);
+            break;
+        case SDL_EVENT_KEY_DOWN: {
+            if(e->key.scancode == SDL_SCANCODE_1) {
+                spdlog::debug("Hotbar key 1 pressed");
+                swallowed = true;
+            } else if(e->key.scancode == SDL_SCANCODE_P) {
+                auto spellbook = m_document->GetElementById("sb-container");
+                if(spellbook) {
+                    if(m_spellbook_open) {
+                        spellbook->SetAttribute("style", "display: none;");
+                        m_spellbook_open = false;
+                    } else {
+                        spellbook->SetAttribute("style", "display: block;");
+                        m_spellbook_open = true;
+                    }
+                } else {
+                    spdlog::warn("Spellbook element not found");
+                }
+                swallowed = true;
+                break;
+            } else if(e->key.scancode == SDL_SCANCODE_ESCAPE) {
+                if(m_spellbook_open) {
+                    auto spellbook = m_document->GetElementById("sb-container");
+                    if(spellbook) {
+                        spellbook->SetAttribute("style", "display: none;");
+                        m_spellbook_open = false;
+                    }
+                } else {
+                    auto menu = m_document->GetElementById("menu");
+                    if(menu) {
+                        if(m_menu_open) {
+                            menu->SetAttribute("style", "display: none;");
+                            m_menu_open = false;
+                        } else {
+                            menu->SetAttribute("style", "display: block;");
+                            m_menu_open = true;
+                        }
+                    } else {
+                        spdlog::warn("Menu element not found");
+                    }
+                }
+                swallowed = true;
+                break;
+            }
+            auto key_identifier = SDLScancodeToRmlKeyIdentifier(e->key.scancode);
+            swallowed |= !m_context->ProcessKeyDown(key_identifier, rml_mod_state);
+            break;
+        }
+        case SDL_EVENT_KEY_UP: {
+            auto key_identifier = SDLScancodeToRmlKeyIdentifier(e->key.scancode);
+            swallowed |= !m_context->ProcessKeyUp(key_identifier, rml_mod_state);
+            break;
+        }
+        case SDL_EVENT_MOUSE_WHEEL:
+            swallowed |= !m_context->ProcessMouseWheel(Rml::Vector2f(e->wheel.x, -e->wheel.y), rml_mod_state);
+            break;
+        default: break;
+    }
+
+    return false;// swallowed;
 }
 
 void ui_layer::onUpdate(double delta)
 {
-    static double acc_time{ 0 };
-    static int counter{ 0 };
-    acc_time += delta;
-    if(acc_time > 1.0) {
-        acc_time = 0;
-        m_log_window->message(std::format("Another second passes... {}", ++counter));
+    (void) delta;
+
+    bool may_need_scroll{ false };
+
+    core::app_message msg;
+    if(core::application::get().pollMessage("ui_layer", msg)) {
+        if(msg.m_message.type() == typeid(std::string)) {
+            m_log_entries.emplace_back(std::any_cast<std::string>(msg.m_message));
+            if(m_log_data_model) {
+                spdlog::debug("ui_layer: new log entry: {}", m_log_entries.back());
+                m_log_data_model.DirtyVariable("entries");
+                may_need_scroll = true;
+            }
+            // m_log_window->message(std::any_cast<std::string>(msg.m_message));
+        } else if(msg.m_message.type() == typeid(const char*)) {
+            // m_log_window->message(std::any_cast<const char*>(msg.m_message));
+            m_log_entries.emplace_back(std::any_cast<const char*>(msg.m_message));
+            if(m_log_data_model) {
+                m_log_data_model.DirtyVariable("entries");
+                may_need_scroll = true;
+            }
+        } else if(msg.m_message.type() == typeid(stats)) {
+            m_player_stats = std::any_cast<stats>(msg.m_message);
+            m_player_derived_stats = compute_derived_stats(m_player_stats);
+            if(m_player_data_model) {
+                m_player_data_model.DirtyAllVariables();
+            }
+        } else if(msg.m_message.type() == typeid(harmable)) {
+            m_player_harmable = std::any_cast<harmable>(msg.m_message);
+            if(m_player_data_model) {
+                m_player_data_model.DirtyAllVariables();
+            }
+        } else if(msg.m_message.type() == typeid(mana)) {
+            m_player_mana = std::any_cast<mana>(msg.m_message);
+            if(m_player_data_model) {
+                m_player_data_model.DirtyAllVariables();
+            }
+        } else if(msg.m_message.type() == typeid(stamina)) {
+            m_player_stamina = std::any_cast<stamina>(msg.m_message);
+            if(m_player_data_model) {
+                m_player_data_model.DirtyAllVariables();
+            }
+        } else {
+            spdlog::warn("ui_layer: unknown message type {}", msg.m_message.type().name());
+        }
     }
 
-    m_ui->onUpdate(delta);
+    if(may_need_scroll) {
+        // Force scroll to bottom of log window.
+        // XXX we need to adjust this if the scroll position isn't at the bottom already.
+        Rml::ElementList bottom_panels;
+        auto doc = m_context->GetDocument(0);
+        if(doc) {
+            doc->GetElementsByClassName(bottom_panels, "bottom-panel");
+            for(auto& panel : bottom_panels) {
+                panel->ScrollTo(Rml::Vector2f(0, panel->GetScrollHeight()), Rml::ScrollBehavior::Instant);
+            }
+        }
+    }
+
+    m_spellbook->updateVisible();
+
+    // m_ui->onUpdate(delta);
+
+    m_context->Update();
 }
 
-// void draw(SkCanvas* canvas)
-// {
-//     const SkScalar scale = 256.0f;
-//     const SkScalar R = 0.45f * scale;
-//     const SkScalar TAU = 6.2831853f;
-//     SkPath path;
-//     path.moveTo(R, 0.0f);
-//     for (int i = 1; i < 7; ++i) {
-//         SkScalar theta = 3 * i * TAU / 7;
-//         path.lineTo(R * cos(theta), R * sin(theta));
-//     }
-//     path.close();
-//     SkPaint p;
-//     p.setAntiAlias(true);
-//     p.setColor(SK_ColorLTGRAY);
-//     canvas->translate(0.5f * scale, 0.5f * scale);
-//     canvas->drawPath(path, p);
-// }
+void ui_layer::onResize(int width, int height)
+{
+    m_context->SetDimensions(Rml::Vector2i(width, height));
+}
 
 void ui_layer::onRender()
 {
-    auto canvas = m_surface->getCanvas();
-    canvas->clear(SK_ColorTRANSPARENT);
+    // Enable alpha blending for UI rendering.
+    core::application::get().getGraphics().enableAlphaBlending(true);
 
-    // draw(canvas);
-
-    // SkPaint p2;
-    // p2.setAntiAlias(true);
-    // p2.setColor(SK_ColorCYAN);
-    // p2.setStyle(SkPaint::kFill_Style);
-    // canvas->drawRect(SkRect{ 200, 200, 300, 250 }, p2);
-
-    // // Update texture with new canvas data.
-    // auto& app{ core::application::get() };
-    // auto size{ app.getFramebufferSize() };
-    // m_tex->update(size.x, size.y, m_surface->getPixels());
-
-    // Render UI
-    if(m_ui->onRender(canvas)) {
-        // If UI changed, update texture.
-        auto& app{ core::application::get() };
-        auto size{ app.getFramebufferSize() };
-        m_tex->update(size.x, size.y, m_surface->getPixels());
-    }
-
-    // Render texture.
-    m_ez_render->render(m_tex);
+    GetRmlRenderInterface()->BeginFrame();
+    m_context->Render();
+    GetRmlRenderInterface()->EndFrame();
 }
 
 ui_layer::~ui_layer()
 {
-    getSkiaInstance().Shutdown();
+    // Clear listeners first to avoid dangling pointers.
+    m_hover_listeners.clear();
 
-    m_ui->onDestroy();
-    m_ez_render->destroy();
+    m_document->Close();
+
+    Rml::Shutdown();
 }

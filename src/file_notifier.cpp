@@ -72,8 +72,7 @@ void file_notifier::operator()(std::stop_token stoken)
     fd_set read_set;
 
     if(inotify_fd == -1) {
-        spdlog::critical("inotify_init failed to return a valid handle. Resource issues?");
-        throw std::runtime_error("");
+        log_throw("inotify_init failed to return a valid handle. Resource issues?");
     }
 #endif
 

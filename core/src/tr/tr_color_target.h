@@ -6,9 +6,6 @@
 
 namespace tr {
 
-    struct color_target_impl;
-    using color_target_impl_ptr = std::unique_ptr<color_target_impl>;
-
     class color_target;
     using color_target_ptr = std::shared_ptr<color_target>;
 
@@ -38,7 +35,6 @@ namespace tr {
         max,                    ///!< max(source, dest)
     };
 
-
     /// Used to initialisae a color target object, this describes how we want the
     /// target to behave.
     struct color_target_description
@@ -58,6 +54,15 @@ namespace tr {
     class color_target
     {
     public:
+        struct impl
+        {
+            impl() = default;
+            explicit impl(const color_target_description&) {}
+            virtual ~impl() = default;
+            virtual void apply() const = 0;
+            virtual void update(const color_target_description& desc) = 0;
+        };
+
         color_target() = delete;
         ~color_target() = default;
 
@@ -68,12 +73,11 @@ namespace tr {
         color_target(color_target&&) noexcept = default;
         color_target& operator=(color_target&&) noexcept = default;
 
-        friend class pipeline_factory;
+        friend class graphics_api;
     private:
-        static color_target_ptr create(std::string_view api, const color_target_description& desc);
-        explicit color_target(color_target_impl_ptr impl, const color_target_description& desc);
-        color_target_impl_ptr m_pimpl{ };
-        
+        using impl_ptr = std::unique_ptr<impl>;
+        explicit color_target(impl_ptr api_impl, const color_target_description& desc);
+        impl_ptr m_pimpl{ };
     };
 
 }

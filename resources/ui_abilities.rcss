@@ -1,0 +1,17 @@
+@spritesheet abilities {
+    src: textures/rpg_skill_icons_set1.tga;
+
+    attack-icon: 704px 1536px 64px 64px;
+    fireball-icon: 0px 256px 64px 64px;
+    spark-icon: 0px 512px 64px 64px;
+    
+    icelance-icon: 512px 1088px 64px 64px;
+    heal-icon: 64px 0px 64px 64px;
+    lightning-icon: 128px 0px 64px 64px;
+    shield-icon: 192px 0px 64px 64px;
+    wolf-icon: 256px 0px 64px 64px;
+    poison-icon: 320px 0px 64px 64px;
+    teleport-icon: 384px 0px 64px 64px;
+    meteor-icon: 448px 0px 64px 64px;
+    blessing-icon: 512px 0px 64px 64px;
+}

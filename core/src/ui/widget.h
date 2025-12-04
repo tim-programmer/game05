@@ -37,6 +37,7 @@ namespace ui {
     protected:
         void mark_changed(bool changed = true) const { m_changed = changed; }
         void calculateBounds();
+        void drawBorder(SkCanvas* canvas, const SkRect& area) const;
     private:
         // Bounding rectangle of the widget
         css::element_configuration m_properties;

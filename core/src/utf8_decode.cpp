@@ -26,6 +26,7 @@
 #include <spdlog/spdlog.h>
 
 #include "utf8_decode.h"
+#include "core_util.h"
 
 #define UTF8_ACCEPT 0
 #define UTF8_REJECT 1
@@ -72,8 +73,7 @@ std::vector<uint32_t> utf8_to_cp(std::string_view str)
     }
 
     if(state != UTF8_ACCEPT) {
-        spdlog::critical("Invalid UTF-8 sequence");
-        throw std::runtime_error("");
+        log_throw("Invalid UTF-8 sequence");
     }
     return result;
 }

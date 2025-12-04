@@ -1,3 +1,9 @@
+
+
+
+
+
+
         "algorithm" : "cellular",
         "iterations" : 5,
         "threshold_hi" : 5,
@@ -586,3 +592,99 @@ void main()
     tex_coords = tex;
     gl_Position = projection * model * vec4(vtx, 0.0, 1.0);
 }
+
+
+
+
+    "particles_compute" : [{
+      "type" : "compute",
+      "file" : "shaders/particles.compute"
+    }],
+
+
+
+            "texture" : { "file": "Hero_001.png", "min-filter": "nearest", "mag-filter": "nearest" },
+            "origin" : [16, 31],
+            "animations" : {
+                "idle" : {
+                    "width" : 32,
+                    "height" : 32,
+                    "frame_duration" : 0.5,
+                    "loop": true,
+                    "rect" : [[0, 0], [32, 0], [64, 0], [96, 0], [128, 0], [160, 0]]
+                },
+                "walk" : {
+                    "width" : 32,
+                    "height" : 32,
+                    "frame_duration" : 0.2,
+                    "rect" : [[0, 32], [32, 32], [64, 32], [96, 32], [128, 32], [160, 32]]
+                },
+                "attack" : {
+                    "width" : 32,
+                    "height" : 32,
+                    "frame_duration" : 0.2,
+                    "rect" : [[0, 96], [32, 96], [64, 96], [96, 96], [128, 96], [160, 96]]
+                },
+                "attack_special" : {
+                    "width" : 32,
+                    "height" : 32,
+                    "frame_duration" : 0.2,
+                    "rect" : [[0, 128], [32, 128], [64, 128], [96, 128], [128, 128], [160, 128]]
+                },
+                "attack_ranged" : {
+                    "width" : 32,
+                    "height" : 32,
+                    "frame_duration" : 0.2,
+                    "rect" : [[0, 160], [32, 160], [64, 160], [96, 160], [128, 160], [160, 160]]
+                },
+                "attack_unarmed" : {
+                    "width" : 32,
+                    "height" : 32,
+                    "frame_duration" : 0.2,
+                    "rect" : [[0, 320], [32, 320], [64, 320], [96, 320]]
+                },
+                "death" : {
+                    "width" : 32,
+                    "height" : 32,
+                    "frame_duration" : 0.2,
+                    "rect" : [[0, 288], [32, 288], [64, 288], [96, 288], [128, 288], [160, 288]]
+                }
+            }
+
+
+    "world": {
+        "components": {
+            "harmable": {
+                "cur_hp": "int32",
+                "max_hp": "int32"
+            },
+            "lootable": {
+                "amount": "uint64"
+            }, 
+            "position": {
+                "x": "int32",
+                "y": "int32"
+            }, 
+            "mana": {
+                "cur_mana": "int32",
+                "max_mana": "int32"
+            }, 
+            "stamina": {
+                "cur_stamina": "int32",
+                "max_stamina": "int32"
+            }, 
+            "stats": {
+                "name": "string",
+                "level": "uint16",
+                "age": "float32",
+                "strength": "int16",
+                "dexterity": "int16",
+                "constitution": "int16",
+                "intelligence": "int16",
+                "wisdom": "int16",
+                "charisma": "int16",
+                "experience": "uint32",
+                "movement_speed": "float32"
+            }
+        }
+    },

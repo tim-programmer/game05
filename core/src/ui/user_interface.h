@@ -37,6 +37,17 @@ namespace ui {
         // Factory function to create widgets.
         widget_ptr createWidget(std::string_view name, const tr::rect& rect, std::string_view type, std::string_view value);
         widget_ptr createWidget(std::string_view name, css::element_configuration&& properties);
+
+        /// @brief Manually add a widget to the user interface.
+        /// @param w Shared pointer to the widget to add.
+        /// Widgets are sorted by z-index after being added.
+        /// Widgets not added this way will not be managed by the UI.
+        constexpr void addWidget(widget_ptr w) { 
+            // Add the widget to the list ...
+            m_widgets.emplace_back(w); 
+            // ... then sort the list based on z-order.
+        std::stable_sort(m_widgets.begin(), m_widgets.end(), std::less<widget_ptr>{ } );
+        }
     private:
         std::vector<widget_ptr> m_widgets;
         int m_width{ 0 };

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "tr_pipeline_factory.h"
+#include "tr_graphics_api.h"
 
 namespace tr {
 
@@ -18,8 +18,8 @@ namespace tr {
             glm::vec2 tex;
         };
 
-        explicit ez_texture_renderer(tr::pipeline_factory& graphics_engine, bool texture_invert = false)
-            : m_vto(graphics_engine.create_vertex_object())
+        explicit ez_texture_renderer(tr::graphics_api& graphics_engine, bool texture_invert = false)
+            : m_vto(graphics_engine.createVertexObject())
         {
             tr::vertex_format_list_t vertex_fmt{
                 // attribute 0 is the position
@@ -39,7 +39,7 @@ namespace tr {
             };
 
             m_vto.update(tr::vertex_object::update_type::vertex, 0, verticies, 4, sizeof(ez_verticies));
-            m_vto.set_primitive(tr::primitive::triangle_strips);
+            m_vto.setPrimitive(tr::primitive::triangle_strips);
 
             if(!m_shader) {
                 std::vector<std::map<std::string, std::string>> shader_list;
@@ -51,20 +51,20 @@ namespace tr {
                 fs["shader"] = frag_shader;
                 shader_list.emplace_back(vs);
                 shader_list.emplace_back(fs);
-                m_shader = graphics_engine.create_shader("ez_texture_shader", shader_list);
+                m_shader = graphics_engine.createShader("ez_texture_shader", shader_list);
             } 
-            m_tex_uniform_id = m_shader->get_uniform_id("texture1");
+            m_tex_uniform_id = m_shader->getUniformId("texture1");
         }
 
         ~ez_texture_renderer() = default;
 
-        void render(tr::texture_object_ptr tex)
+        void render(const tr::texture_object_ptr& tex)
         {
             m_shader->apply();
-            m_shader->set_uniform(m_tex_uniform_id, 0, sizeof(int));
+            m_shader->setUniform(m_tex_uniform_id, 0, sizeof(int));
             m_vto.bind();
             tex->bind();
-            m_vto.draw();
+            m_vto.draw(0, 4);
         }
 
         void destroy()

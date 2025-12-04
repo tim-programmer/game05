@@ -1243,8 +1243,30 @@ void jcv_boxshape_fillgaps(const jcv_clipper* clipper, jcv_context_internal* all
         next = site->edges;
     }
 
+    // Safety: prevent potential infinite loops if the linked list contains cycles or no-progress cases
+    int edge_limit = 0;
+    {
+        // Count edges to establish a reasonable iteration cap
+        jcv_graphedge* tmp = site->edges;
+        while(tmp) {
+            ++edge_limit;
+            tmp = tmp->next;
+            if(edge_limit > 8192) {
+                break;
+            }
+        }
+        if(edge_limit <= 0) {
+            edge_limit = 1;
+        }
+        edge_limit *= 4; // generous cap for inserted gap edges
+    }
+    int iter_count = 0;
     while( current && next )
     {
+        if(++iter_count > edge_limit) {
+            // Abort to avoid endless loop; the cell will be partially filled but program won't hang
+            break;
+        }
         int current_edge_flags = jcv_get_edge_flags(&current->pos[1], &clipper->min, &clipper->max);
         if( current_edge_flags && !jcv_point_eq(&current->pos[1], &next->pos[0]))
         {

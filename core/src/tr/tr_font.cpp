@@ -1,20 +1,19 @@
+#include <cstdint>
 #include <fstream>
 #include <optional>
 #include <spdlog/spdlog.h>
 
 #include "tr_font.h"
 #include "resource.h"
+#include "core_util.h"
 
 #include "utf8_decode.h"
 
-#define STB_RECT_PACK_IMPLEMENTATION
 #include "stb_rect_pack.h"
+#include "stb_image_write.h"
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
-
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include "stb_image_write.h"
 
 
 std::unordered_map<char32_t, int> map_index_to_codepoints(const stbtt_fontinfo& info)
@@ -46,8 +45,7 @@ std::unordered_map<char32_t, int> map_index_to_codepoints(const stbtt_fontinfo& 
                 } else {
                     const int idx = range_offset/2 + (cp - start_code);
                     if(idx < 0) {
-                        spdlog::critical("Invalid index calculation");
-                        throw std::runtime_error("");
+                        log_throw("Invalid index calculation");
                     }
                     const stbtt_uint16 glyph_id = ttUSHORT(idRangeOffset + n * 2 + idx * 2);
                     if(glyph_id == 0) {
@@ -73,8 +71,7 @@ std::unordered_map<char32_t, int> map_index_to_codepoints(const stbtt_fontinfo& 
             }
         }
     } else {
-        spdlog::critical("Expected format 4, 12 or 13 for cmap table, got {}", format);
-        throw std::runtime_error("");
+        log_throw("Expected format 4, 12 or 13 for cmap table, got {}", format);
     }
 
     return result;
@@ -89,8 +86,7 @@ namespace tr {
         // check cache if font exists
         int error = stbtt_InitFont(&font_info, font_data.data(), stbtt_GetFontOffsetForIndex(font_data.data(), 0));
         if(error == 0) {
-            spdlog::critical("Unable to initialise font engine for '{}'", font_name);
-            throw std::runtime_error("");
+            log_throw("Unable to initialise font engine for '{}'", font_name);
         }
 
         fo.m_pixel_scale = pixel_scale;
@@ -220,8 +216,7 @@ namespace tr {
         }
 
         if(!packing_successful) {
-            spdlog::critical("Unable to pack all glyphs into {}x{} surface", surface_n, surface_n);
-            throw std::runtime_error("");
+            log_throw("Unable to pack all glyphs into {}x{} surface", surface_n, surface_n);
         }
 
         fo.m_surface_n = surface_n;
@@ -309,12 +304,12 @@ namespace tr {
         resource::write_json(resource::parent_path_and_stem(output_file) + ".json", j, true);
     }
 
-    font font::load(pipeline_factory& engine, std::string_view filename, int sdf_padding, int sdf_edge, float pixel_scale)
+    font font::load(graphics_api& engine, std::string_view filename, int sdf_padding, int sdf_edge, float pixel_scale)
     {
         auto font_data = resource::load_binary(filename);
         font fo = generate_sdf(resource::get_stem(filename), font_data, sdf_padding, sdf_edge, pixel_scale);
         // Generate the texture
-        fo.m_tex_ptr = engine.create_texture_from_memory(fo.m_pixel_data, fo.m_surface_n, fo.m_surface_n, 1, data_format::UINT8); // tr::data_format::R8 is more accurate
+        fo.m_tex_ptr = engine.createTextureFromMemory(fo.m_pixel_data, fo.m_surface_n, fo.m_surface_n, 1, data_format::UINT8); // tr::data_format::R8 is more accurate
         stbi_write_png("last_font.png", fo.m_surface_n, fo.m_surface_n, 1, fo.m_pixel_data.data(), fo.m_surface_n * fo.m_bits_per_pixel / 8);
         // We can release the pixel data now the texture is created.
         fo.m_pixel_data.clear();
@@ -410,12 +405,12 @@ namespace tr {
         }
     }
 
-    font font::load(pipeline_factory& engine, std::string_view img_filename, std::string_view json_filename)
+    font font::load(graphics_api& engine, std::string_view img_filename, std::string_view json_filename)
     {
         font fo;
         fo.deserialize(resource::load_json(json_filename));
         // Generate the texture
-        fo.m_tex_ptr = engine.create_texture(img_filename, false);
+        fo.m_tex_ptr = engine.createTexture(img_filename, false);
         return fo;
     }
 
@@ -423,14 +418,12 @@ namespace tr {
     {
         auto it = m_cp_to_glyph_index.find(cp);
         if(it == m_cp_to_glyph_index.end()) {
-            spdlog::critical("Unable to map codepoint {}", cp);
-            throw std::runtime_error("");
+            log_throw("Unable to map codepoint {}", cp);
         }
         const int glyph_index = it->second;
         if(m_glyphs.find(glyph_index) == m_glyphs.end()) {
-            spdlog::critical("Unable to find glyph {}", cp);
-            throw std::runtime_error("");
-        } 
+            log_throw("Unable to find glyph {}", cp);
+        }
         const glyph& g = m_glyphs.at(glyph_index);
 
         glm::vec4 baseline{ baseline_x, baseline_y, baseline_x, baseline_y };

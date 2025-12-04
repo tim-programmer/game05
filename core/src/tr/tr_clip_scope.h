@@ -8,27 +8,32 @@
 
 namespace tr {
 
-    class pipeline_factory;
+    class graphics_api;
 
-    class clip_scope : public scoped_object
+    class clip_scope : public scoped_object<clip_scope>
     {
     public:
         struct impl {
+            explicit impl(graphics_api* api) : m_api(api) {}
             virtual ~impl() = default;
-            virtual void apply(const clip_scope& scope) = 0;
-            virtual void unapply(const clip_scope& scope) = 0;
+            virtual void apply(const clip_scope& scope) const = 0;
+            virtual void unapply(const clip_scope& scope) const = 0;
+            graphics_api* m_api{ nullptr };
         };
 
-        ~clip_scope();
-        void apply() override;
-        void unapply() override;
+        ~clip_scope() = default;
+        void apply() const override { m_pimpl->apply(*this);}
+        void unapply() const override { m_pimpl->unapply(*this);}
+        void onChange(float x1, float y1, float x2, float y2) { m_clip = glm::vec4(x1, y1, x2, y2); }
         const glm::vec4& clip() const { return m_clip; }
 
-        friend class pipeline_factory;
+        friend class graphics_api;
     private:
-        typedef std::unique_ptr<clip_scope::impl> impl_ptr;
-        explicit clip_scope(impl_ptr impl, float x1, float y1, float x2, float y2);
-        static scoped_object_ptr create(pipeline_factory& engine, float x1, float y1, float x2, float y2);
+        using impl_ptr = std::unique_ptr<clip_scope::impl>;
+        explicit clip_scope(impl_ptr impl, float x1, float y1, float x2, float y2)
+            : m_pimpl(std::move(impl))
+            , m_clip(x1, y1, x2, y2)
+        {}
         impl_ptr m_pimpl;
         glm::vec4 m_clip;
     };

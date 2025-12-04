@@ -115,7 +115,7 @@ namespace css {
 
     static bool is_non_printable(uint32_t cp) noexcept
     {
-        return (cp >= 0 && cp <= 8) || cp == 11 || (cp >= 0xe && cp <= 0x1f) || cp == 0x7f;
+        return (cp <= 8) || cp == 11 || (cp >= 0xe && cp <= 0x1f) || cp == 0x7f;
     }
 
     static uint32_t decode_hexdigit(uint32_t cp)

@@ -1,6 +1,6 @@
 find_package(OpenGL REQUIRED)
-find_package(Fontconfig REQUIRED)
-find_package(WebP REQUIRED)
+#find_package(Fontconfig REQUIRED)
+#find_package(WebP REQUIRED)
 
 set(SDL_STATIC ON CACHE INTERNAL "")
 set(SDL_SHARED OFF CACHE INTERNAL "")
@@ -79,9 +79,9 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/application.h
     ${CMAKE_CURRENT_LIST_DIR}/src/layer.h
     ${CMAKE_CURRENT_LIST_DIR}/src/events.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/signal_queue.h
 
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_camera.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_clip_scope.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_color.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_color_target.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_window.cpp
@@ -93,7 +93,7 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_font.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_render.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/resource.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_pipeline_factory.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_graphics_api.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/utf8_decode.cpp
     ${CMAKE_CURRENT_LIST_DIR}/external/src/GL/gl.c
     #${CMAKE_CURRENT_LIST_DIR}/external/src/GL/gles2.c
@@ -113,7 +113,7 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_data_format.h
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_font.h
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_framebuffer.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_pipeline_factory.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_graphics_api.h
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_render.h
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_scope.h
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_shader.h
@@ -123,24 +123,36 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_vertex.h
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/tr_window.h
     ${CMAKE_CURRENT_LIST_DIR}/src/utf8_decode.h
-    
+
+    # Particle system
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/particles/particles.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/particles/particles.h
+
     # UI code
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/user_interface.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.cpp
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/user_interface.cpp
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.cpp
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.cpp
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/button_widget.cpp
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.cpp
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.cpp
     # UI headers
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/user_interface.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.h
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.h
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.h
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.h
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/user_interface.h
+    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.h
 
-    ${CSS_SOURCES}
+    # ${CSS_SOURCES}
 
-    ${CMAKE_CURRENT_LIST_DIR}/external/include/include/ports/SkFontScanner_FreeType.h
-    ${CMAKE_CURRENT_LIST_DIR}/external/include/include/ports/SkFontMgr_fontconfig.h
+    # ${CMAKE_CURRENT_LIST_DIR}/external/include/include/ports/SkFontScanner_FreeType.h
+    # ${CMAKE_CURRENT_LIST_DIR}/external/include/include/ports/SkFontMgr_fontconfig.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/src/tr/stb_impl.cpp
+
+    ${CMAKE_CURRENT_LIST_DIR}/external/include/FastNoiseLite.h
+    ${CMAKE_CURRENT_LIST_DIR}/external/include/glob.hpp
+    ${CMAKE_CURRENT_LIST_DIR}/external/include/json.hpp
+    ${CMAKE_CURRENT_LIST_DIR}/external/include/toml.hpp
  )
 
 target_include_directories(tr 
@@ -157,28 +169,35 @@ target_include_directories(tr
         ${CMAKE_CURRENT_LIST_DIR}/external/include 
 )
 
-message("---XXX" "${CMAKE_CURRENT_LIST_DIR}/external/include")
-
 target_link_libraries(tr 
-    SDL3::SDL3-static 
-    #SDL3_image::SDL3_image-static 
-    spdlog 
-    OpenGL::GL 
-    skia 
-    png 
-    ${WebP_LIBRARIES} 
-    jpeg 
-    freetype 
-    assimp
-    glm
-    cpptrace::cpptrace 
-    Fontconfig::Fontconfig
-    magic_enum
+    PRIVATE
+        SDL3::SDL3-static 
+        spdlog 
+        OpenGL::GL 
+        #skia 
+        #png 
+        #${WebP_LIBRARIES} 
+        #jpeg 
+        #freetype 
+        lunasvg::lunasvg
+        assimp
+        glm
+        #Fontconfig::Fontconfig
+    PUBLIC
+        magic_enum
+        cpptrace::cpptrace 
 )
 
 target_compile_options(tr PRIVATE
   $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
   $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
+)
+target_compile_options(tr PRIVATE
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fno-omit-frame-pointer>
+)
+target_link_options(tr PRIVATE
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
 )
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -191,14 +210,14 @@ endif()
 
 enable_testing()
 
-add_executable(core_css_tests 
-    ${CMAKE_CURRENT_LIST_DIR}/src/core_css_tests.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/utf8_decode.cpp
-    ${CSS_SOURCES}
-)
-target_include_directories(core_css_tests PUBLIC 
-    ${CMAKE_CURRENT_LIST_DIR}/src
-    ${CMAKE_CURRENT_LIST_DIR}/external/include 
-)
-target_link_libraries(core_css_tests spdlog magic_enum cpptrace::cpptrace gtest)
-add_test(NAME core_css COMMAND core_css_tests)
+# add_executable(core_css_tests 
+#     ${CMAKE_CURRENT_LIST_DIR}/src/core_css_tests.cpp
+#     ${CMAKE_CURRENT_LIST_DIR}/src/utf8_decode.cpp
+#     ${CSS_SOURCES}
+# )
+# target_include_directories(core_css_tests PUBLIC 
+#     ${CMAKE_CURRENT_LIST_DIR}/src
+#     ${CMAKE_CURRENT_LIST_DIR}/external/include 
+# )
+# target_link_libraries(core_css_tests spdlog magic_enum cpptrace::cpptrace gtest)
+# add_test(NAME core_css COMMAND core_css_tests)

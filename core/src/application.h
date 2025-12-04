@@ -1,20 +1,24 @@
 #pragma once
 
+#include <any>
+#include <deque>
 #include <string>
 #include <concepts>
 #include <memory>
+#include <mutex>
 #include <type_traits>
 #include <vector>
 
 #include <glm/glm.hpp>
 
 #include "tr/tr_window.h"
-#include "tr/tr_pipeline_factory.h"
+#include "tr/tr_graphics_api.h"
 #include "layer.h"
 
 namespace core {
 
-    struct application_info {
+    struct application_info
+    {
         virtual ~application_info() {}
         std::string m_name{ "core application" };
         int m_width{ 1920 };
@@ -22,6 +26,12 @@ namespace core {
         bool m_fullscreen{ true };
         int m_verbosity{ 0 };
         std::string m_graphics_resources{ "graphics.cfg" };
+    };
+
+    struct app_message 
+    {
+        std::string m_layer;
+        std::any m_message;
     };
 
     class application final
@@ -40,9 +50,16 @@ namespace core {
         double getTime() const;
         glm::vec2 getFramebufferSize();
 
+        enum MouseButtonFlags {
+            mbLeft = 1,
+            mbMiddle = 2,
+            mbRight = 3
+        };
+        MouseButtonFlags getMouseState(float& x, float& y) const;
+
         template<typename T, typename... Args>
         requires(std::is_base_of_v<core::layer, T>)
-        void push_layer(Args&&... args)
+        void pushLayer(Args&&... args)
         {
             m_layers.emplace_back(std::make_unique<T>(std::forward<Args>(args)...));
         }
@@ -60,7 +77,10 @@ namespace core {
         constexpr const layer& back() const noexcept { return *m_layers.back(); }
 
         tr::window_object& getWindow() noexcept { return m_main_window; }
-        tr::pipeline_factory& getGraphics() noexcept { return m_graphics; }
+        tr::graphics_api& getGraphics() noexcept { return m_graphics; }
+
+        void postMessage(const app_message& msg);
+        bool pollMessage(const std::string& layer, app_message& msg);
 
     private:
         void initialize(const application_info& info);
@@ -69,7 +89,9 @@ namespace core {
         layer_list m_layers;
         bool m_running{ false };
         tr::window_object m_main_window;
-        tr::pipeline_factory m_graphics;
+        tr::graphics_api m_graphics;
+        std::deque<app_message> m_message_queue;
+        std::mutex m_message_queue_mutex;
         static inline application* m_instance{ nullptr };
     };
 

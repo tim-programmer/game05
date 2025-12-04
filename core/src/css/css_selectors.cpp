@@ -136,6 +136,7 @@ namespace css {
                 }
             return fmt::format("{}", m_name);
         }
+        return "<<unknown>>";
     }
 
     bool operator>(const selector_specicifity& lhs, const selector_specicifity& rhs)

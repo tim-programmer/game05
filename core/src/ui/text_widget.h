@@ -32,7 +32,7 @@ namespace ui {
         // cached line height fudge
         float m_line_height{ 0.0f };
         float m_descent{ 0.0f };
-        int m_scroll_pos{ 0 };
+        size_t m_scroll_pos{ 0 };
         std::unique_ptr<SkFont> m_font;
     };
 

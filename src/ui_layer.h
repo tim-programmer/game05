@@ -2,23 +2,82 @@
 
 #include "layer.h"
 #include "ez_texture_render.h"
-#include "skia_instance.h"
 
-#include "user_interface.h"
+#include <RmlUi/Core.h>
+
+#include "components/stats.h"
+#include "components/harmable.h"
+#include "components/mana.h"
+#include "components/stamina.h"
+
+#include "ui_drag_listener.h"
+#include "ui_spellbook.h"
+
+class HoverListener : public Rml::EventListener
+{
+public:
+    HoverListener(const std::string& target_id, Rml::Element* target, const std::string& popup_id, Rml::Element* popup);
+    ~HoverListener() override;
+    void ProcessEvent(Rml::Event& event) override;
+private:
+    void ShowPopup();
+    void HidePopup();
+
+    std::string m_target_id;
+    std::string m_popup_id;
+    Rml::Element* m_target{ nullptr };
+    Rml::Element* m_popup{ nullptr };
+    bool m_hovering{ false };
+};
+
+using HoverListenerPtr = std::unique_ptr<HoverListener>;
+
+struct test_event_listener : public Rml::EventListener
+{
+    test_event_listener() = default;
+    ~test_event_listener() = default;
+    void ProcessEvent(Rml::Event& event) override
+    {
+        const Rml::String event_type = event.GetType();
+        Rml::Element* current = event.GetCurrentElement();
+        spdlog::warn("test_event_listener: element: {}, event: {}", current->GetId(), event.GetType());
+    }
+};
+
 
 class ui_layer final : public core::layer 
 {
 public:
-    ui_layer();
+    ui_layer(std::string_view name);
     ~ui_layer();
-    void onEvent(const core::event& evt);
-    void onUpdate(double delta);
-    void onRender();
+    bool onEvent(const core::event& evt, bool swallowed) override;
+    void onUpdate(double delta) override;
+    void onRender() override;
+    void onResize(int width, int height) override;
 private:
-    std::unique_ptr<ui::user_interface> m_ui;
-    std::unique_ptr<tr::ez_texture_renderer> m_ez_render;
-    SkiaInstance::SurfacePtr m_surface;
-    tr::texture_object_ptr m_tex;
+    Rml::Context* m_context{ nullptr };
+    /// Core UI document.
+    Rml::ElementDocument* m_document{ nullptr };
 
-    ui::widget_ptr m_log_window;
+    stats m_player_stats;
+    derived_stats m_player_derived_stats;
+    harmable m_player_harmable;
+    mana m_player_mana;
+    stamina m_player_stamina;
+    Rml::DataModelHandle m_player_data_model;
+    
+    std::vector<HoverListenerPtr> m_hover_listeners;
+
+    std::vector<std::string> m_log_entries;
+    Rml::DataModelHandle m_log_data_model;
+
+    bool m_spellbook_open{ false };
+    bool m_menu_open{ false };
+
+    // used for dragging UI items from one container to another
+    ui_drag_listener_ptr m_sp_dragging;
+
+    std::unique_ptr<ui::spellbook> m_spellbook;
+
+    test_event_listener m_test;
 };

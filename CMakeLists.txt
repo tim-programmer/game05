@@ -8,6 +8,11 @@ set(CMAKE_C_STANDARD 23)
 
 set(BUILD_SHARED_LIBS FALSE)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# XXX future simd
+# https://github.com/xtensor-stack/xsimd
+
 #option(PROFILE "Enable profiling w/tracy" ON)
 set(PROFILE ON CACHE BOOL "Enable profiling w/tracy" FORCE)
 
@@ -72,6 +77,23 @@ FetchContent_Declare (
 )
 FetchContent_MakeAvailable(tracy)
 
+FetchContent_Declare(lunasvg
+    GIT_REPOSITORY  https://github.com/sammycage/lunasvg.git
+    GIT_TAG         v3.5.0
+    GIT_SHALLOW     TRUE
+    GIT_PROGRESS    TRUE
+)
+FetchContent_MakeAvailable(lunasvg)
+
+set(RMLUI_SVG_PLUGIN ON)
+FetchContent_Declare(RmlUi
+    GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
+    GIT_TAG        6.1
+    GIT_SHALLOW    TRUE
+    GIT_PROGRESS   TRUE
+)
+FetchContent_MakeAvailable(RmlUi)
+
 FetchContent_Declare(wren
     GIT_REPOSITORY https://github.com/wren-lang/wren.git
     GIT_TAG        main
@@ -82,7 +104,7 @@ FetchContent_MakeAvailable(wren)
 
 FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG        v1.92.3-docking
+    GIT_TAG        v1.92.4-docking
     GIT_SHALLOW    TRUE
     GIT_PROGRESS   TRUE
 )
@@ -96,14 +118,68 @@ target_sources(imgui-lib PUBLIC
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
+    ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.h
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
  )
 target_include_directories(imgui-lib PUBLIC
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
+    ${imgui_SOURCE_DIR}/misc/cpp
 )
 target_link_libraries(imgui-lib PUBLIC SDL3::SDL3-static)
+
+FetchContent_Declare(ImGuiFileDialog
+    GIT_REPOSITORY  https://github.com/aiekick/ImGuiFileDialog.git
+    GIT_TAG         master
+    GIT_SHALLOW    TRUE
+    GIT_PROGRESS   TRUE
+)
+#FetchContent_MakeAvailable(ImGuiFileDialog)
+
+add_library(ImGuiFileDialog)
+target_sources(ImGuiFileDialog PUBLIC 
+    ${ImGuiFileDialog_SOURCE_DIR}/ImGuiFileDialog.cpp
+    ${ImGuiFileDialog_SOURCE_DIR}/ImGuiFileDialog.h
+    ${ImGuiFileDialog_SOURCE_DIR}/ImGuiFileDialogConfig.h
+)
+target_include_directories(ImGuiFileDialog
+    PRIVATE 
+       $<$<CXX_COMPILER_ID:MSVC>:${ImGuiFileDialog_SOURCE_DIR}/dirent>
+       ${ImGuiFileDialog_SOURCE_DIR}/stb
+    PUBLIC 
+        ${ImGuiFileDialog_SOURCE_DIR}
+)
+target_link_libraries(ImGuiFileDialog PRIVATE imgui-lib)
+
+FetchContent_Declare(imgui_node_editor
+    GIT_REPOSITORY  https://github.com/tim-programmer/imgui-node-editor
+    GIT_TAG         main
+    GIT_SHALLOW     TRUE
+    GIT_PROGRESS    TRUE
+)
+FetchContent_MakeAvailable(imgui_node_editor)
+add_library(imgui_node_editor)
+target_sources(imgui_node_editor PRIVATE 
+    ${imgui_node_editor_SOURCE_DIR}/external/json.hpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_bezier_math.h
+    ${imgui_node_editor_SOURCE_DIR}/imgui_bezier_math.inl
+    ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.h
+    ${imgui_node_editor_SOURCE_DIR}/imgui_extra_math.h
+    ${imgui_node_editor_SOURCE_DIR}/imgui_extra_math.inl
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.h
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_internal.h
+    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_internal.inl
+)
+target_include_directories(imgui_node_editor
+    PUBLIC 
+        ${imgui_node_editor_SOURCE_DIR}
+        ${imgui_node_editor_SOURCE_DIR}/external
+)
+target_link_libraries(imgui_node_editor PRIVATE imgui-lib)
 
 add_library(wren-lib)
 target_sources(wren-lib PRIVATE 
@@ -156,24 +232,70 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/game_layer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_layer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui_spellbook.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/animated_sprite_renderer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/lines.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/debug_icons.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/texture_editor.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/ps_editor.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/planet_visualizer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/mapgen.cpp
 
     ${CMAKE_CURRENT_LIST_DIR}/src/game_layer.h
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_layer.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui_drag_listener.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/ui_spellbook.h
     ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.h
     ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.h
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/animated_sprite_renderer.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/lines.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/debug_icons.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/texture_editor.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/ps_editor.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/planet_visualizer.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/debug/mapgen.h
+
+    ${CMAKE_CURRENT_LIST_DIR}/src/CustomFont.h
+    #${CMAKE_CURRENT_LIST_DIR}/src/CustomFont.cpp
 )
 
 add_subdirectory(core)
 
 add_library(rl STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/rl/rl_map.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/damage_type.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/items.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/rng.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/dice.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/stats.cpp
+
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/combat_intent.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/harmable.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/inventory.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/mana.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/resolved_ability.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/stamina.h
+    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/stats.h
 )
 target_include_directories(rl INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src/rl)
+target_link_libraries(rl PRIVATE spdlog tr)
+
+# Sanitizers for our targets in Debug (GCC/Clang only)
+target_compile_options(rl PRIVATE
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fno-omit-frame-pointer>
+)
+target_link_options(rl PRIVATE
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
+)
 
 # Enable extra compiler warnings and treat them as errors, but just for tr and the main project. 
 # If we apply them globally, it might break the build of some dependencies.
@@ -185,7 +307,27 @@ target_compile_options(${PROJECT_NAME} PRIVATE
   $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
   $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
 )
+target_compile_options(${PROJECT_NAME} PRIVATE
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fno-omit-frame-pointer>
+)
+target_link_options(${PROJECT_NAME} PRIVATE
+    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
+)
 
+set(RMLUI_BACKEND_PATH ${RmlUi_SOURCE_DIR}/Backends)
+add_library(rmlui_backends INTERFACE)
+target_sources(rmlui_backends INTERFACE
+	${CMAKE_CURRENT_LIST_DIR}/src/RmlUi_Renderer_GL3.cpp
+    ${RMLUI_BACKEND_PATH}/RmlUi_Renderer_VK.cpp
+)
+target_include_directories(rmlui_backends INTERFACE ${RMLUI_BACKEND_PATH})
+target_compile_definitions(rmlui_backends INTERFACE
+	RMLUI_NUM_MSAA_SAMPLES=4
+	RMLUI_GL3_CUSTOM_LOADER=<glad/gl.h>
+)
+
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
 target_link_libraries(${PROJECT_NAME} 
     tr
     rl
@@ -194,7 +336,13 @@ target_link_libraries(${PROJECT_NAME}
     spdlog
     flecs::flecs_static
     imgui-lib
+    ImGuiFileDialog
+    imgui_node_editor
     wren-lib
+    # freetype
+    lunasvg::lunasvg
+    RmlUi::Core
+    rmlui_backends
     $<$<BOOL:${PROFILE}>:TracyClient>
 )
 

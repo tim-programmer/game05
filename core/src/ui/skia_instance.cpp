@@ -6,6 +6,7 @@
 #pragma clang diagnostic pop
 
 #include "skia_instance.h"
+#include "core_util.h"
 
 SkiaInstance& getSkiaInstance()
 {
@@ -40,8 +41,7 @@ SkiaInstance::Surface::Surface(int width, int height)
     m_pixel_buffer.resize(info.computeByteSize(info.minRowBytes()));
     m_surface = SkSurfaces::WrapPixels(info, &m_pixel_buffer[0], info.minRowBytes());
     if(!m_surface) {
-        spdlog::critical("surface was null");
-        throw std::runtime_error("");
+        log_throw("surface was null");
     }
 }
 
@@ -58,8 +58,7 @@ void SkiaInstance::Surface::Resize(int width, int height)
     m_pixel_buffer.resize(info.computeByteSize(info.minRowBytes()));
     m_surface = SkSurfaces::WrapPixels(info, &m_pixel_buffer[0], info.minRowBytes());
     if(!m_surface) {
-        spdlog::critical("surface was null");
-        throw std::runtime_error("");
+        log_throw("surface was null");
     }
 }
 
@@ -71,13 +70,12 @@ void SkiaInstance::Surface::Resize(int width, int height)
 //     m_interface = MakeGLADInterface();
 //     if(!m_interface) {
 //         spdlog::critical("GrGLMakeNativeInterface() returned null\n");
-//         throw std::runtime_error("");
+//         log_throw("GrGLMakeNativeInterface() returned null\n");
 //     }
     
 //     m_context = GrDirectContexts::MakeGL(m_interface);
 //     if(!m_context) {
-//         spdlog::critical("GrDirectContext returned null\n");
-//         throw std::runtime_error("");
+//         log_throw("GrDirectContext returned null\n");
 //     }
 // }
 
@@ -87,8 +85,7 @@ void SkiaInstance::Surface::Resize(int width, int height)
 //     SkImageInfo info = SkImageInfo::MakeN32Premul(width, height);
 //     auto surface = SkSurfaces::RenderTarget(m_context.get(), skgpu::Budgeted::kNo, info);
 //     if(!surface) {
-//         spdlog::critical("SkSurfaces::RenderTarget returned null\n");
-//         throw std::runtime_error("");
+//         log_throw("SkSurfaces::RenderTarget returned null\n");
 //     }
 //     return surface;
 // }

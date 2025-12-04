@@ -1,0 +1,146 @@
+<rml>
+<head>
+  <title>Game UI Mock</title>
+  <link type="text/rcss" href="rml.rcss"/>
+  <link type="text/rcss" href="ui.rcss"/>
+  <link type="text/rcss" href="ui_abilities.rcss"/>
+  <style>
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="main-section">
+      <div class="game-area">
+
+        <div id="sb-container" style="display: none;">
+          
+          <div id="sb-controls">
+            <button id="sb-controls-prev" onclick="PrevPage"></button>
+            <button id="sb-controls-next" onclick="NextPage"></button>
+          </div>
+
+          <handle move_target="sb-container">
+            <span id="sp-title">Spellbook</span>
+          </handle>
+          <div id="spellbook" data-model="spellbook">
+            <div id="spellbook-inner-left" class="spellbook-inner">
+              <div data-for="spell : visible_spells">
+                <img class="spell-icon" data-event-click="spell_activate" data-attr-sprite="spell.icon">
+                  <div class="sp-popup">{{spell.description}}</div>
+                </img>
+                <div class="sp-spell">{{spell.name}}</div>
+              </div>
+            </div>
+            <div id="spellbook-inner-right" class="spellbook-inner">Right</div>
+
+            <span id="sp-page-count">Page {{page_index + 1}}/{{total_pages}}</span>
+          </div>
+        </div>
+
+        <div id="hotbar">
+          <div class="hotbar-slot" id="hotbar-slot-1" sprite="">1</div>
+          <div class="hotbar-slot" id="hotbar-slot-2" sprite="">2</div>
+          <div class="hotbar-slot" id="hotbar-slot-3" sprite="">3</div>
+          <div class="hotbar-slot" id="hotbar-slot-4" sprite="">4</div>
+          <div class="hotbar-slot" id="hotbar-slot-5" sprite="">5</div>
+          <div class="hotbar-slot" id="hotbar-slot-6" sprite="">6</div>
+          <div class="hotbar-slot" id="hotbar-slot-7" sprite="">7</div>
+          <div class="hotbar-slot" id="hotbar-slot-8" sprite="">8</div>
+          <div class="hotbar-slot" id="hotbar-slot-9" sprite="">9</div>
+          <div class="hotbar-slot" id="hotbar-slot-0" sprite="">0</div>
+        </div>
+
+      </div>
+      <div class="bottom-panel" data-model="log">
+        <div class="log-entry" data-for="entry : entries">{{entry}}</div>
+        <h1 data-if="entries.size == 0">Nothing to see here.</h1>
+      </div>
+    </div>
+    <div class="side-panel" data-model="player">
+      <h2>Player Stats</h2>
+      <table>
+        <tbody>
+          <tr>
+            <td>Name</td>
+            <td>{{name}}</td>
+          </tr>
+          <tr>
+            <td>Race</td>
+            <td>{{race}}</td>
+          </tr>
+          <tr>
+            <td>Age</td>
+            <td>{{age}} years</td>
+          </tr>
+          <tr id="strength">
+            <td>Str</td>
+            <td>{{strength}}</td>
+          </tr>
+          <tr id="dexterity">
+            <td>Dex</td>
+            <td>{{dexterity}}</td>
+          </tr>
+          <tr id="constitution">
+            <td>Con</td>
+            <td>{{constitution}}</td>
+          </tr>
+          <tr id="intelligence">
+            <td>Int</td>
+            <td>{{intelligence}}</td>
+          </tr>
+          <tr id="wisdom">
+            <td>Wis</td>
+            <td>{{wisdom}}</td>
+          </tr>
+          <tr id="charisma">
+            <td>Cha</td>
+            <td>{{charisma}}</td>
+          </tr>
+          <tr></tr>
+          <tr>
+            <td>Health</td>
+            <td>{{health}}/{{max_health}}</td>
+          </tr>
+          <tr>
+            <td>Mana</td>
+            <td>{{mana}}/{{max_mana}}</td>
+          </tr>
+          <tr>
+            <td>Stamina</td>
+            <td>{{stamina}}/{{max_stamina}}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="popup" id="popup-strength" data-model="player">
+     Strength represents how physically capable the character is.
+     It gives +{{physical_critical_strike_damage}}% additional damage to critical strikes and
+     +{{physical_damage_modifier}}% additional damage with physical based attacks.
+  </div>
+  <div class="popup" id="popup-dexterity" data-model="player">
+     Dexterity represents how agile and nimble the character is.
+     It affects the character's ability to dodge attacks (+{{physical_evasion}}%) and perform precise movements.
+     +{{physical_critical_strike_chance}}% chance to land critical strikes with physical attacks.
+  </div>
+  <div class="popup" id="popup-constitution" data-model="player">
+     Constitution represents the character's endurance and health.
+     It affects the character's ability to resist damage and recover from injuries.
+  </div>
+  <div class="popup" id="popup-intelligence" data-model="player">
+     Intelligence represents the character's mental acuity and knowledge.
+     +{{magical_critical_strike_chance}}% chance to land critical strikes with magical attacks.
+     +{{magical_critical_strike_damage}}% additional damage to critical strikes with magical attacks.
+     It affects the character's ability to learn new skills and cast spells effectively.
+  </div>
+  <div class="popup" id="popup-wisdom" data-model="player">
+     Wisdom represents the character's insight and perception.
+      +{{magical_evasion}}% chance to evade magical attacks.
+      It affects the character's ability to make sound decisions and resist mental attacks.
+  </div>
+  <div class="popup" id="popup-charisma" data-model="player">
+     Charisma represents the character's charm and influence.
+     It affects the character's ability to persuade others and lead effectively.
+  </div>
+</body>
+</rml>

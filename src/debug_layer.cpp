@@ -1,17 +1,31 @@
+#include <spdlog/spdlog.h>
+
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_opengl3.h"
-#include "imgui_stdlib.h"
+#include "ImGuiFileDialog.h"
+#include "CustomFont.cpp"
+
+#include <glm/gtc/type_ptr.hpp>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/packing.hpp>
 
 #include "tr/resource.h"
+#include "tr/tr_framebuffer.h"
+#include "tr/tr_viewport.h"
 #include "core_util.h"
 
 #include "application.h"
 #include "debug_layer.h"
 
-debug_layer::debug_layer(size_t max_messages, size_t max_messages_shown)
-    : m_max_messages(max_messages)
+#include "lines.h"
+
+
+debug_layer::debug_layer(std::string_view name, size_t max_messages, size_t max_messages_shown)
+    : core::layer(name)
+    , m_max_messages(max_messages)
     , m_max_shown(max_messages_shown)
     , m_ringbuffer_sink(std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(m_max_messages))
 {
@@ -50,13 +64,13 @@ debug_layer::debug_layer(size_t max_messages, size_t max_messages_shown)
     font_cfg.FontDataOwnedByAtlas = false;
 
     auto font_data = tr::resource::load("fonts/roboto/Roboto-VariableFont_wdth,wght.ttf");
-    m_debug_font = io.Fonts->AddFontFromMemoryTTF(font_data.data(), font_data.size(), 20.0f, &font_cfg);
+    m_debug_font = io.Fonts->AddFontFromMemoryTTF(font_data.data(), font_data.size(), 16.0f, &font_cfg);
     if(m_debug_font == nullptr) {
         log_throw("Invalid ImGui font");
     }
 
     font_data = tr::resource::load("fonts/0xProto/0xProtoNerdFont-Regular.ttf");
-    m_console_font = io.Fonts->AddFontFromMemoryTTF(font_data.data(), font_data.size(), 16.0f, &font_cfg);
+    m_console_font = io.Fonts->AddFontFromMemoryTTF(font_data.data(), font_data.size(), 12.0f, &font_cfg);
     if(m_console_font == nullptr) {
         log_throw("Invalid ImGui font");
     }
@@ -66,24 +80,115 @@ debug_layer::debug_layer(size_t max_messages, size_t max_messages_shown)
     auto& wnd = core::application::get().getWindow();
     ImGui_ImplSDL3_InitForOpenGL(wnd.getWindow(), wnd.getContext());
     ImGui_ImplOpenGL3_Init(wnd.glsl_version().c_str());
+
+    // tr::color_target_description particle_blend_desc {
+    //     .m_blend_enabled = true,
+    //     .m_src_color_blend_factor = tr::blend_factor::src_alpha,
+    //     .m_dst_color_blend_factor = tr::blend_factor::one,
+
+    //     .m_src_alpha_blend_factor = tr::blend_factor::src_alpha,
+    //     .m_dst_alpha_blend_factor = tr::blend_factor::one,
+
+    //     .m_color_blend_op = tr::blend_op::add,
+    //     .m_alpha_blend_op = tr::blend_op::add,
+    // };
+    // m_particle_blend_ct = gfx.createColorTarget(particle_blend_desc);
+
+    // stuff that needs initialised after imgui is.
+    m_texture_editor.init();
+    m_ps_editor.init();
+    m_planet_editor.init();
+    m_map_generator.init();
+
+    // Initialise various items for ImGuiFileDialog.
+    const float vFontSize = 14;
+    static const ImWchar icons_ranges_3[] = {ICON_MIN_IGFD, ICON_MAX_IGFD, 0};
+    ImFontConfig icons_config_3;
+    icons_config_3.MergeMode  = true;
+    icons_config_3.PixelSnapH = true;
+    auto glyphs = ImGui::GetIO().Fonts->AddFontFromMemoryCompressedBase85TTF(FONT_ICON_BUFFER_NAME_IGFD, vFontSize, &icons_config_3, icons_ranges_3);
+
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByExtention, ".json", ImVec4(1.0f, 1.0f, 0.0f, 0.9f), ICON_IGFD_FILE_PIC, glyphs);
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByExtention, ".toml", ImVec4(0.0f, 0.0f, 1.0f, 0.9f), ICON_IGFD_FILE_PIC, glyphs);
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByExtention, ".tga", ImVec4(1.0f, 0.0f, 1.0f, 0.9f), ICON_IGFD_FILE_PIC, glyphs);
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByExtention, ".png", ImVec4(0.0f, 1.0f, 1.0f, 0.9f), ICON_IGFD_FILE_PIC, glyphs);
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByExtention, ".gif", ImVec4(0.0f, 1.0f, 0.5f, 0.9f), "[GIF]");
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByTypeDir, nullptr, ImVec4(0.5f, 1.0f, 0.9f, 0.9f), ICON_IGFD_FOLDER, glyphs);
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByTypeFile, nullptr, ImVec4(0.2f, 0.9f, 0.2f, 0.9f), ICON_IGFD_FILE, glyphs);
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByTypeDir | IGFD_FileStyleByTypeLink, nullptr, ImVec4(0.8f, 0.8f, 0.8f, 0.8f), ICON_IGFD_FOLDER, glyphs);
+    ImGuiFileDialog::Instance()->SetFileStyle(IGFD_FileStyleByTypeFile | IGFD_FileStyleByTypeLink, nullptr, ImVec4(0.8f, 0.8f, 0.8f, 0.8f), ICON_IGFD_FILE, glyphs);
+
 }
 
-void debug_layer::onEvent(const core::event& evt)
+bool debug_layer::onEvent(const core::event& evt, bool swallowed)
 {
     const SDL_Event* e = static_cast<SDL_Event*>(evt.getEvent());
-
-    ImGui_ImplSDL3_ProcessEvent(e);
 
     if(e->type == SDL_EVENT_KEY_UP) {
         if(e->key.scancode == SDL_SCANCODE_GRAVE) {
             m_show = !m_show;
         }
+    // } else if(e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    //     // If the animation debug window is shown and not paused, we want to capture mouse clicks for camera control.
+    //     if(m_show_animation_debug_window) {
+    //         swallowed = true;
+    //         if(e->button.button == SDL_BUTTON_LEFT) {
+    //             m_mouse_dragging = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN ? true : false;
+    //         } else if(e->button.button == SDL_BUTTON_RIGHT) {
+    //             // XXX Right mouse button down to drag camera around.
+    //         }
+    //     }
+    // } else if(e->type == SDL_EVENT_MOUSE_MOTION) {
+    //     if(m_show_animation_debug_window && m_mouse_dragging) {
+    //         float dx = static_cast<float>(e->motion.xrel);
+    //         float dy = static_cast<float>(e->motion.yrel);
+    //         // Update the animation camera based on mouse movement.
+    //         m_anim_camera.processMouseDrag(dx, dy);
+    //         m_camera_dirty = true;
+    //         swallowed = true;
+    //     } else if(!m_show_animation_debug_window) {
+    //         swallowed = true;
+    //         m_mouse_dragging = false;
+    //     }
     }
+
+    if(m_show && m_ps_editor.shown()) {
+        swallowed = m_ps_editor.onEvent(evt, swallowed);
+    }
+    
+    if(m_show && m_texture_editor.shown()) {
+        swallowed = m_texture_editor.onEvent(evt, swallowed);
+    }
+
+    if(!swallowed && m_show) {
+        ImGui_ImplSDL3_ProcessEvent(e);
+
+        auto& io = ImGui::GetIO();
+        if(io.WantCaptureMouse || io.WantCaptureKeyboard) {
+            return true;
+        }
+   }
+    return swallowed;
 }
 
 void debug_layer::onUpdate(double delta)
 {
-    (void) delta;
+    core::app_message msg;
+    if(core::application::get().pollMessage("debug_layer", msg)) {
+        spdlog::debug("Unprocessed message for debug_layer");
+    }
+
+    if(m_show && m_ps_editor.shown()) {
+        m_ps_editor.onUpdate(static_cast<float>(delta));
+    }
+
+    if(m_show && m_planet_editor.shown()) {
+        m_planet_editor.onUpdate(static_cast<float>(delta));
+    }
+
+    if(m_show && m_map_generator.shown()) {
+        m_map_generator.onUpdate(static_cast<float>(delta));
+    }
 }
 
 void debug_layer::onRender()
@@ -93,49 +198,80 @@ void debug_layer::onRender()
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        ImGui::Begin("Debug Settings");
+        ImGui::Begin("Debug Settings", &m_show);
         ImGuiIO& io = ImGui::GetIO();
         // Render the FBO texture to an imgui window.
         //ImGui::Image(fbo.texture_id(), ImVec2(fbo.widthf(), fbo.heightf()), ImVec2(0.f, 1.f), ImVec2(1.f, 0.f));
         ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
-        static bool show_console = true;
-        ImGui::Checkbox("Show Console", &show_console);
+        ImGui::Checkbox("Show Console", &m_show_console);
+        bool show_particle_editor = m_ps_editor.shown();
+        ImGui::Checkbox("Show Particle System Editor Window", &show_particle_editor);
+        m_ps_editor.setShown(show_particle_editor);
+        ImGui::Checkbox("Show Tile Edit Window", &m_show_tile_edit_window);
+        bool show_texture_editor = m_texture_editor.shown();
+        ImGui::Checkbox("Show Texture Editor Window", &show_texture_editor);
+        m_texture_editor.setShown(show_texture_editor);
+        bool show_planet_editor = m_planet_editor.shown();
+        ImGui::Checkbox("Show Planet Window", &show_planet_editor);
+        m_planet_editor.setShown(show_planet_editor);
+        bool show_mapgen = m_map_generator.shown();
+        ImGui::Checkbox("Show Map Generator", &show_mapgen);
+        m_map_generator.setShown(show_mapgen);
         ImGui::End();
 
-        if(show_console) {
-            if(ImGui::Begin("Console", &show_console)) {
-                // XXX max messages to show etc. filter pattern?
-                const char* const log_filters[] = { "Trace", "Debug", "Info", "Warn", "Error", "Critical", "Off" };
-                const int level = m_ringbuffer_sink->level();
-                static_assert(IM_ARRAYSIZE(log_filters) == spdlog::level::level_enum::n_levels);
+        if(m_show_console) {
+            ImGui::Begin("Console");
+            // XXX max messages to show etc. filter pattern?
+            const char* const log_filters[] = { "Trace", "Debug", "Info", "Warn", "Error", "Critical", "Off" };
+            const int level = m_ringbuffer_sink->level();
+            static_assert(IM_ARRAYSIZE(log_filters) == spdlog::level::level_enum::n_levels);
 
-                if(ImGui::BeginCombo("##LogLevel", log_filters[level], ImGuiComboFlags_None)) {
-                    for(int n = 0; n < IM_ARRAYSIZE(log_filters); n++)
-                    {
-                        bool is_selected = (level == n); 
-                        if(ImGui::Selectable(log_filters[n], is_selected)) {
-                            m_ringbuffer_sink->set_level(spdlog::level::level_enum(n));
-                        }
-                        if(is_selected) {
-                            ImGui::SetItemDefaultFocus();
-                        }
+            if(ImGui::BeginCombo("##LogLevel", log_filters[level], ImGuiComboFlags_None)) {
+                for(int n = 0; n < IM_ARRAYSIZE(log_filters); n++)
+                {
+                    bool is_selected = (level == n); 
+                    if(ImGui::Selectable(log_filters[n], is_selected)) {
+                        m_ringbuffer_sink->set_level(spdlog::level::level_enum(n));
                     }
-                    ImGui::EndCombo();
+                    if(is_selected) {
+                        ImGui::SetItemDefaultFocus();
+                    }
                 }
-                ImGui::BeginChild("Log");
-                ImGui::PushFont(m_console_font);
-                std::vector<std::string> log_messages = m_ringbuffer_sink->last_formatted(m_max_shown);
-                for(const auto& msg : log_messages) {
-                    ImGui::Text("%s", msg.c_str());
-                }
-                // Magic to scroll to the bottom of the list, unless you have manually scrolled it to another position.
-                if(m_scroll_to_bottom && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
-                    ImGui::SetScrollHereY(1.0f);
-                }
-                ImGui::PopFont();
-                ImGui::EndChild();
+                ImGui::EndCombo();
             }
+            ImGui::BeginChild("Log");
+            ImGui::PushFont(m_console_font);
+            std::vector<std::string> log_messages = m_ringbuffer_sink->last_formatted(m_max_shown);
+            for(const auto& msg : log_messages) {
+                ImGui::Text("%s", msg.c_str());
+            }
+            // Magic to scroll to the bottom of the list, unless you have manually scrolled it to another position.
+            if(m_scroll_to_bottom && ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
+                ImGui::SetScrollHereY(1.0f);
+            }
+            ImGui::PopFont();
+            ImGui::EndChild();
             ImGui::End();
+        }
+
+        if(m_show_tile_edit_window) {
+            m_tile_editor.onRender();
+        }
+        
+        if(m_ps_editor.shown()) {
+            m_ps_editor.onRender();
+        }
+
+        if(m_texture_editor.shown()) {
+            m_texture_editor.onRender();
+        }
+
+        if(m_planet_editor.shown()) {
+            m_planet_editor.onRender();
+        }
+
+        if(m_map_generator.shown()) {
+            m_map_generator.onRender();
         }
 
         ImGui::Render();
@@ -160,4 +296,71 @@ debug_layer::~debug_layer()
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
+}
+
+void tile_edit::onRender()
+{
+    bool redraw_tile{ false };
+
+    ImGui::Begin("Tile Editor");
+    // Tile editing controls here
+    if(ImGui::SliderInt("Thickness", &m_thickness, 0, 10)) {
+        redraw_tile = true;
+    }
+    if(ImGui::SliderFloat("Perturbation Chance", &m_perturbation_chance, 0.0f, 1.0f)) {
+        redraw_tile = true;
+    }
+    if(ImGui::SliderInt("Amplitude", &m_amplitude, 0, 10)) {
+        redraw_tile = true;
+    }
+    if(ImGui::SliderInt2("Border", m_border.data(), 0, 10)) {
+        redraw_tile = true;
+    }
+    if(ImGui::ColorEdit4("Color", glm::value_ptr(m_color))) {
+        redraw_tile = true;
+    }
+    if(ImGui::ColorEdit4("A. Color", glm::value_ptr(m_color_a))) {
+        redraw_tile = true;
+    }
+    if(ImGui::ColorEdit4("B. Color", glm::value_ptr(m_color_b))) {
+        redraw_tile = true;
+    }
+    ImGui::End();
+
+    if(redraw_tile || m_tile_texture == nullptr) {
+        lines line;
+        image tile_image;
+        line.setThickness(m_thickness)
+            .setPerturbationChance(m_perturbation_chance)
+            .setAmplitude(m_amplitude)
+            .setBorder(m_border[0], m_border[1])
+            .setColor(m_color)
+            .setColorA(m_color_a)
+            .setColorB(m_color_b)
+            .genTiles(tile_image, 32, 32);
+
+        if(!m_tile_texture) {
+            auto& gfx = core::application::get().getGraphics();
+            m_tile_texture = gfx.createTextureFromMemory(
+                tile_image.getData(), 
+                tile_image.getWidth(), 
+                tile_image.getHeight(), 
+                4, 
+                tr::data_format::UINT8
+            );
+        } else {
+            m_tile_texture->update(0, 0, tile_image.getWidth(), tile_image.getHeight(), tile_image.getData());
+        }
+    }
+
+    // Output Image here.
+    ImGui::SetNextWindowContentSize(ImVec2(m_tile_texture->width<float>() * 2.0f, 0.0f));
+    ImGui::Begin("Tile View", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::Image(
+        (ImTextureID)(uintptr_t)m_tile_texture->id(),
+        ImVec2(m_tile_texture->width<float>() * 2.0f, m_tile_texture->height<float>() * 2.0f),
+        ImVec2(0, 0),
+        ImVec2(1, 1)
+    );
+    ImGui::End();
 }

@@ -1,0 +1,345 @@
+html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+body {
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    font-family: LatoLatin;
+}
+.container {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+}
+.side-panel {
+    width: 20vw;
+    height: 100vh;
+    background: #232f3e;
+    color: #d2b48c;
+    padding: 4px;
+    box-sizing: border-box;
+    font-size: 20pt;
+    font-weight: bold;
+    font-family: Inika;
+}
+.main-section {
+    width: 80vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+.game-area {
+    flex: 1 1 auto;
+    background: #ffffff00;
+    padding: 20px;
+    box-sizing: border-box;
+    color: #ffffff00;
+}
+.bottom-panel {
+    decorator: linear-gradient(135deg, rgba(210, 180, 140, 0.1) 0%, transparent 70%);
+    border-radius: 3px;
+    border-width: 3px;
+    border-color: #d2b48c;
+
+    height: 20vh;
+    width: 80vw;
+    color: #ffe;
+    padding: 5px 10px;
+    box-sizing: border-box;
+    overflow-y: scroll;
+    font-size: 1.5em;
+    font-family: Inika;
+    display: block;
+}
+.log-entry {
+    margin-bottom: 2px;
+    /* word-break: break-all; */
+}
+
+@spritesheet theme
+{
+    /* src: invader.tga;
+	slidertrack-t: 70px 199px 27px 2px;
+	slidertrack-c: 70px 201px 27px 1px;
+	slidertrack-b: 70px 202px 27px 2px;
+
+	sliderbar-t:         56px 152px 23px 23px;
+	sliderbar-c:         56px 175px 23px 1px;
+	sliderbar-b:         56px 176px 23px 22px;
+	sliderbar-hover-t:   80px 152px 23px 23px;
+	sliderbar-hover-c:   80px 175px 23px 1px;
+	sliderbar-hover-b:   80px 176px 23px 22px;
+	sliderbar-active-t: 104px 152px 23px 23px;
+	sliderbar-active-c: 104px 175px 23px 1px;
+	sliderbar-active-b: 104px 176px 23px 22px;
+
+	sliderarrowdec: 0px 152px 27px 24px;
+	sliderarrowdec-hover: 0px 177px 27px 24px;
+	sliderarrowdec-active: 0px 202px 27px 24px;
+
+	sliderarrowinc: 28px 152px 27px 24px;
+	sliderarrowinc-hover: 28px 177px 27px 24px;
+	sliderarrowinc-active: 28px 202px 27px 24px; */
+    src: textures/Complete_UI_Book_Styles_Pack_Full_v1.0/01_TravelBook/Spritesheets/UI_TravelBook_Spritesheet01a.tga;
+	slidertrack-t: 181px 482px 6px 4px;
+	slidertrack-c: 181px 487px 6px 1px;
+	slidertrack-b: 181px 489px 6px 4px;
+
+	sliderbar-t:         36px 485px 8px 4px;
+	sliderbar-c:         36px 488px 8px 1px;
+	sliderbar-b:         36px 488px 8px 4px;
+	sliderbar-hover-t:   148px 485px 8px 4px;
+	sliderbar-hover-c:   148px 488px 8px 1px;
+	sliderbar-hover-b:   148px 488px 8px 4px;
+	sliderbar-active-t:  164px 485px 8px 4px;
+	sliderbar-active-c:  164px 488px 8px 1px;
+	sliderbar-active-b:  164px 488px 8px 4px;
+
+	sliderarrowinc: 52px 502px 8px 5px;
+	sliderarrowinc-hover: 68px 502px 8px 5px;
+	sliderarrowinc-active: 84px 502px 8px 5px;
+
+	sliderarrowdec: 100px 502px 8px 5px;
+	sliderarrowdec-hover: 116px 502px 8px 5px;
+	sliderarrowdec-active: 132px 502px 8px 5px;
+}
+
+scrollbarvertical slidertrack
+{
+	decorator: tiled-vertical( slidertrack-t, slidertrack-c, slidertrack-b );
+}
+
+scrollbarvertical sliderbar
+{
+	width: 8px;
+	decorator: tiled-vertical( sliderbar-t, sliderbar-c, sliderbar-b );
+}
+
+scrollbarvertical sliderarrowdec
+{
+	decorator: image( sliderarrowdec );
+}
+
+scrollbarvertical sliderarrowinc
+{
+	decorator: image( sliderarrowinc )
+}
+
+scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc
+{
+	width: 16dp;
+	height: 10dp;
+}
+
+scrollbarvertical
+{
+	width: 8px;
+}
+
+scrollbarvertical sliderbar:hover
+{
+	decorator: tiled-vertical( sliderbar-hover-t, sliderbar-hover-c, sliderbar-hover-b );
+}
+
+.popup {
+    position: absolute;
+    background-color: #555;
+    color: white;
+    padding: 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    width: 30vw;
+    border-color: #888;
+    padding: 8px 10px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    font-size: 1.75em;
+    font-family: Inika;
+    z-index: 1000;
+}
+
+#hotbar {
+    position: absolute;
+    display: flex;
+    bottom: 21vh;
+    width: 80vh;
+    left: 10vw;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    padding: 5px;
+    z-index: 100;
+}
+
+.hotbar-slot {
+    flex: 1 1 0;
+    width: 60px;
+    height: 60px;
+    border: 3px #d49746;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.9);
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    color: #fff;
+    cursor: pointer;
+}
+
+.hotbar-slot:hover {
+    transform: scale(1.1);
+    border-color: #dfca10;
+    border-width: 3px;
+    backdrop-filter: blur(50px);
+}
+
+@spritesheet spellbook {
+	src: textures/Complete_UI_Book_Styles_Pack_Full_v1.0/01_TravelBook/Spritesheets/UI_TravelBook_Spritesheet01a.tga;
+	spellbook: 32px 32px 224px 160px;
+	spellbook-inner: 80px 80px 128px 64px;
+    page-left: 272px 32px 104px 148px;
+    page-left-inner: 304px 64px 40px 84px;
+    page-right: 400px 32px 104px 148px;
+    page-right-inner: 432px 64px 40px 84px;
+    lb-icon: 224px 720px 16px 16px;
+    rb-icon: 240px 720px 16px 16px;
+
+    sb-title-outer: 32px 208px 224px 32px;
+    sb-title-inner: 59px 220px 170px 12px;
+}
+
+#sb-container {
+    position: absolute;
+    top: 10vh;
+    left: 10vw;
+    width: 50vw;
+    height: 50vh;
+    z-index: 200;
+    font-family: Inika;
+    drag: drag;
+}
+
+#sp-title {
+    position: absolute;
+    top: -48px;
+    left: 16px;
+    padding: 8px;
+    font-size: 24px;
+    color: #333;
+    decorator: ninepatch(sb-title-outer, sb-title-inner);
+}
+
+#spellbook {
+    padding: 16px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0px;
+    decorator: ninepatch(spellbook, spellbook-inner, 200%);
+}
+
+.spellbook-inner {
+    flex: 1 1 0;
+    height: 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 8px;
+    padding: 16px;
+}
+
+#sp-page-count {
+    position: absolute;
+    left: 32px;
+    bottom: 0px;
+    color: #333;
+    font-size: 16px;
+}
+
+#spellbook-inner-left {
+    decorator: ninepatch(page-left, page-left-inner, 200%);
+}
+
+#spellbook-inner-right {
+    decorator: ninepatch(page-right, page-right-inner, 200%);
+}
+
+.spell-icon {
+    flex: 1 1 0;
+    width: 64px;
+    height: 64px;
+    cursor: move;
+	drag: clone;
+    border-color: #000;
+    border-width: 3px;
+}
+
+.sp-spell {
+    width: 64px;
+    height: 64px;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    font-size: 16px;
+    font-weight: bold;
+    color: #333;
+    font-family: Inika;
+}
+
+.sp-popup {
+    position: absolute;
+    top: 100%;
+    left: -100%;
+    width: 192px;
+    padding: 8px;
+    font-size: 14px;
+    text-align: center;
+    z-index: 1000;
+    background-color: #555;
+    color: white;
+    padding: 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    display: none;
+    font-family: Inika;
+    font-size: 14pt;
+}
+
+.spell-icon:hover {
+    transform: scale(1.1);
+    border-color: #dfca10;
+    border-width: 3px;
+    backdrop-filter: blur(50px);
+}
+
+.spell-icon:hover > .sp-popup {
+    display: block;
+}
+
+#sb-controls-prev, #sb-controls-next {
+    position: absolute;
+    top: 0;
+    width: 48px;
+    height: 48px;
+    cursor: pointer;
+}
+
+#sb-controls-prev {
+    decorator: image(lb-icon);
+    left: 0;
+}
+
+#sb-controls-next {
+    decorator: image(rb-icon);
+    right: 0;
+}
+
+.hotbar-slot {
+    drag: clone;
+}
+#hotbar-slot-1 {
+    decorator: image(fireball-icon);
+}

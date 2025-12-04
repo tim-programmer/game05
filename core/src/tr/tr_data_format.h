@@ -22,6 +22,7 @@ namespace tr {
         BGRA,
         MAT4,
         RGBA,
+        ARGB,
     };
 
     enum class primitive
