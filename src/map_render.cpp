@@ -37,8 +37,41 @@ namespace {
         in vec4 vColor;
         out vec4 FragColor;
         uniform sampler2D uTexture;
+        uniform float uTime;
+        
+        // Simple noise function for flickering
+        float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        
+        float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = hash(i);
+            float b = hash(i + vec2(1.0, 0.0));
+            float c = hash(i + vec2(0.0, 1.0));
+            float d = hash(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        
         void main() {
-            FragColor = texture(uTexture, vTexcoord) * vColor;
+            // Create flickering based on time and position
+            float flicker = noise(vTexcoord * 10.0 + uTime * 2.0) * 0.15 + 0.85;
+            
+            // Add color variation for torch effect (orange/yellow tints)
+            float colorShift = noise(vTexcoord * 8.0 + uTime * 1.5) * 0.5 + 0.5;
+            vec3 torchTint = mix(vec3(1.0, 0.6, 0.2), vec3(1.0, 0.9, 0.4), colorShift);
+            
+            // Apply flicker to lit areas only (where vColor is brighter)
+            float brightness = (vColor.r + vColor.g + vColor.b) / 3.0;
+            float flickerAmount = brightness * (flicker - 1.0) + 1.0;
+            
+            // Blend torch tint based on brightness
+            vec3 finalTint = mix(vec3(1.0), torchTint, brightness * 0.3);
+            
+            vec4 texColor = texture(uTexture, vTexcoord);
+            FragColor = texColor * vColor * flickerAmount * vec4(finalTint, 1.0);
         })";
 
     const uint8_t wang_4x12_tile_bits[47] = {
@@ -63,6 +96,27 @@ namespace {
             }
         }
         return default_value;
+    }
+    
+    // Sample visibility at a tile corner by averaging adjacent tiles
+    float sampleVisibilityAtCorner(const rl::dungeon_map* map, int cx, int cy, int map_w, int map_h)
+    {
+        // Average visibility of the 4 tiles that share this corner
+        float total = 0.0f;
+        int count = 0;
+        
+        for(int dy = -1; dy <= 0; ++dy) {
+            for(int dx = -1; dx <= 0; ++dx) {
+                int tx = cx + dx;
+                int ty = cy + dy;
+                if(tx >= 0 && tx < map_w && ty >= 0 && ty < map_h) {
+                    total += map->visibility(tx, ty);
+                    count++;
+                }
+            }
+        }
+        
+        return count > 0 ? (total / count) : 0.0f;
     }
 }
 
@@ -318,10 +372,14 @@ map_layer::map_layer(const nlohmann::json& config)
     m_vto.setPrimitive(tr::primitive::triangles);
 }
 
-void map_layer::onUpdate(float)
+void map_layer::onUpdate(float delta)
 {
+    m_time += delta;
+    
+    m_shader->apply();
+    m_shader->setUniform(m_shader->getUniformId("uTime"), m_time, sizeof(float));
+    
     if(m_update_matrix) {
-        m_shader->apply();
         m_shader->setUniform(m_shader->getUniformId("uProjection"),  m_projection, sizeof(glm::mat4));
         m_shader->setUniform(m_shader->getUniformId("uView"),  m_view, sizeof(glm::mat4));
         m_update_matrix = false;
@@ -419,27 +477,40 @@ void map_layer::build(float scale, const rl::dungeon_map* map, const glm::vec4& 
             const float x1{ (tile_x + 1) * tile_width };
             const float y1{ (tile_y + 1) * tile_height };
 
-            // Get tile visibility
-            // glm::u8vec4 color = map->getRenderInfo({ tile_x, tile_y }).color;
-            const float visibility = map->visibility(tile_x, tile_y);
+            // Get tile visibility (for culling only)
+            const float tile_visibility = map->visibility(tile_x, tile_y);
             
-            // Visibility-based rendering:
-            // visibility == 0.0 = never seen (don't render)
-            // visibility > 0.0 = render at computed visibility (fog-of-war handled by computeVisibility)
-            if(core::are_equal(visibility, 0.0f)) {
-                continue;  // Skip never-seen tiles
+            // Skip never-seen tiles
+            if(core::are_equal(tile_visibility, 0.0f)) {
+                continue;
             }
-            //spdlog::debug("Tile ({} {}): {}", tile_x, tile_y, visibility);
-            const uint8_t vis = static_cast<uint8_t>(std::max(std::min((255.0f * visibility), 255.0f), 0.0f));
-            glm::u8vec4 color{ vis, vis, vis, 255 };
+            
+            // Sample visibility at each corner for smooth interpolation
+            float vis_tl = sampleVisibilityAtCorner(map, tile_x, tile_y, map_w, map_h);         // top-left
+            float vis_tr = sampleVisibilityAtCorner(map, tile_x + 1, tile_y, map_w, map_h);     // top-right
+            float vis_bl = sampleVisibilityAtCorner(map, tile_x, tile_y + 1, map_w, map_h);     // bottom-left
+            float vis_br = sampleVisibilityAtCorner(map, tile_x + 1, tile_y + 1, map_w, map_h); // bottom-right
+            
+            // Convert to color values
+            uint8_t c_tl = static_cast<uint8_t>(glm::clamp(vis_tl * 255.0f, 0.0f, 255.0f));
+            uint8_t c_tr = static_cast<uint8_t>(glm::clamp(vis_tr * 255.0f, 0.0f, 255.0f));
+            uint8_t c_bl = static_cast<uint8_t>(glm::clamp(vis_bl * 255.0f, 0.0f, 255.0f));
+            uint8_t c_br = static_cast<uint8_t>(glm::clamp(vis_br * 255.0f, 0.0f, 255.0f));
+            
+            glm::u8vec4 color_tl{ c_tl, c_tl, c_tl, 255 };
+            glm::u8vec4 color_tr{ c_tr, c_tr, c_tr, 255 };
+            glm::u8vec4 color_bl{ c_bl, c_bl, c_bl, 255 };
+            glm::u8vec4 color_br{ c_br, c_br, c_br, 255 };
 
             auto texcoords = getTileTextureCoords(map, tile_x, tile_y);
-            vertices.emplace_back(vertex_data{ glm::vec2(x0, y1), glm::vec2(texcoords.x, texcoords.w), color });
-            vertices.emplace_back(vertex_data{ glm::vec2(x0, y0), glm::vec2(texcoords.x, texcoords.y), color });
-            vertices.emplace_back(vertex_data{ glm::vec2(x1, y1), glm::vec2(texcoords.z, texcoords.w), color });
-            vertices.emplace_back(vertex_data{ glm::vec2(x0, y0), glm::vec2(texcoords.x, texcoords.y), color });
-            vertices.emplace_back(vertex_data{ glm::vec2(x1, y1), glm::vec2(texcoords.z, texcoords.w), color });
-            vertices.emplace_back(vertex_data{ glm::vec2(x1, y0), glm::vec2(texcoords.z, texcoords.y), color });
+            // Triangle 1: TL, BL, BR
+            vertices.emplace_back(vertex_data{ glm::vec2(x0, y0), glm::vec2(texcoords.x, texcoords.y), color_tl });
+            vertices.emplace_back(vertex_data{ glm::vec2(x0, y1), glm::vec2(texcoords.x, texcoords.w), color_bl });
+            vertices.emplace_back(vertex_data{ glm::vec2(x1, y1), glm::vec2(texcoords.z, texcoords.w), color_br });
+            // Triangle 2: TL, BR, TR
+            vertices.emplace_back(vertex_data{ glm::vec2(x0, y0), glm::vec2(texcoords.x, texcoords.y), color_tl });
+            vertices.emplace_back(vertex_data{ glm::vec2(x1, y1), glm::vec2(texcoords.z, texcoords.w), color_br });
+            vertices.emplace_back(vertex_data{ glm::vec2(x1, y0), glm::vec2(texcoords.z, texcoords.y), color_tr });
 
             // Darken based on visibility
             // color.r = static_cast<uint8_t>(color.r * visibility);

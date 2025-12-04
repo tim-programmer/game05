@@ -492,7 +492,7 @@ namespace tr {
 
             switch(info.type) {
                 case GL_FLOAT:
-                    glUniform1fv(info.location, info.size, std::any_cast<float*>(uniform));
+                    glUniform1f(info.location, std::any_cast<float>(uniform));
                     break;
                 case GL_FLOAT_VEC2:
                     glUniform2fv(info.location, info.size, glm::value_ptr(std::any_cast<glm::vec2>(uniform)));

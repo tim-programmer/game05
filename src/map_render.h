@@ -48,6 +48,7 @@ private:
     size_t m_vertex_count{ 0 };
     bool m_dirty{ true };
     float m_cached_scale{ 1.0f };
+    float m_time{ 0.0f };
 };
 
 class map_render2

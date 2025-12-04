@@ -1,0 +1,48 @@
+#version 430
+
+// Particle struct: must match your CPU-side struct layout!
+struct Particle {
+    vec4 position;  // xyz: position, w: unused
+    vec4 velocity;  // xyz: velocity, w: unused
+    float lifetime; // remaining lifetime (in seconds)
+    float age;      // time since spawn
+    vec4 color;     // rgba
+};
+
+// Particle buffer (SSBO)
+layout(std430, binding = 0) buffer ParticleBuffer {
+    Particle particles[];
+};
+
+uniform float dt;            // Time step
+uniform vec3 gravity;        // Gravity vector
+uniform uint numParticles;   // Total particles
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= numParticles)
+        return;
+
+    Particle p = particles[i];
+
+    if (p.lifetime > 0.0) {
+        // Update age
+        p.age += dt;
+        p.lifetime -= dt;
+        // Integrate velocity
+        p.velocity.xyz += gravity * dt;
+        p.position.xyz += p.velocity.xyz * dt;
+
+        // Fade out
+        float lifeFrac = p.lifetime / max(p.age + p.lifetime, 1e-5);
+        p.color.a = lifeFrac;
+
+        // Kill if dead
+        if (p.lifetime <= 0.0) {
+            p.color.a = 0.0;
+        }
+
+        // Write back updated particle
+        particles[i] = p;
+    }
+}
