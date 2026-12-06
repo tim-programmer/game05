@@ -27,6 +27,8 @@ enum class feature : uint8_t {
     helmet,
     weapon,
     shield,
+    stance,
+    accessory,
     count
 };
 constexpr size_t feature_count = static_cast<size_t>(feature::count);

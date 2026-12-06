@@ -1,9 +1,8 @@
 #include "character.h"
 
 #include <algorithm>
-#include <cmath>
-#include <numbers>
 #include <random>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -17,15 +16,17 @@ constexpr const char* eyes[] = { "Dots", "Almond", "Wide" };
 constexpr const char* brows[] = { "Thin", "Thick", "Arched" };
 constexpr const char* noses[] = { "Button", "Long", "Broad" };
 constexpr const char* mouths[] = { "Smile", "Flat", "Frown" };
-constexpr const char* hairs[] = { "Bald", "Short", "Long", "Ponytail", "Spiky", "Bun" };
+constexpr const char* hairs[] = { "Bald", "Short", "Long", "Ponytail", "Spiky", "Bun", "Curls", "Side braid" };
 constexpr const char* hair_colours[] = { "Black", "Brown", "Auburn", "Blond", "Grey", "White" };
 constexpr const char* beards[] = { "None", "Stubble", "Short", "Long", "Goatee" };
-constexpr const char* clothes[] = { "Tunic", "Robe", "Dress" };
-constexpr const char* cloth_colours[] = { "Red", "Blue", "Green", "Ochre", "Purple", "Grey" };
+constexpr const char* clothes[] = { "Tunic", "Robe", "Dress", "Split coat" };
+constexpr const char* cloth_colours[] = { "Red", "Blue", "Green", "Ochre", "Purple", "Grey", "Teal" };
 constexpr const char* armours[] = { "None", "Leather", "Chain", "Plate" };
-constexpr const char* helmets[] = { "None", "Hood", "Cap", "Helm" };
+constexpr const char* helmets[] = { "None", "Hood", "Cap", "Helm", "Brimmed hat" };
 constexpr const char* weapons[] = { "None", "Sword", "Axe", "Spear", "Staff", "Bow", "Dagger" };
 constexpr const char* shields[] = { "None", "Round", "Kite" };
+constexpr const char* stances[] = { "At ease", "Braced", "Mid-step" };
+constexpr const char* accessories[] = { "None", "Scarf", "Satchel" };
 
 struct feature_info {
     const char* name;
@@ -52,6 +53,8 @@ const feature_info features[] = {
     { "Helmet", helmets },
     { "Weapon", weapons },
     { "Shield", shields },
+    { "Stance", stances },
+    { "Accessory", accessories },
 };
 static_assert(std::size(features) == feature_count);
 
@@ -66,7 +69,7 @@ const glm::vec4 hair_tones[] = {
 };
 const glm::vec4 cloth_tones[] = {
     { 0.68f, 0.30f, 0.26f, 1 }, { 0.32f, 0.42f, 0.63f, 1 }, { 0.36f, 0.53f, 0.33f, 1 },
-    { 0.79f, 0.63f, 0.31f, 1 }, { 0.48f, 0.34f, 0.57f, 1 }, { 0.57f, 0.57f, 0.54f, 1 },
+    { 0.79f, 0.63f, 0.31f, 1 }, { 0.48f, 0.34f, 0.57f, 1 }, { 0.57f, 0.57f, 0.54f, 1 }, { 0.24f, 0.53f, 0.54f, 1 },
 };
 const glm::vec4 leather { 0.56f, 0.39f, 0.23f, 1 };
 const glm::vec4 metal { 0.73f, 0.75f, 0.78f, 1 };
@@ -75,472 +78,486 @@ const glm::vec4 boots { 0.32f, 0.24f, 0.17f, 1 };
 const glm::vec4 eye_white { 0.97f, 0.96f, 0.93f, 1 };
 const glm::vec4 ink_colour { 0.12f, 0.11f, 0.10f, 0.95f };
 
-glm::vec4 darker(glm::vec4 colour, float amount = 0.75f)
+const glm::vec4 brass { 0.86f, 0.66f, 0.34f, 1 };
+const glm::vec4 linen { 0.92f, 0.85f, 0.70f, 1 };
+
+glm::vec4 shade(glm::vec4 colour)
 {
-    return { colour.r * amount, colour.g * amount, colour.b * amount, colour.a };
+    return glm::mix(colour, glm::vec4(0.15f, 0.13f, 0.18f, 1), 0.30f);
 }
 
-std::vector<glm::vec2> mirrored(const std::vector<glm::vec2>& points, float axis)
-{
-    std::vector<glm::vec2> flipped;
-    for (const auto& point : points)
-        flipped.push_back({ 2.0f * axis - point.x, point.y });
-    return flipped;
-}
+// Local drawing coordinates let a boot, hat or prop follow its anchor, including when mirrored.
+struct drawing {
+    image& pixels;
+    pen& nib;
+    glm::vec2 origin;
+    glm::vec2 scale;
 
-/// Draws one character. Geometry is laid out on a 128 x 128 canvas, feet at the bottom, and
-/// scaled to the output size. Each part is filled and outlined, and its ink is committed before
-/// the next part is filled, so later parts (armour, a shield) cover the lines beneath them.
-class artist {
-public:
-    artist(const character_spec& spec, int size)
-        : m_spec(spec)
-        , m_scale(static_cast<float>(size) / 128.0f)
-        , m_image(size, size, glm::u8vec4(0))
+    glm::vec2 at(glm::vec2 point) const { return origin + point * scale; }
+    drawing placed(glm::vec2 point, glm::vec2 stretch = { 1, 1 }) const { return { pixels, nib, at(point), scale * stretch }; }
+
+    std::vector<glm::vec2> path(std::vector<glm::vec2> points) const
     {
-        m_pen.thickness = 1.6f * m_scale;
-        m_pen.amplitude = 0.5f * m_scale;
-        m_pen.frequency = 0.1f / m_scale;
-        m_pen.pressure = 0.3f;
-        m_pen.seed(spec.seed);
-        layout();
+        for (auto& point : points)
+            point = at(point);
+        return points;
     }
 
-    image draw()
+    void shape(const std::vector<glm::vec2>& points, glm::vec4 colour, float outline = 1) const
     {
-        drawHairBack();
-        drawArms();
-        drawLegs();
-        drawClothing();
-        drawArmour();
-        drawHead();
-        drawWeapon();
-        drawShield();
-        flush();
-        return std::move(m_image);
+        pixels.compositeInk(ink_colour);
+        const auto contour = path(points);
+        pixels.fillPolygon(contour, colour);
+        if (outline > 0)
+            nib.polyline(pixels, contour, true, outline);
+    }
+
+    void oval(glm::vec2 centre, glm::vec2 radius, glm::vec4 colour, float outline = 1) const
+    {
+        shape(ellipsePoints(centre, radius), colour, outline);
+    }
+
+    void stroke(const std::vector<glm::vec2>& points, float strength = 1) const { nib.polyline(pixels, path(points), false, strength); }
+    void dot(glm::vec2 point, float radius, float strength = 1) const { nib.dot(pixels, at(point), radius * scale.y, strength); }
+};
+
+// Coordinates are in hundredths of the figure's height, with the crown at y=0 and soles at y=100.
+struct pose {
+    glm::vec2 nearWrist; // Offset from the shoulder on the weapon side (viewer's left).
+    glm::vec2 farWrist;
+    glm::vec2 nearFoot;
+    glm::vec2 farFoot;
+    float headShift;
+};
+
+constexpr pose poses[] = {
+    { { -4, 26 }, { 2, 30 }, { -8, 100 }, { 8, 99 }, -0.5f },
+    { { -10, 18 }, { 7, 22 }, { -15, 100 }, { 12, 100 }, -1.5f },
+    { { -8, 15 }, { 1, 32 }, { -6, 92 }, { 12, 100 }, 2 },
+};
+static_assert(std::size(poses) == std::size(stances));
+
+class artist {
+public:
+    explicit artist(const character_spec& spec)
+        : m_spec(spec)
+        , m_pose(poses[pick(feature::stance)])
+        , m_skin(skin_tones[pick(feature::skin)])
+        , m_hair(hair_tones[pick(feature::hair_colour)])
+        , m_cloth(cloth_tones[pick(feature::cloth_colour)])
+    {
+        const float build = std::array { -2.5f, 0.0f, 3.5f }[pick(feature::build)];
+        m_shoulder = (pick(feature::sex) ? 14.0f : 16.0f) + build;
+        m_waist = (pick(feature::sex) ? 9.0f : 11.0f) + build;
+        m_hip = (pick(feature::sex) ? 14.0f : 12.0f) + build;
+    }
+
+    image draw(int size) const
+    {
+        const float scale = size / 128.0f;
+        const float height = std::array { 91.0f, 100.0f, 108.0f }[pick(feature::height)];
+        image pixels(size, size, glm::u8vec4(0));
+        pen nib;
+        nib.seed(m_spec.seed);
+        nib.thickness = 1.55f * scale;
+        nib.amplitude = 0.75f * scale;
+        nib.frequency = 0.10f / scale;
+        nib.pressure = 0.35f;
+        const drawing body { pixels, nib, glm::vec2(64, 121 - height) * scale, glm::vec2(height * scale / 100) };
+        const float faceWidth = std::array { 0.94f, 1.08f, 1.02f }[pick(feature::face)];
+        const drawing head = body.placed({ m_pose.headShift, 0 }, { faceWidth, 1 });
+        drawHairBack(head);
+        drawLeg(body, 1, m_pose.farFoot);
+        drawLeg(body, -1, m_pose.nearFoot);
+        const glm::vec2 nearHand = glm::vec2(-m_shoulder, 33) + m_pose.nearWrist;
+        const glm::vec2 farHand = glm::vec2(m_shoulder, 33) + m_pose.farWrist;
+        drawArm(body, -1, nearHand);
+        drawArm(body, 1, farHand);
+        head.shape({ { -4, 24 }, { 4, 24 }, { 4, 34 }, { 0, 36 }, { -4, 34 } }, shade(m_skin), 0.75f);
+        drawClothing(body);
+        drawArmour(body);
+        drawAccessory(body);
+        drawHead(head);
+        drawWeapon(body.placed(nearHand), nearHand.y);
+        if (pick(feature::weapon))
+            body.oval(nearHand + glm::vec2(0, 0.5f), { 2.5f, 2.2f }, m_skin, 0.8f);
+        else
+            drawEmptyHand(body.placed(nearHand, { -1, 1 }));
+        if (pick(feature::shield))
+            drawShield(body.placed(farHand + glm::vec2(0, -3)));
+        else
+            drawEmptyHand(body.placed(farHand));
+        pixels.compositeInk(ink_colour);
+        return pixels;
     }
 
 private:
     int pick(feature part) const { return m_spec[part]; }
-    glm::vec2 at(glm::vec2 point) const { return point * m_scale; }
-    std::vector<glm::vec2> at(const std::vector<glm::vec2>& points) const
+
+    void drawEmptyHand(const drawing& hand) const
     {
-        std::vector<glm::vec2> scaled;
-        for (const auto& point : points)
-            scaled.push_back(at(point));
-        return scaled;
+        hand.shape({ { -1.6f, -1 }, { 1.8f, -1 }, { 2.8f, 2 }, { 2, 5.5f }, { 0, 6 },
+                       { -1.6f, 4.5f }, { -2.7f, 2.5f }, { -2.4f, 1 } }, m_skin, 0.8f);
     }
 
-    void flush() { m_image.compositeInk(ink_colour); }
-    void shape(const std::vector<glm::vec2>& points, glm::vec4 colour, float strength = 1.0f)
+    void drawLeg(const drawing& body, float side, glm::vec2 foot) const
     {
-        flush();
-        m_image.fillPolygon(at(points), colour);
-        m_pen.polyline(m_image, at(points), true, strength);
-    }
-    void oval(glm::vec2 centre, glm::vec2 radius, glm::vec4 colour, float strength = 1.0f)
-    {
-        shape(ellipsePoints(centre, radius), colour, strength);
-    }
-    void stroke(const std::vector<glm::vec2>& points, float strength = 1.0f) { m_pen.polyline(m_image, at(points), false, strength); }
-    void line(glm::vec2 from, glm::vec2 to, float strength = 1.0f) { m_pen.line(m_image, at(from), at(to), strength); }
-    void dot(glm::vec2 centre, float radius, float strength = 1.0f) { m_pen.dot(m_image, at(centre), radius * m_scale, strength); }
-
-    void layout()
-    {
-        // Leave headroom above the tallest figure for a bun, spiky hair or a helm.
-        const float height = std::array { 96.0f, 104.0f, 112.0f }[static_cast<size_t>(pick(feature::height))];
-        m_feet = 124.0f;
-        m_top = m_feet - height;
-        m_u = height / 3.6f; // about 3.6 heads tall: big enough heads to read at sprite size
-        m_female = pick(feature::sex) == 1;
-        const float build = std::array { -0.08f, 0.0f, 0.14f }[static_cast<size_t>(pick(feature::build))] * m_u;
-        m_build = build;
-        m_shoulder_w = (m_female ? 0.62f : 0.75f) * m_u + build;
-        m_waist_w = (m_female ? 0.40f : 0.50f) * m_u + build;
-        m_hip_w = (m_female ? 0.62f : 0.55f) * m_u + build;
-        m_head = { 64.0f, m_top + 0.5f * m_u };
-        m_head_r = std::array { glm::vec2 { 0.38f, 0.48f }, glm::vec2 { 0.45f, 0.46f }, glm::vec2 { 0.42f, 0.47f } }[static_cast<size_t>(pick(feature::face))] * m_u;
-        m_shoulder_y = m_top + 1.15f * m_u;
-        m_waist_y = m_top + 2.0f * m_u;
-        m_hip_y = m_top + 2.3f * m_u;
-        m_crotch_y = m_top + 2.5f * m_u;
-        m_knee_y = m_top + 3.0f * m_u;
-        m_hand_y = m_top + 2.35f * m_u;
-        m_hand_x = m_shoulder_w + 0.12f * m_u;
-        m_skin = skin_tones[pick(feature::skin)];
-        m_hair = hair_tones[pick(feature::hair_colour)];
-        m_cloth = cloth_tones[pick(feature::cloth_colour)];
+        const auto leg = body.placed({ 0, 0 }, { side, 1 });
+        const float ankle = foot.x * side;
+        const float knee = (ankle + m_hip) * 0.5f;
+        const auto trousers = pick(feature::clothing) == 2 ? m_skin : shade(m_cloth);
+        leg.shape({ { 1, 61 }, { m_hip, 60 }, { knee + 2, 77 }, { ankle + 2.5f, foot.y - 8 },
+                      { ankle - 3, foot.y - 8 }, { knee - 5, 80 } }, side > 0 ? shade(trousers) : trousers);
+        const auto boot = leg.placed({ ankle, foot.y });
+        const float toe = pick(feature::stance) == 2 && side < 0 ? 2.5f : 0;
+        boot.shape({ { -3.5f, -12 }, { 3.7f, -13 }, { 3, -5 }, { 7, -3 + toe }, { 7.5f, -1 + toe }, { 5.5f, toe }, { -4, 0 } }, boots);
+        boot.stroke({ { -2.8f, -9 }, { 2.6f, -10 } }, 0.6f);
     }
 
-    std::vector<glm::vec2> headOutline() const
+    void drawArm(const drawing& body, float side, glm::vec2 hand) const
     {
-        if (pick(feature::face) != 2)
-            return ellipsePoints(m_head, m_head_r);
-        // Square: a rounded box with a broad jaw.
-        const glm::vec2 c = m_head, r = m_head_r;
-        return { { c.x - r.x, c.y - r.y * 0.6f }, { c.x - r.x * 0.6f, c.y - r.y }, { c.x + r.x * 0.6f, c.y - r.y },
-            { c.x + r.x, c.y - r.y * 0.6f }, { c.x + r.x, c.y + r.y * 0.5f }, { c.x + r.x * 0.6f, c.y + r.y },
-            { c.x - r.x * 0.6f, c.y + r.y }, { c.x - r.x, c.y + r.y * 0.5f } };
-    }
-
-    // Hair that hangs behind the head and shoulders.
-    void drawHairBack()
-    {
-        const int style = pick(feature::hair);
-        if (pick(feature::helmet) == 1 || pick(feature::helmet) == 3)
-            return; // hidden under a hood or helm
-
-        if (style == 2) { // long
-            shape({ { m_head.x - m_head_r.x * 1.12f, m_head.y - m_head_r.y * 0.2f }, { m_head.x + m_head_r.x * 1.12f, m_head.y - m_head_r.y * 0.2f },
-                      { m_head.x + m_head_r.x * 1.2f, m_shoulder_y + 0.35f * m_u }, { m_head.x - m_head_r.x * 1.2f, m_shoulder_y + 0.35f * m_u } },
-                m_hair);
-        } else if (style == 3) { // ponytail, hanging to one side
-            const glm::vec2 root { m_head.x + m_head_r.x * 0.75f, m_head.y - m_head_r.y * 0.4f };
-            shape({ root, { root.x + 0.32f * m_u, root.y + 0.35f * m_u }, { root.x + 0.25f * m_u, root.y + 1.1f * m_u },
-                      { root.x + 0.05f * m_u, root.y + 0.9f * m_u } },
-                m_hair);
-        }
-    }
-
-    void drawArms()
-    {
-        const float arm = 0.2f * m_u + m_build * 0.5f;
-        const std::vector<glm::vec2> left { { 64 - m_shoulder_w, m_shoulder_y }, { 64 - m_shoulder_w + arm, m_shoulder_y + 0.15f * m_u },
-            { 64 - m_hand_x + arm * 0.9f, m_hand_y }, { 64 - m_hand_x, m_hand_y } };
-        const auto sleeveColour = pick(feature::clothing) == 2 ? m_skin : m_cloth; // dresses are sleeveless
-        for (const auto& side : { left, mirrored(left, 64) }) {
-            shape(side, m_skin);
-            // Sleeves: to the elbow on a tunic, to the wrist on a robe.
-            const float reach = pick(feature::clothing) == 1 ? 0.95f : 0.5f;
-            if (pick(feature::clothing) != 2) {
-                const glm::vec2 cuffOuter = glm::mix(side[0], side[3], reach), cuffInner = glm::mix(side[1], side[2], reach);
-                shape({ side[0], side[1], cuffInner, cuffOuter }, sleeveColour);
-            }
-        }
-        for (float sign : { -1.0f, 1.0f })
-            oval({ 64 + sign * (m_hand_x - 0.08f * m_u), m_hand_y + 0.06f * m_u }, glm::vec2(0.11f * m_u), m_skin);
-    }
-
-    void drawLegs()
-    {
+        const auto arm = body.placed({ side * m_shoulder, 33 }, { side, 1 });
+        const glm::vec2 wrist { hand.x * side - m_shoulder, hand.y - 33 };
+        const glm::vec2 elbow { std::max(5.0f, wrist.x + 1.5f), wrist.y * 0.54f };
+        arm.shape({ { -3, 2 }, { 1, 0 }, elbow + glm::vec2(2, 0), wrist + glm::vec2(2, 0),
+                      wrist + glm::vec2(1, 3), wrist + glm::vec2(-2, 2), elbow - glm::vec2(2.5f, 0), { -4, 7 } }, m_skin);
         const int clothing = pick(feature::clothing);
-        if (clothing == 1)
-            return; // a robe reaches the feet
-        const glm::vec4 legColour = clothing == 0 ? darker(m_cloth, 0.7f) : m_skin; // trousers, or bare legs under a dress
-        const std::vector<glm::vec2> left { { 64 - m_hip_w * 0.95f, m_hip_y }, { 64 - 0.03f * m_u, m_crotch_y },
-            { 64 - 0.08f * m_u, m_feet - 0.15f * m_u }, { 64 - 0.34f * m_u - m_build * 0.3f, m_feet - 0.15f * m_u } };
-        for (const auto& side : { left, mirrored(left, 64) })
-            shape(side, legColour);
-        for (float sign : { -1.0f, 1.0f })
-            oval({ 64 + sign * (0.22f * m_u + m_build * 0.15f), m_feet - 0.12f * m_u }, { 0.2f * m_u, 0.11f * m_u }, boots);
+        if (clothing == 2)
+            return;
+        const glm::vec2 cuff = clothing == 0 ? elbow : glm::mix(elbow, wrist, 0.76f);
+        arm.shape({ { -4, 1 }, { 0, -0.5f }, { 3, 2 }, elbow + glm::vec2(2.5f, -1), cuff + glm::vec2(2.8f, 0),
+                      cuff + glm::vec2(-2.8f, 1.5f), { -4, 8 } }, side > 0 ? shade(m_cloth) : m_cloth);
+        arm.stroke({ cuff + glm::vec2(-2, -1), cuff + glm::vec2(2, -2) }, 0.5f);
     }
 
-    void drawClothing()
+    void drawClothing(const drawing& d) const
     {
-        const int clothing = pick(feature::clothing);
-        const glm::vec2 ls { 64 - m_shoulder_w, m_shoulder_y }, rs { 64 + m_shoulder_w, m_shoulder_y };
-        if (clothing == 0) { // tunic to mid-thigh, with a belt
-            const float hem = m_crotch_y + 0.2f * m_u;
-            shape({ ls, rs, { 64 + m_waist_w, m_waist_y }, { 64 + m_hip_w * 1.05f, hem }, { 64 - m_hip_w * 1.05f, hem }, { 64 - m_waist_w, m_waist_y } }, m_cloth);
-            shape({ { 64 - m_waist_w, m_waist_y - 0.06f * m_u }, { 64 + m_waist_w, m_waist_y - 0.06f * m_u },
-                      { 64 + m_waist_w * 1.02f, m_waist_y + 0.08f * m_u }, { 64 - m_waist_w * 1.02f, m_waist_y + 0.08f * m_u } },
-                leather);
-        } else if (clothing == 1) { // robe to the feet, with a rope belt
-            shape({ ls, rs, { 64 + m_waist_w, m_waist_y }, { 64 + m_hip_w * 1.25f, m_feet - 0.05f * m_u },
-                      { 64 - m_hip_w * 1.25f, m_feet - 0.05f * m_u }, { 64 - m_waist_w, m_waist_y } },
-                m_cloth);
-            line({ 64 - m_waist_w, m_waist_y }, { 64 + m_waist_w, m_waist_y }, 0.8f);
-            line({ 64 + m_waist_w * 0.3f, m_waist_y }, { 64 + m_waist_w * 0.45f, m_waist_y + 0.5f * m_u }, 0.7f);
-        } else { // dress: fitted bodice, skirt flaring to the knee
-            const float hem = m_knee_y + 0.1f * m_u;
-            shape({ { ls.x + 0.15f * m_u, ls.y }, { rs.x - 0.15f * m_u, rs.y }, { 64 + m_waist_w, m_waist_y },
-                      { 64 + m_hip_w * 1.45f, hem }, { 64 - m_hip_w * 1.45f, hem }, { 64 - m_waist_w, m_waist_y } },
-                m_cloth);
-            stroke({ { 64 - m_waist_w, m_waist_y }, { 64 + m_waist_w, m_waist_y } }, 0.6f);
+        const int style = pick(feature::clothing);
+        const float hem = std::array { 71.0f, 95.0f, 81.0f, 86.0f }[style];
+        const float width = m_hip + std::array { 2.0f, 5.0f, 7.0f, 4.0f }[style];
+        const float shoulder = m_shoulder - (style == 2 ? 3 : 0);
+        std::vector<glm::vec2> bodice { { -5, 30 }, { 4, 30 }, { shoulder, 33 }, { shoulder - 2, 39 },
+            { m_waist, 53 }, { width, hem - 2 }, { width - 5, hem } };
+        if (style == 3)
+            bodice.insert(bodice.end(), { { 6, hem }, { 1, 58 }, { -6, hem + 1 } });
+        else
+            bodice.push_back({ 2, hem + 1 });
+        bodice.insert(bodice.end(), { { -width, hem - 1 }, { -m_waist, 53 }, { -shoulder, 37 }, { -shoulder, 33 } });
+        d.shape(bodice, m_cloth);
+        // A broad wash on the unlit side leaves room for the ink folds.
+        d.shape({ { shoulder - 2, 37 }, { m_waist, 53 }, { width - 0.8f, hem - 2.5f }, { width - 5, hem - 1 },
+                    { width - 8, hem - 1 }, { m_waist - 4, 55 } }, shade(m_cloth), 0);
+        if (style == 1) { // Crossed robe with a draped sash.
+            d.shape({ { -6, 30 }, { -2, 31 }, { m_waist - 3, 52 }, { m_waist - 6, 54 } }, linen, 0.55f);
+            d.stroke({ { m_waist - 5, 57 }, { 3, 72 }, { -2, hem - 3 } }, 0.45f);
+        } else if (style == 3) { // The coat tails part over the trousers.
+            d.shape({ { -5, 31 }, { 3, 32 }, { 5, 49 }, { 2, 55 }, { -4, 49 } }, linen, 0.65f);
+            d.stroke({ { -8, 32 }, { -11, 39 }, { -6, 40 }, { -7, 43 }, { 0, 51 } }, 0.7f);
+        } else if (style == 2) {
+            d.shape({ { -7, 31 }, { 6, 31 }, { 4, 36 }, { 0, 39 }, { -4, 36 } }, linen, 0.65f);
+            d.stroke({ { -4, 59 }, { -7, 68 }, { -width + 4, hem - 4 } }, 0.45f);
+        } else {
+            d.shape({ { -7, 31 }, { 5, 31 }, { 2, 36 }, { -2, 38 } }, linen, 0.7f);
+            d.stroke({ { -width + 2, hem - 4 }, { -3, hem - 2 }, { 0, hem - 4 } }, 0.55f);
         }
-        // Neckline.
-        stroke({ { 64 - 0.18f * m_u, m_shoulder_y }, { 64, m_shoulder_y + 0.18f * m_u }, { 64 + 0.18f * m_u, m_shoulder_y } }, 0.7f);
+        d.shape({ { -m_waist, 52 }, { m_waist, 50 }, { m_waist, 54 }, { -m_waist, 56 } }, style == 1 ? brass : boots, 0.75f);
+        d.oval({ -2, 53.1f }, { 2, 1.7f }, brass, 0.65f);
+        for (int i = 0; i < 3; ++i)
+            d.stroke({ { width - 8 + i * 2, hem - 3.5f }, { width - 6.5f + i * 2, hem - 6.5f - i } }, 0.38f);
     }
 
-    void drawArmour()
+    void drawAccessory(const drawing& d) const
+    {
+        switch (pick(feature::accessory)) {
+        case 1: {
+            const glm::vec4 scarf = pick(feature::cloth_colour) == 3 ? shade(cloth_tones[1]) : brass;
+            d.shape({ { 5, 32 }, { 11, 32 }, { 17, 36 }, { 24, 35 }, { 21, 38 }, { 24, 40 },
+                        { 16, 39 }, { 11, 35 }, { 8, 35 }, { 12, 42 }, { 8, 40 } }, scarf);
+            d.shape({ { -7, 30 }, { 1, 32 }, { 7, 30 }, { 10, 33 }, { 4, 36 }, { -2, 39 }, { -7, 34 } }, scarf);
+            d.stroke({ { -5, 33 }, { -1, 35 }, { 5, 33 } }, 0.5f);
+            break;
+        }
+        case 2: {
+            d.shape({ { m_shoulder - 4, 32 }, { m_shoulder - 1, 33 }, { -m_hip + 3, 62 }, { -m_hip, 60 } }, boots, 0.8f);
+            const auto bag = d.placed({ -m_hip, 61 });
+            bag.shape({ { -5, -4 }, { 4, -5 }, { 6, 3 }, { 5, 6 }, { -3, 7 }, { -5, 5 } }, leather);
+            bag.shape({ { -6, -4 }, { 4, -6 }, { 5, -2 }, { 2, 1 }, { -3, 2 } }, shade(leather), 0.8f);
+            bag.oval({ 0, 0 }, { 1, 1.3f }, brass, 0.4f);
+            break;
+        }
+        }
+    }
+
+    void drawArmour(const drawing& d) const
     {
         const int armour = pick(feature::armour);
-        if (armour == 0)
+        if (!armour)
             return;
-        const float inset = 0.08f * m_u;
-        const std::vector<glm::vec2> chest { { 64 - m_shoulder_w + inset, m_shoulder_y + inset }, { 64 + m_shoulder_w - inset, m_shoulder_y + inset },
-            { 64 + m_waist_w + inset, m_waist_y }, { 64 + m_hip_w, m_hip_y }, { 64 - m_hip_w, m_hip_y }, { 64 - m_waist_w - inset, m_waist_y } };
-        if (armour == 1) { // leather jerkin with stitching
-            shape(chest, leather);
-            for (float x : { -0.25f, 0.25f })
-                stroke({ { 64 + x * m_u, m_shoulder_y + 0.2f * m_u }, { 64 + x * m_u, m_hip_y - 0.1f * m_u } }, 0.4f);
-        } else if (armour == 2) { // chain shirt: rings as a field of small marks
-            shape(chest, metal);
-            for (float y = m_shoulder_y + 0.25f * m_u; y < m_hip_y - 0.05f * m_u; y += 0.16f * m_u) {
-                for (float x = -m_waist_w * 0.8f; x <= m_waist_w * 0.8f; x += 0.16f * m_u)
-                    dot({ 64 + x, y }, 0.45f, 0.5f);
+        const float w = m_waist + 1;
+        const float s = m_shoulder - 2;
+        const std::vector<glm::vec2> chest { { -s, 34 }, { -7, 31 }, { -4, 35 }, { 2, 36 }, { 7, 31 },
+            { s, 34 }, { s - 2, 42 }, { w, 48 }, { w, 52 }, { 2, 55 }, { -w, 52 }, { -w, 46 }, { -s + 1, 41 } };
+        const auto material = std::array { leather, shade(metal), metal }[armour - 1];
+        d.shape(chest, material);
+        d.shape({ { s - 1, 36 }, { s - 2.5f, 42 }, { w - 0.5f, 48 }, { w - 0.5f, 51.5f }, { 2, 54 },
+                    { 4, 49 }, { w - 3, 44 } }, shade(material), 0);
+        if (armour == 1) {
+            d.shape({ { -s + 1, 34 }, { -s + 4, 32.5f }, { w, 49 }, { w, 52 } }, boots, 0.65f);
+            d.oval({ -2, 41.5f }, { 1.8f, 1.6f }, brass, 0.55f);
+        } else if (armour == 2) {
+            for (int row = 0; row < 3; ++row) {
+                for (int col = -1; col <= 1; ++col) {
+                    const auto ring = d.placed({ col * 5.0f + (row % 2 ? 2 : 0), 39.0f + row * 4 });
+                    ring.stroke({ { -1.6f, 0 }, { 0, 1.5f }, { 1.6f, 0 } }, 0.55f);
+                }
             }
-        } else { // plate: cuirass with a ridge, and pauldrons
-            shape(chest, metal);
-            line({ 64, m_shoulder_y + 0.2f * m_u }, { 64, m_hip_y - 0.05f * m_u }, 0.6f);
-            stroke({ { 64 - m_waist_w, m_waist_y }, { 64, m_waist_y + 0.12f * m_u }, { 64 + m_waist_w, m_waist_y } }, 0.6f);
-            for (float sign : { -1.0f, 1.0f })
-                oval({ 64 + sign * m_shoulder_w * 0.95f, m_shoulder_y + 0.05f * m_u }, { 0.24f * m_u, 0.16f * m_u }, metal);
+        } else {
+            d.shape({ { -s + 2, 35 }, { -8, 34 }, { -5, 38 }, { -w + 2, 41 } }, glm::mix(metal, eye_white, 0.5f), 0);
+            d.stroke({ { 1, 38 }, { 2, 45 }, { 0, 50 }, { -w + 2, 48 } }, 0.65f);
+            d.stroke({ { 2, 45 }, { w - 2, 42 } }, 0.45f);
+            for (float side : { -1.0f, 1.0f }) {
+                const auto shoulder = d.placed({ side * s, 34 }, { side, 1 });
+                shoulder.shape({ { -4, 1 }, { -1, -2 }, { 3, -1 }, { 6, 3 }, { 6, 5 }, { 1, 6 }, { -4, 4 } }, metal);
+            }
         }
     }
 
-    void drawHead()
+    void drawHairBack(const drawing& d) const
     {
-        // Neck, ears, then the face.
-        shape({ { 64 - 0.13f * m_u, m_head.y + m_head_r.y * 0.6f }, { 64 + 0.13f * m_u, m_head.y + m_head_r.y * 0.6f },
-                  { 64 + 0.15f * m_u, m_shoulder_y + 0.05f * m_u }, { 64 - 0.15f * m_u, m_shoulder_y + 0.05f * m_u } },
-            m_skin);
-        if (pick(feature::helmet) == 1)
-            oval(m_head + glm::vec2(0, -0.02f * m_u), m_head_r * 1.28f, m_cloth); // hood, behind the face
-        for (float sign : { -1.0f, 1.0f })
-            oval({ m_head.x + sign * m_head_r.x * 0.98f, m_head.y + 0.03f * m_u }, { 0.08f * m_u, 0.12f * m_u }, m_skin, 0.8f);
-        shape(headOutline(), m_skin);
-        drawFace();
-        drawBeard();
-        drawHairFront();
-        drawHelmet();
+        const int hat = pick(feature::helmet);
+        if (hat == 1) {
+            d.shape({ { -15, 25 }, { -16, 12 }, { -13, 3 }, { -6, -3 }, { 7, -5 }, { 14, 3 }, { 17, 13 },
+                        { 14, 23 }, { 19, 31 }, { 6, 35 }, { -4, 32 }, { -14, 34 } }, shade(m_cloth));
+            return;
+        }
+        if (hat == 3)
+            return;
+        switch (pick(feature::hair)) {
+        case 2: // Long locks break around the shoulders.
+            d.shape({ { -13, 8 }, { 11, 5 }, { 15, 14 }, { 14, 24 }, { 17, 33 }, { 13, 32 }, { 12, 37 },
+                        { 5, 31 }, { -6, 30 }, { -14, 36 }, { -13, 31 }, { -17, 32 }, { -14, 23 } }, shade(m_hair));
+            break;
+        case 3:
+            d.shape({ { 8, 8 }, { 14, 5 }, { 18, 7 }, { 19, 17 }, { 23, 22 }, { 18, 23 }, { 14, 19 }, { 12, 12 } }, m_hair);
+            break;
+        case 7:
+            d.shape({ { 9, 13 }, { 14, 12 }, { 16, 18 }, { 14, 21 }, { 17, 23 }, { 18, 27 }, { 16, 30 },
+                        { 19, 36 }, { 15, 35 }, { 12, 31 }, { 13, 28 }, { 10, 25 }, { 11, 21 }, { 9, 18 } }, m_hair);
+            d.stroke({ { 13, 21 }, { 15.5f, 23 } }, 0.7f);
+            d.stroke({ { 13, 28 }, { 16, 26 } }, 0.7f);
+            break;
+        }
     }
 
-    void drawFace()
+    void drawHead(const drawing& d) const
     {
-        const float eyeY = m_head.y + 0.02f * m_u, eyeX = 0.17f * m_u;
-        for (float sign : { -1.0f, 1.0f }) {
-            const glm::vec2 eye { m_head.x + sign * eyeX, eyeY };
+        const int face = pick(feature::face);
+        const float jaw = std::array { 8.3f, 10.8f, 12.0f }[face];
+        const float chin = std::array { 29.0f, 27.0f, 28.0f }[face];
+        d.oval({ -12, 16 }, { 2.9f, 3.7f }, m_skin, 0.8f);
+        d.oval({ 12, 16.5f }, { 2.8f, 3.5f }, m_skin, 0.8f);
+        d.shape({ { -13, 10 }, { -11, 4 }, { -6, 0.5f }, { 3, 0 }, { 10, 3 }, { 13, 8 }, { 13, 16 },
+                    { jaw, 23 }, { 4, chin - 1 }, { -1, chin }, { -5.5f, chin - 1.5f }, { -jaw, 23 }, { -12.5f, 18 } }, m_skin);
+        d.shape({ { 12.5f, 12 }, { 12.5f, 16 }, { jaw - 0.4f, 22.6f }, { 4, chin - 1.5f }, { -1, chin - 0.5f },
+                    { 4, chin - 4 }, { 8.5f, 21 }, { 10, 17 } }, shade(m_skin), 0);
+        const auto cheek = glm::mix(m_skin, cloth_tones[0], 0.28f);
+        d.shape({ { -10.4f, 17.5f }, { -6.5f, 17.4f }, { -7.5f, 19 }, { -10, 19.5f } }, cheek, 0);
+        d.shape({ { 4, 18 }, { 9, 17 }, { 8, 19.2f }, { 5, 19.5f } }, cheek, 0);
+        drawFace(d);
+        drawBeard(d, jaw, chin);
+        if (!pick(feature::helmet))
+            drawHair(d);
+        else
+            drawHat(d);
+    }
+
+    void drawFace(const drawing& d) const
+    {
+        for (float side : { -1.0f, 1.0f }) {
+            const auto eye = d.placed({ -0.7f + side * 5.4f, 14.8f - side * 0.2f }, { side, 1 });
             switch (pick(feature::eyes)) {
             case 0:
-                dot(eye, 1.1f);
-                break;
-            case 1: // almond, with whites so it reads on any skin
-                shape({ eye + glm::vec2(-0.08f * m_u, 0), eye + glm::vec2(0, -0.04f * m_u), eye + glm::vec2(0.08f * m_u, 0), eye + glm::vec2(0, 0.03f * m_u) }, eye_white, 0.7f);
-                dot(eye, 0.8f);
-                break;
-            default:
-                oval(eye, { 0.07f * m_u, 0.06f * m_u }, eye_white, 0.7f);
-                dot(eye, 0.9f);
-                break;
-            }
-            const float browY = eyeY - 0.11f * m_u;
-            switch (pick(feature::brows)) {
-            case 0:
-                line({ eye.x - 0.07f * m_u, browY }, { eye.x + 0.07f * m_u, browY }, 0.55f);
+                eye.dot({ 0, 0 }, 1.12f);
                 break;
             case 1:
-                line({ eye.x - 0.08f * m_u, browY + 0.01f * m_u }, { eye.x + 0.08f * m_u, browY - 0.01f * m_u }, 1.0f);
-                line({ eye.x - 0.08f * m_u, browY - 0.01f * m_u }, { eye.x + 0.08f * m_u, browY - 0.02f * m_u }, 1.0f);
+                eye.shape({ { -2, 0.3f }, { -0.5f, -1.1f }, { 1, -1.1f }, { 2.3f, -0.2f }, { 0.5f, 0.9f } }, eye_white, 0.55f);
+                eye.dot({ -0.25f, 0 }, 0.85f);
                 break;
-            default:
-                stroke({ { eye.x - 0.08f * m_u, browY + 0.02f * m_u }, { eye.x, browY - 0.03f * m_u }, { eye.x + 0.08f * m_u, browY + 0.02f * m_u } }, 0.6f);
+            case 2:
+                eye.oval({ 0, 0 }, { 1.8f, 1.85f }, eye_white, 0.55f);
+                eye.dot({ -0.2f, 0.2f }, 0.95f);
+                break;
+            }
+            switch (pick(feature::brows)) {
+            case 0:
+                eye.stroke({ { -1.6f, -3.1f }, { 1.9f, -3.7f } }, 0.65f);
+                break;
+            case 1:
+                eye.shape({ { -2, -2.7f }, { -2, -4.2f }, { 1, -4.8f }, { 2.7f, -4 } }, shade(m_hair), 0.55f);
+                break;
+            case 2:
+                eye.stroke({ { -1.7f, -3.4f }, { 0.4f, -4.8f }, { 2.4f, -4.1f } }, 0.7f);
                 break;
             }
         }
-        const glm::vec2 nose { m_head.x, m_head.y + 0.14f * m_u };
         switch (pick(feature::nose)) {
         case 0:
-            stroke({ nose + glm::vec2(-0.03f * m_u, 0), nose + glm::vec2(0, 0.025f * m_u), nose + glm::vec2(0.03f * m_u, 0) }, 0.6f);
+            d.stroke({ { -2.7f, 18.4f }, { -1.7f, 19.3f }, { -0.2f, 19 } }, 0.55f);
             break;
         case 1:
-            stroke({ nose + glm::vec2(0, -0.12f * m_u), nose + glm::vec2(0.02f * m_u, 0.02f * m_u), nose + glm::vec2(-0.03f * m_u, 0.03f * m_u) }, 0.6f);
+            d.stroke({ { -1, 15.2f }, { -2.9f, 19.4f }, { -0.5f, 20 } }, 0.68f);
             break;
-        default:
-            stroke({ nose + glm::vec2(-0.07f * m_u, -0.01f * m_u), nose + glm::vec2(-0.04f * m_u, 0.03f * m_u), nose + glm::vec2(0.04f * m_u, 0.03f * m_u), nose + glm::vec2(0.07f * m_u, -0.01f * m_u) }, 0.6f);
+        case 2:
+            d.stroke({ { -3.8f, 18.6f }, { -2.8f, 19.8f }, { -0.5f, 20 }, { 1, 19 } }, 0.62f);
             break;
         }
-        const glm::vec2 mouth { m_head.x, m_head.y + 0.29f * m_u };
-        const float width = 0.11f * m_u;
-        const float curve = std::array { 0.04f, 0.0f, -0.04f }[static_cast<size_t>(pick(feature::mouth))] * m_u;
-        stroke({ mouth + glm::vec2(-width, -curve * 0.5f), mouth + glm::vec2(0, curve * 0.5f), mouth + glm::vec2(width, -curve * 0.5f) }, 0.7f);
+        const float corners = std::array { -1.2f, 0.0f, 1.2f }[pick(feature::mouth)];
+        d.stroke({ { -4, 22.7f + corners }, { -1.5f, 23 }, { 0, 22.9f }, { 2.5f, 22.4f + corners } }, 0.8f);
     }
 
-    void drawBeard()
+    void drawBeard(const drawing& d, float jaw, float chin) const
     {
-        const glm::vec2 c = m_head, r = m_head_r;
         switch (pick(feature::beard)) {
-        case 1: // stubble
-            for (int speck = 0; speck < 14; ++speck) {
-                const float angle = std::numbers::pi_v<float> * (0.15f + 0.7f * m_pen.unit());
-                const float depth = 0.75f + 0.2f * m_pen.unit();
-                dot(c + glm::vec2(std::cos(angle) * r.x * depth, std::sin(angle) * r.y * depth), 0.4f, 0.6f);
+        case 1:
+            for (float side : { -1.0f, 1.0f }) {
+                const auto cheek = d.placed({ 0, 0 }, { side, 1 });
+                for (int i = 0; i < 5; ++i) {
+                    const float x = 3 + i * 1.4f;
+                    cheek.dot({ x, chin - x * 0.65f - 1.8f - d.nib.unit() * 1.8f }, 0.5f, 0.65f);
+                }
             }
             break;
-        case 2: // short, following the jaw
-            shape({ { c.x - r.x * 0.95f, c.y + 0.05f * m_u }, { c.x - r.x * 0.45f, c.y + 0.24f * m_u }, { c.x + r.x * 0.45f, c.y + 0.24f * m_u },
-                      { c.x + r.x * 0.95f, c.y + 0.05f * m_u }, { c.x + r.x * 0.6f, c.y + r.y * 1.08f }, { c.x - r.x * 0.6f, c.y + r.y * 1.08f } },
-                m_hair);
-            break;
-        case 3: // long, over the chest
-            shape({ { c.x - r.x * 0.95f, c.y + 0.05f * m_u }, { c.x - r.x * 0.45f, c.y + 0.24f * m_u }, { c.x + r.x * 0.45f, c.y + 0.24f * m_u },
-                      { c.x + r.x * 0.95f, c.y + 0.05f * m_u }, { c.x + r.x * 0.5f, c.y + r.y * 1.9f }, { c.x, c.y + r.y * 2.15f },
-                      { c.x - r.x * 0.5f, c.y + r.y * 1.9f } },
-                m_hair);
-            break;
-        case 4: // goatee
-            shape({ { c.x - 0.1f * m_u, c.y + 0.36f * m_u }, { c.x + 0.1f * m_u, c.y + 0.36f * m_u }, { c.x + 0.05f * m_u, c.y + r.y * 1.12f },
-                      { c.x - 0.05f * m_u, c.y + r.y * 1.12f } },
-                m_hair);
-            break;
-        default:
+        case 2:
+        case 3: {
+            const bool longBeard = pick(feature::beard) == 3;
+            const float tip = longBeard ? 41 : chin + 2;
+            d.shape({ { -12, 17 }, { -7, 22 }, { -5, 24 }, { 1, 25 }, { 5, 23 }, { 12, 17 }, { jaw, 26 },
+                        { 6, tip - 4 }, { 5, tip - 1 }, { 2, tip - 2 }, { -1, tip }, { -7, tip - 3 }, { -jaw, 25 } }, m_hair);
+            d.stroke({ { 6, 27 }, { 3, tip - 3 } }, 0.5f);
             break;
         }
-        if (pick(feature::beard) >= 2) // the mouth shows through the beard
-            stroke({ { c.x - 0.09f * m_u, c.y + 0.29f * m_u }, { c.x + 0.09f * m_u, c.y + 0.29f * m_u } }, 0.7f);
+        case 4:
+            d.shape({ { -4, 25 }, { -1, 25.5f }, { 2.7f, 24.8f }, { 2, chin }, { -1, chin + 3 }, { -3.5f, chin } }, m_hair, 0.8f);
+            break;
+        }
     }
 
-    void drawHairFront()
+    void drawHair(const drawing& d) const
     {
-        const int style = pick(feature::hair);
-        if (style == 0 || pick(feature::helmet) >= 2)
-            return; // bald, or covered by a cap or helm
-        const glm::vec2 c = m_head, r = m_head_r;
-        if (style == 4) { // spiky
-            std::vector<glm::vec2> spikes { { c.x - r.x * 1.02f, c.y - r.y * 0.15f } };
-            for (int spike = 0; spike <= 6; ++spike) {
-                const float angle = std::numbers::pi_v<float> * (1.05f + 0.9f * static_cast<float>(spike) / 6.0f);
-                const float length = spike % 2 ? 1.0f : 1.35f;
-                spikes.push_back(c + glm::vec2(std::cos(angle) * r.x * length, std::sin(angle) * r.y * length));
-            }
-            spikes.push_back({ c.x + r.x * 1.02f, c.y - r.y * 0.15f });
-            shape(spikes, m_hair);
+        const int hair = pick(feature::hair);
+        if (!hair)
             return;
+        if (hair == 5) {
+            d.oval({ 7, 0 }, { 6.3f, 6 }, m_hair);
+            d.stroke({ { 5, -3 }, { 9, -2 }, { 10, 0 } }, 0.5f);
         }
-        // A cap of hair over the top of the head with a fringe line.
         std::vector<glm::vec2> cap;
-        for (int step = 0; step <= 12; ++step) {
-            const float angle = std::numbers::pi_v<float> * (1.0f + static_cast<float>(step) / 12.0f);
-            cap.push_back(c + glm::vec2(std::cos(angle) * r.x * 1.06f, std::sin(angle) * r.y * 1.08f));
+        if (hair == 4) {
+            cap = { { -13, 16 }, { -15, 8 }, { -13, 8 }, { -14, 2 }, { -9, 4 }, { -6, -3 }, { -3, 0 },
+                { 2, -6 }, { 3, -2 }, { 11, -4 }, { 10, 0 }, { 16, 1 }, { 13, 5 }, { 15, 9 }, { 12, 15 } };
+        } else if (hair == 6) {
+            cap = { { -13, 18 }, { -16, 16 }, { -15, 12 }, { -17, 9 }, { -16, 5 }, { -13, 4 }, { -13, 1 }, { -9, -2 },
+                { -5, -1 }, { -2, -4 }, { 3, -4 }, { 6, -2 }, { 10, -3 }, { 14, 0 }, { 14, 3 }, { 17, 5 },
+                { 17, 9 }, { 15, 11 }, { 16, 15 }, { 12, 18 } };
+        } else {
+            cap = { { -12.8f, 17 }, { -14, 10 }, { -13, 5 }, { -10, 0.8f }, { -4, -2 }, { 4, -2.5f },
+                { 10, 0 }, { 13.5f, 4.5f }, { 14, 10 }, { 12.2f, 16 } };
         }
-        cap.push_back({ c.x + r.x * 0.7f, c.y - r.y * 0.45f });
-        cap.push_back({ c.x, c.y - r.y * 0.6f });
-        cap.push_back({ c.x - r.x * 0.7f, c.y - r.y * 0.45f });
-        shape(cap, m_hair);
-        if (style == 5) // bun
-            oval({ c.x, c.y - r.y * 1.15f }, glm::vec2(0.2f * m_u), m_hair);
+        if (hair == 3 || hair == 5 || hair == 7)
+            cap.insert(cap.end(), { { 9, 8 }, { 4, 4 }, { -1, 7 }, { -8, 9 }, { -11, 12 } });
+        else
+            cap.insert(cap.end(), { { 8, 8 }, { 5, 6 }, { 0, 10 }, { 0, 7 }, { -7, 11 }, { -6, 8 }, { -11, 12 } });
+        d.shape(cap, m_hair);
+        d.shape({ { -10, 5 }, { -6, 1 }, { 0, -0.2f }, { -3, 1.9f } }, glm::mix(m_hair, linen, 0.35f), 0);
     }
 
-    void drawHelmet()
+    void drawHat(const drawing& d) const
     {
-        const glm::vec2 c = m_head, r = m_head_r;
-        std::vector<glm::vec2> dome;
-        for (int step = 0; step <= 12; ++step) {
-            const float angle = std::numbers::pi_v<float> * (1.0f + static_cast<float>(step) / 12.0f);
-            dome.push_back(c + glm::vec2(std::cos(angle) * r.x * 1.12f, std::sin(angle) * r.y * 1.12f));
-        }
         switch (pick(feature::helmet)) {
-        case 1: // hood: a band framing the face
-            stroke({ { c.x - r.x * 1.05f, c.y + r.y * 0.6f }, { c.x - r.x * 1.1f, c.y - r.y * 0.6f }, { c.x, c.y - r.y * 1.15f },
-                       { c.x + r.x * 1.1f, c.y - r.y * 0.6f }, { c.x + r.x * 1.05f, c.y + r.y * 0.6f } },
-                0.7f);
+        case 1:
+            d.shape({ { -15, 17 }, { -15, 7 }, { -10, -1 }, { 1, -4 }, { 8, -4 }, { 15, 5 }, { 16, 17 },
+                        { 12, 21 }, { 11, 12 }, { 6, 6 }, { -2, 4 }, { -10, 9 } }, m_cloth);
+            d.stroke({ { 5, -1 }, { 10, 3 }, { 12, 7 } }, 0.5f);
             break;
-        case 2: // leather cap
-            dome.push_back({ c.x + r.x * 1.12f, c.y - r.y * 0.25f });
-            dome.push_back({ c.x - r.x * 1.12f, c.y - r.y * 0.25f });
-            shape(dome, leather);
+        case 2:
+            d.shape({ { -14, 11 }, { -14, 6 }, { -10, 1 }, { -1, -2 }, { 8, -1.5f }, { 13, 2 },
+                        { 15, 8 }, { 12, 10 }, { 5, 7 }, { -4, 7 } }, leather);
+            d.shape({ { -16, 10 }, { -6, 6 }, { 6, 5.5f }, { 11, 8 }, { -3, 9 }, { -13, 12 } }, boots, 0.8f);
             break;
-        case 3: // metal helm with a nasal guard
-            dome.push_back({ c.x + r.x * 1.12f, c.y - r.y * 0.1f });
-            dome.push_back({ c.x - r.x * 1.12f, c.y - r.y * 0.1f });
-            shape(dome, metal);
-            shape({ { c.x - 0.04f * m_u, c.y - r.y * 0.12f }, { c.x + 0.04f * m_u, c.y - r.y * 0.12f },
-                      { c.x + 0.03f * m_u, c.y + 0.12f * m_u }, { c.x - 0.03f * m_u, c.y + 0.12f * m_u } },
-                metal, 0.8f);
+        case 3:
+            d.shape({ { -14, 11 }, { -13, 4 }, { -9, 0 }, { -1, -4 }, { 7, -2 }, { 12, 2 }, { 14, 8 },
+                        { 13, 19 }, { 9, 21 }, { 9, 12 }, { 2, 10 }, { 0, 16 }, { -2, 15 }, { -2, 10 }, { -10, 11 } }, metal);
+            d.stroke({ { -11, 7 }, { -2, 5.5f }, { 7, 7 }, { 12, 10 } }, 0.65f);
+            d.stroke({ { -1, -2 }, { -2, 3 } }, 0.45f);
             break;
-        default:
+        case 4:
+            d.shape({ { -11, 7 }, { -8, -4 }, { -4, -6 }, { 2, -4 }, { 7, -5 }, { 11, 7 } }, m_cloth);
+            d.shape({ { -20, 10 }, { -16, 7 }, { -6, 5 }, { 8, 4 }, { 16, 2 }, { 18, 3 }, { 14, 8 }, { 4, 10 }, { -11, 11 } }, shade(m_cloth));
             break;
         }
     }
 
-    // The weapon is held in the character's right hand, on the viewer's left.
-    void drawWeapon()
+    void drawWeapon(const drawing& d, float handY) const
     {
-        const glm::vec2 hand { 64 - (m_hand_x - 0.08f * m_u), m_hand_y + 0.06f * m_u };
-        const float u = m_u;
         switch (pick(feature::weapon)) {
-        case 1: // sword, point up
-            shape({ { hand.x - 0.05f * u, hand.y - 0.15f * u }, { hand.x + 0.05f * u, hand.y - 0.15f * u },
-                      { hand.x + 0.05f * u, hand.y - 1.35f * u }, { hand.x, hand.y - 1.5f * u }, { hand.x - 0.05f * u, hand.y - 1.35f * u } },
-                metal);
-            shape({ { hand.x - 0.2f * u, hand.y - 0.2f * u }, { hand.x + 0.2f * u, hand.y - 0.2f * u },
-                      { hand.x + 0.2f * u, hand.y - 0.12f * u }, { hand.x - 0.2f * u, hand.y - 0.12f * u } },
-                wood);
+        case 1:
+        case 6: {
+            const float length = pick(feature::weapon) == 1 ? 39 : 16;
+            d.shape({ { -2.5f, -5 }, { -0.6f - length * 0.24f, -length + 5 }, { -length * 0.26f, -length },
+                        { 3.2f - length * 0.24f, -length + 4 }, { 1.2f, -5 } }, metal);
+            d.stroke({ { -1, -6 }, { 1.2f, 4 } });
+            d.shape({ { -6, -4.5f }, { 3.9f, -7 }, { 4.5f, -5.5f }, { -5, -3 } }, brass, 0.8f);
             break;
-        case 2: // axe
-            shape({ { hand.x - 0.03f * u, hand.y + 0.2f * u }, { hand.x + 0.03f * u, hand.y + 0.2f * u },
-                      { hand.x + 0.03f * u, hand.y - 1.05f * u }, { hand.x - 0.03f * u, hand.y - 1.05f * u } },
-                wood);
-            shape({ { hand.x - 0.03f * u, hand.y - 0.95f * u }, { hand.x - 0.4f * u, hand.y - 1.15f * u },
-                      { hand.x - 0.45f * u, hand.y - 0.7f * u }, { hand.x - 0.03f * u, hand.y - 0.8f * u } },
-                metal);
+        }
+        case 2:
+            d.shape({ { 0, 5 }, { -6, -26 }, { -3.7f, -27 }, { 2, 4 } }, wood);
+            d.shape({ { -5, -23 }, { -12, -27 }, { -15, -26 }, { -15, -21 }, { -12, -16 },
+                        { -9, -18.5f }, { -4, -19 }, { -2, -20 }, { -2, -23 } }, metal);
             break;
-        case 3: // spear, from the feet to above the head
-        case 4: { // staff with a knob
-            const float top = std::max(4.0f, m_top + 0.1f * u);
-            shape({ { hand.x - 0.03f * u, m_feet - 0.05f * u }, { hand.x + 0.03f * u, m_feet - 0.05f * u },
-                      { hand.x + 0.03f * u, top + 0.3f * u }, { hand.x - 0.03f * u, top + 0.3f * u } },
-                wood);
+        case 3:
+        case 4: {
+            const float tip = 3 - handY;
+            const float heel = 98 - handY;
+            d.shape({ { 2, heel }, { 0.3f, heel }, { -3, tip + 5 }, { -0.8f, tip + 4 } }, wood);
             if (pick(feature::weapon) == 3)
-                shape({ { hand.x - 0.08f * u, top + 0.32f * u }, { hand.x + 0.08f * u, top + 0.32f * u }, { hand.x, top } }, metal);
-            else
-                oval({ hand.x, top + 0.2f * u }, glm::vec2(0.12f * u), wood);
-            break;
-        }
-        case 5: { // bow, held upright, bulging outwards
-            std::vector<glm::vec2> arc;
-            for (int step = 0; step <= 10; ++step) {
-                const float t = static_cast<float>(step) / 10.0f;
-                arc.push_back({ hand.x - 0.35f * u * std::sin(std::numbers::pi_v<float> * t), hand.y - 0.9f * u + 1.8f * u * t });
+                d.shape({ { -4.4f, tip + 5 }, { -3.5f, tip - 6 }, { 0.8f, tip + 2 }, { -1.5f, tip + 7 } }, metal);
+            else {
+                d.shape({ { -3, tip + 7 }, { -5.5f, tip + 1 }, { -4, tip - 3 }, { -1, tip - 4 },
+                            { 1, tip - 2 }, { -2, tip - 1 }, { -1, tip + 2 }, { 2, tip }, { 1, tip + 4 } }, wood);
+                d.dot({ -1, tip + 5 }, 1, 0.6f);
             }
-            stroke(arc, 1.2f);
-            line(arc.front(), arc.back(), 0.45f);
             break;
         }
-        case 6: // dagger
-            shape({ { hand.x - 0.04f * u, hand.y - 0.12f * u }, { hand.x + 0.04f * u, hand.y - 0.12f * u },
-                      { hand.x, hand.y - 0.6f * u } },
-                metal);
-            line({ hand.x - 0.12f * u, hand.y - 0.12f * u }, { hand.x + 0.12f * u, hand.y - 0.12f * u }, 0.9f);
-            break;
-        default:
+        case 5:
+            d.shape({ { 6, -24 }, { 1, -17 }, { -2.4f, -7 }, { -1.3f, 4 }, { 3, 15 }, { 8, 21 },
+                        { 4.5f, 12 }, { 1, 3 }, { 0, -7 }, { 2.8f, -16 } }, wood, 0.9f);
+            d.stroke({ { 6, -24 }, { 8, 21 } }, 0.55f);
             break;
         }
     }
 
-    // The shield is on the character's left arm, on the viewer's right.
-    void drawShield()
+    void drawShield(const drawing& d) const
     {
-        const glm::vec2 hand { 64 + (m_hand_x - 0.08f * m_u), m_hand_y - 0.2f * m_u };
         switch (pick(feature::shield)) {
-        case 1: // round, wooden with a boss
-            oval(hand, glm::vec2(0.42f * m_u), wood);
-            oval(hand, glm::vec2(0.1f * m_u), metal);
+        case 1:
+            d.oval({ 0, 0 }, { 11.5f, 12.5f }, shade(metal));
+            d.oval({ 0, 0 }, { 9.6f, 10.5f }, wood, 0.7f);
+            d.stroke({ { -4, -8 }, { -5, 7.5f } }, 0.5f);
+            d.stroke({ { 5, -7.7f }, { 4, 8 } }, 0.5f);
+            d.oval({ 0, 0 }, { 3.3f, 3.6f }, brass);
             break;
-        case 2: // kite, painted in the cloth colour with a metal rim
-            shape({ { hand.x - 0.38f * m_u, hand.y - 0.45f * m_u }, { hand.x + 0.38f * m_u, hand.y - 0.45f * m_u },
-                      { hand.x + 0.32f * m_u, hand.y + 0.25f * m_u }, { hand.x, hand.y + 0.85f * m_u }, { hand.x - 0.32f * m_u, hand.y + 0.25f * m_u } },
-                m_cloth);
-            line({ hand.x, hand.y - 0.45f * m_u }, { hand.x, hand.y + 0.85f * m_u }, 0.6f);
-            break;
-        default:
+        case 2:
+            d.shape({ { -10, -11 }, { -2, -13 }, { 10, -11 }, { 9, 0 }, { 6, 8 }, { 1, 16 }, { -5, 10 }, { -9, 2 } }, m_cloth);
+            d.shape({ { -8, -8 }, { -2, -10 }, { 8, -8 }, { 7, -4 }, { -2, -6 }, { -8, -4 } }, linen, 0.55f);
+            d.stroke({ { -1, -4 }, { 0, 11 } }, 0.5f);
             break;
         }
     }
 
     const character_spec& m_spec;
-    float m_scale;
-    image m_image;
-    pen m_pen;
-
-    float m_feet { 0 }, m_top { 0 }, m_u { 0 }, m_build { 0 };
-    bool m_female { false };
-    float m_shoulder_w { 0 }, m_waist_w { 0 }, m_hip_w { 0 };
-    float m_shoulder_y { 0 }, m_waist_y { 0 }, m_hip_y { 0 }, m_crotch_y { 0 }, m_knee_y { 0 };
-    float m_hand_x { 0 }, m_hand_y { 0 };
-    glm::vec2 m_head { 0 }, m_head_r { 0 };
-    glm::vec4 m_skin { 1 }, m_hair { 1 }, m_cloth { 1 };
+    const pose& m_pose;
+    glm::vec4 m_skin, m_hair, m_cloth;
+    float m_shoulder, m_waist, m_hip;
 };
 
 }
@@ -569,6 +586,9 @@ character_spec character_spec::random(uint32_t seed)
     spec.seed = seed;
     for (size_t part = 0; part < feature_count; ++part)
         spec.set(static_cast<feature>(part), static_cast<int>(rng() % featureOptions(static_cast<feature>(part)).size()));
+    // Leave room in a lineup for travellers whose hair and clothing are both visible.
+    if (rng() % 3 == 0)
+        spec.set(feature::helmet, 0).set(feature::armour, 0);
     if (spec[feature::sex] == 1)
         spec.set(feature::beard, 0);
     // Spears, staves and bows need both hands.
@@ -579,5 +599,5 @@ character_spec character_spec::random(uint32_t seed)
 
 image drawCharacter(const character_spec& spec, int size)
 {
-    return artist(spec, size).draw();
+    return artist(spec).draw(size);
 }

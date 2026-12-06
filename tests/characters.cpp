@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <utility>
 #include <vector>
 
 #include "character.h"
@@ -82,9 +83,39 @@ TEST(Characters, EveryOptionChangesTheDrawing)
     }
 }
 
+TEST(Characters, EmptyHandsShowSkinBeyondBothWrists)
+{
+    auto spec = plainCharacter();
+    spec.set(feature::height, 1).set(feature::stance, 1);
+    const auto pale = drawCharacter(spec);
+    const auto dark = drawCharacter(spec.set(feature::skin, 5));
+
+    // Sample each palm just below the end of the braced forearm.
+    EXPECT_NE(pale.getPixel(40, 76), dark.getPixel(40, 76));
+    EXPECT_NE(pale.getPixel(84, 80), dark.getPixel(84, 80));
+}
+
+TEST(Characters, StancesHaveDistinctLegSilhouettesAtSpriteSize)
+{
+    std::vector<image> stances;
+    auto spec = plainCharacter();
+    for (size_t stance = 0; stance < featureOptions(feature::stance).size(); ++stance) {
+        auto figure = drawCharacter(spec.set(feature::stance, static_cast<int>(stance)), 64);
+        for (const auto& previous : stances) {
+            int changed = 0;
+            for (int y = 48; y < 64; ++y) {
+                for (int x = 0; x < 64; ++x)
+                    changed += (figure.getPixel(x, y).a >= 128) != (previous.getPixel(x, y).a >= 128);
+            }
+            EXPECT_GT(changed, 15) << featureOptions(feature::stance)[stance];
+        }
+        stances.push_back(std::move(figure));
+    }
+}
+
 TEST(Characters, InkStaysInsideATransparentFrame)
 {
-    for (int size : { 64, 128, 256 }) {
+    for (int size : { 32, 64, 128, 256 }) {
         for (uint32_t seed = 1; seed <= 60; ++seed) {
             const auto figure = drawCharacter(character_spec::random(seed), size);
             ASSERT_TRUE(frameIsTransparent(figure)) << "size " << size << ", seed " << seed;
