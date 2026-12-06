@@ -23,12 +23,11 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
 
 ## P1 – Architecture
 
-- [ ] **Split up `game_layer`.** Its constructor is about 450 lines (`src/game_layer.cpp:431-883`).
-  - [ ] Move the mob-prefab loop (`:525-639`) and `createEntityFromPrefab` into `src/rl/` so the gameplay
-        tests can cover them. It keeps taking the JSON that `src/wren_prefabs.*` already produces.
-  - [ ] Move turn system registration into `rl::registerTurnSystems(...)` so the order turns resolve in can
-        be tested. The order is: player action → combat and over-time effects → AI → movement.
-- [ ] **Improve the mob AI** (`game_layer.cpp:785-809`).
+- [x] **Split up `game_layer`.** `game_layer.cpp` went from 1274 to 967 lines.
+  - [x] Mob prefab loading and spawning live in `src/rl/prefabs.*` and are tested.
+  - [x] `rl::registerTurnSystems(...)` in `src/rl/turn_systems.*` owns combat, over-time effects, waking the AI,
+        AI choice and movement. It reports back through `rl::turn_hooks`, and a test covers a full turn.
+- [ ] **Improve the mob AI** (the `ActionSystem` in `src/rl/turn_systems.cpp`).
   - [ ] Check line of sight instead of Manhattan distance only, so mobs stop noticing the player through walls.
   - [ ] When the main direction is blocked, try the other axis so mobs don't get stuck.
   - [ ] Add tests for the stop conditions and the no-progress case.

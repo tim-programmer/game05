@@ -91,6 +91,8 @@ add_library(rl STATIC
     src/rl/rl_map.cpp
     src/rl/damage_type.cpp
     src/rl/items.cpp
+    src/rl/prefabs.cpp
+    src/rl/turn_systems.cpp
     src/rl/components/stats.cpp
     src/rng.cpp
     src/dice.cpp

@@ -6,7 +6,9 @@
 #include <core_util.h>
 #include <tr/resource.h>
 
+#include "rl/prefabs.h"
 #include "rl/rl_map.h"
+#include "rl/turn_systems.h"
 
 #include "application.h"
 #include "tr/tr_camera.h"
@@ -17,35 +19,14 @@
 #include "rng.h"
 #include "dice.h"
 
+#include "components/actor.h"
 #include "components/harmable.h"
 #include "components/inventory.h"
 #include "components/mana.h"
 #include "components/stamina.h"
 #include "components/stats.h"
 
-/// Player tag component.
-struct player_controlled{ };
-
-/// AI controlled tag component.
-struct ai_controlled{ };
-
-using rl::action_intent;
-using rl::allegiance;
 using rl::location;
-using rl::over_time_effect;
-
-struct direction_intent
-{
-    int x;
-    int y;
-};
-
-struct perceptive
-{
-    int sight_radius;
-    int max_sight_radius;
-    int hearing_radius;
-};
 
 struct collectible
 {
@@ -65,12 +46,6 @@ struct regeneration
     int health_amount;
     int mana_amount;
     int stamina_amount;
-};
-
-struct lootable 
-{
-    uint64_t amount;
-    uint32_t experience;
 };
 
 struct renderable
@@ -135,113 +110,11 @@ glm::vec3 game_layer::mapToScreenCoords(const rl::map_location& loc)
     return screen_pos;
 }
 
-int GetDiceValue(const nlohmann::json& j)
-{
-    if(j.is_number_integer()) {
-        return j.get<int>();
-    } else if(j.is_string()) {
-        return dice::roll(j.get<std::string_view>());
-    } else {
-        log_throw("Invalid dice value in JSON: must be integer or dice string.");
-    }
-}
-
-void game_layer::applyHealthChange(flecs::entity entity, harmable& target, int amount, const std::string& message)
-{
-    if (target.cur_hp <= 0)
-        return;
-    if (amount > 0 && target.invulnerable)
-        return;
-
-    target.cur_hp = std::min(target.max_hp, target.cur_hp - amount);
-    if (!message.empty())
-        core::application::get().postMessage({ "ui_layer", message });
-    m_ui_update = true;
-    if (target.cur_hp > 0)
-        return;
-
-    const std::string_view entityName = entity.has<stats>() ? std::string_view(entity.get<stats>().name) : std::string_view("Entity");
-    core::application::get().postMessage({ "ui_layer", fmt::format("{} is killed.", entityName) });
-    if (auto* render = entity.try_get_mut<renderable>(); render && render->sprite) {
-        m_animated_sprite_renderer.destroyInstance(render->sprite);
-        render->sprite = nullptr;
-    }
-    entity.destruct();
-}
-
 void game_layer::updatePlayerVisibility()
 {
-    const auto& tile = m_player.get<location>().cur_loc;
-    const auto& sight = m_player.get<perceptive>();
-    const int lightRadius = rl::equipmentLightRadius(m_player.get<inventory>());
-    m_map1->computeVisibility(tile.x, tile.y, std::max(sight.sight_radius, lightRadius),
-        std::max(sight.max_sight_radius, lightRadius));
+    rl::updateVisibility(*m_map1, m_player);
     if (m_mr)
         m_mr->markDirty();
-}
-
-void game_layer::combatSystem3(flecs::entity e, harmable& target_health, combat_intent& intent)
-{
-    for (const auto& attack : intent.attacks) {
-        if (!e.is_alive() || target_health.cur_hp <= 0)
-            break;
-        if (!attack.attacker.is_alive() || !attack.ability)
-            continue;
-
-        std::string attack_type_str;
-        switch (attack.ability->dmg_type) {
-        case rl::damage_type::none:
-            spdlog::warn("Ability '{}' has no damage type; skipping attack.", attack.ability->name);
-            continue;
-        case rl::damage_type::physical:
-            attack_type_str = "hits";
-            break;
-        case rl::damage_type::arcane:
-        case rl::damage_type::fire:
-        case rl::damage_type::ice:
-        case rl::damage_type::lightning:
-            attack_type_str = fmt::format("casts {}", attack.ability->name);
-            break;
-        case rl::damage_type::poison:
-            attack_type_str = "poisons";
-            break;
-        case rl::damage_type::healing:
-            attack_type_str = "heals";
-            break;
-        case rl::damage_type::slashing:
-            attack_type_str = "slashes";
-            break;
-        case rl::damage_type::piercing:
-            attack_type_str = "pierces";
-            break;
-        case rl::damage_type::blunt:
-            attack_type_str = "bludgeons";
-            break;
-        }
-
-        const bool isHealing = (attack.ability->dmg_type == rl::damage_type::healing);
-        const int amount = isHealing ? -attack.result.damage : attack.result.damage;
-
-        if (amount > 0 && !target_health.invulnerable) {
-            if (!e.has<hurt_animation>()) {
-                e.add<hurt_animation>();
-                if (auto* rend = e.try_get_mut<renderable>(); rend && rend->sprite)
-                    rend->sprite->setAnimation("hurt");
-            } else {
-                e.get_mut<hurt_animation>().timer = 0.0f;
-            }
-        }
-
-        const std::string_view attackerName = attack.attacker.has<stats>() ? std::string_view(attack.attacker.get<stats>().name) : std::string_view("Attacker");
-        const std::string_view targetName = e.has<stats>() ? std::string_view(e.get<stats>().name) : std::string_view("Target");
-        const std::string damage_msg = fmt::format("{} {} on {} for {} {}.",
-            attackerName, attack_type_str, targetName, attack.result.damage, isHealing ? "healing" : "damage");
-
-        applyHealthChange(e, target_health, amount, damage_msg);
-    }
-
-    if (e.is_alive())
-        e.remove<combat_intent>();
 }
 
 // void game_layer::movementSystem(flecs::iter& it)
@@ -419,15 +292,6 @@ void game_layer::loadComponents(const nlohmann::json& j)
     }
 }
 
-flecs::entity game_layer::createEntityFromPrefab(const std::string& prefab_name)
-{
-    auto it = m_prefabs.find(prefab_name);
-    if(it == m_prefabs.end()) {
-        log_throw("Prefab entity {} not found!", prefab_name);
-    }
-    return m_world.entity().is_a(it->second);
-}
-
 game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     : core::layer(name)
     , m_game_data(game_data)
@@ -521,121 +385,11 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     if(!m_game_data.contains("mobs")) {
         log_throw("No mobs defined in game data!");
     }
-    // Iterate over all defined mobs and create prefab entities.
-    for(const auto& [name, data] : m_game_data["mobs"].items()) {
-        if(!data.contains("tags")) {
-            log_throw("Mob {} has no tags defined!", name);
-        }
-
-        const auto& tags = data.at("tags");
-        const auto attributes = tags.value("stats", nlohmann::json::object());
-        const auto senses = tags.value("perceptive", nlohmann::json::object());
-        const int health_value = GetDiceValue(tags.value("harmable", nlohmann::json(1)));
-        const int stam_value = GetDiceValue(tags.value("stamina", nlohmann::json(0)));
-        const int mana_value = GetDiceValue(tags.value("mana", nlohmann::json(0)));
-
-        // XXX process iventory items here.
-
-        std::vector<rl::item> items;
-        if(tags.contains("inventory")) {
-            for(const auto& item_entry : tags["inventory"]) {
-                const std::string item_name{ item_entry.value("item", "") };
-                const int quantity{ item_entry.value("quantity", 1) };
-                const bool equipped{ item_entry.value("equipped", false) };
-                if(item_name.empty()) {
-                    log_throw("Mob {} has an inventory item with no name!", name);
-                }
-                spdlog::info("Mob {} has inventory item: {} x{}", name, item_name, quantity);
-                // XXX actually add the item to the mob's inventory.
-                items.emplace_back(m_items.getItem(item_name));
-                items.back().quantity = quantity;
-                items.back().equipped = equipped;
-            }
-        }
-
-        auto mob_entity = m_world.prefab()
-            .set<harmable>({ health_value, health_value })
-            .set<mana>({ mana_value, mana_value })
-            .set<stamina>({ stam_value, stam_value })
-            .set<inventory>({ items })
-            .add<ai_controlled>()
-            .set<stats>({
-                name,
-                2.0f,
-                attributes.value("strength", 10),
-                attributes.value("dexterity", 10),
-                attributes.value("constitution", 10),
-                attributes.value("intelligence", 10),
-                attributes.value("wisdom", 10),
-                attributes.value("charisma", 10),
-                attributes.value("experience", 0),
-                attributes.value("movement_speed", 1.0f),
-                attributes.value("race", std::string{}),
-            })
-            .set<perceptive>({
-                senses.value("sight_range", 3),
-                senses.value("max_sight_radius", 5),
-                senses.value("hearing_range", 3),
-            })
-        ;
-        mob_entity.set_name(name.c_str());
-
-        // Set allegiance based on tags. N.B. hostile is the default for anything not specified.
-        allegiance groups;
-        if(tags.contains("friendly")) {
-            if(!tags["friendly"].is_array()) {
-                log_throw("Mob {} friendly tag is not an array!", name);
-            }
-            for(auto& item : tags["friendly"].items()) {
-                groups.reactions.emplace(std::make_pair(item.value(), allegiance::reaction::friendly));
-            }
-        }
-        if(tags.contains("neutral")) {
-            if(!tags["neutral"].is_array()) {
-                log_throw("Mob {} neutral tag is not an array!", name);
-            }
-            for(auto& item : tags["neutral"].items()) {
-                groups.reactions.emplace(std::make_pair(item.value(), allegiance::reaction::neutral));
-            }
-        }
-        if(tags.contains("hostile")) {
-            if(!tags["hostile"].is_array()) {
-                log_throw("Mob {} hostile tag is not an array!", name);
-            }
-            for(auto& item : tags["hostile"].items()) {
-                groups.reactions.emplace(std::make_pair(item.value(), allegiance::reaction::hostile));
-            }
-        }
-        if(!groups.reactions.empty()) {
-            mob_entity.set<allegiance>(groups);
-        }
-
-        if(tags.contains("lootable")) {
-            const auto& lootable_type = tags["lootable"]["type"];
-            uint64_t multiplier{ 0 };
-            if(lootable_type.is_string()) {
-                if(lootable_type.get<std::string>() == "copper") {
-                    multiplier = 1;
-                } else if(lootable_type.get<std::string>() == "silver") {
-                    multiplier = 10;
-                } else if(lootable_type.get<std::string>() == "gold") {
-                    multiplier = 100;
-                } else if(lootable_type.get<std::string>() == "platinum") {
-                    multiplier = 1000;
-                } else {
-                    log_throw("Unknown lootable type string: {}", lootable_type.get<std::string>());
-                }
-            }
-
-            const uint32_t experience = GetDiceValue(tags["lootable"]["experience"]);
-
-            mob_entity.set<lootable>({ static_cast<uint64_t>(GetDiceValue(tags["lootable"]["quantity"])) * multiplier, experience });
-        }
-
+    m_prefabs = rl::loadMobPrefabs(m_world, m_game_data["mobs"], m_items);
+    for (const auto& [name, data] : m_game_data["mobs"].items()) {
         if (!data.contains("render"))
             log_throw("Mob {} has no render data!", name);
         m_animated_sprite_renderer.createSprite(name, data["render"]);
-        m_prefabs.emplace(name, mob_entity);
     }
 
     // XXX we need to store the prefab entity somewhere!
@@ -697,7 +451,7 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
 
         auto sprite_ref = m_animated_sprite_renderer.createSpriteInstance("Goblin Warrior");
         sprite_ref->setAnimation("idle-east");
-        m_entities.emplace_back(createEntityFromPrefab("Goblin Warrior")
+        m_entities.emplace_back(rl::spawnFromPrefab(m_world, m_prefabs, "Goblin Warrior")
             .set<location>({ new_spawn_point, {} })
             .set<movement_animation>({ mapToScreenCoords(new_spawn_point), new_spawn_point })
             .set<renderable>({ sprite_ref })
@@ -722,97 +476,36 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     //     .set<glm::u8vec4>({ 128, 0, 128, 255 })
     // );
 
-    // Setup systems in turn-resolution order:
-    // 1. Resolve player combat/over-time effects first (so fatally struck mobs don't counterattack).
-    // 2. Wake surviving AI actors when the player took an action.
-    // 3. AI chooses direction, then MovementSystem executes moves/queues AI attacks.
-    m_world.system<harmable, combat_intent>("CombatSystem").kind(flecs::OnUpdate).each([this](flecs::entity e, harmable& harm, combat_intent& intent) {
-        this->combatSystem3(e, harm, intent);
-        this->m_ui_update = true;
-    });
-    m_world.system<over_time_effect, harmable>("ApplyOverTimeEffect").with<action_intent>().kind(flecs::OnUpdate).each(
-        [this](flecs::entity entity, over_time_effect& effect, harmable& target) {
-            const auto* actorStats = entity.try_get<stats>();
-            const std::string_view actorName = actorStats ? std::string_view(actorStats->name) : std::string_view("Unknown");
-            const auto change = advanceHealingEffect(effect, actorName);
-            if (effect.elapsed_turns >= effect.duration)
-                entity.remove<over_time_effect>();
-            if (change.value)
-                applyHealthChange(entity, target, change.value, change.msg);
-        });
-
-    // Starting equipment is applied once to each spawned actor.
-    for (auto entity : m_entities) {
-        const auto equipment = entity.get<inventory>();
-        for (const auto& item : equipment.item_list) {
-            if (!item.equipped)
-                continue;
-            for (const auto& effect : item.equip_effects) {
-                if (effect.type == rl::effect_type::heal_over_time) {
-                    entity.set<over_time_effect>({ effect.value, effect.duration, effect.period, effect.chance, item.name });
-                } else if (effect.type == rl::effect_type::damage || effect.type == rl::effect_type::restore_health) {
-                    const int roll = std::max(0, dice::roll(effect.value));
-                    const bool healing = effect.type == rl::effect_type::restore_health;
-                    applyHealthChange(entity, entity.get_mut<harmable>(), healing ? -roll : roll,
-                        fmt::format("{} {} {} from equipping {}", entity.get<stats>().name,
-                            healing ? "healed for" : "took", roll, item.name));
-                    if (!entity.is_alive())
-                        break;
-                }
-            }
-            if (!entity.is_alive())
-                break;
+    // Gameplay reports to the HUD and sprites through these hooks.
+    rl::turn_hooks hooks;
+    hooks.log = [this](const std::string& message) {
+        core::application::get().postMessage({ "ui_layer", message });
+        m_ui_update = true;
+    };
+    hooks.hurt = [](flecs::entity entity) {
+        if (entity.has<hurt_animation>()) {
+            entity.get_mut<hurt_animation>().timer = 0.0f;
+            return;
         }
-    }
-
-    m_world.system<>("PlayerTookAction").with<action_intent>().with<player_controlled>().kind(flecs::OnUpdate).each([this](flecs::entity player) {
-        const auto* playerHarm = player.try_get<harmable>();
-        if (player.is_alive() && (!playerHarm || playerHarm->cur_hp > 0)) {
-            for (auto& actor : this->m_entities) {
-                if (!actor.is_alive() || !actor.has<ai_controlled>())
-                    continue;
-                if (const auto* harm = actor.try_get<harmable>(); harm && harm->cur_hp <= 0)
-                    continue;
-                actor.stage(player).add<action_intent>();
-            }
-            updatePlayerVisibility();
+        entity.add<hurt_animation>();
+        if (auto* rend = entity.try_get_mut<renderable>(); rend && rend->sprite)
+            rend->sprite->setAnimation("hurt");
+    };
+    hooks.died = [this](flecs::entity entity) {
+        if (auto* rend = entity.try_get_mut<renderable>(); rend && rend->sprite) {
+            m_animated_sprite_renderer.destroyInstance(rend->sprite);
+            rend->sprite = nullptr;
         }
+    };
+    hooks.playerActed = [this] {
+        m_mr->markDirty();
+        m_ui_update = true;
+    };
 
-        this->m_ui_update = true;
-        player.remove<action_intent>();
-    });
+    for (auto entity : m_entities)
+        rl::applyStartingEquipment(entity, hooks);
 
-    m_world.system<const perceptive>("ActionSystem").with<action_intent>().with<ai_controlled>().kind(flecs::OnUpdate).each(
-        [this](flecs::entity e, const perceptive& percept) {
-            const auto* playerHarm = m_player.try_get<harmable>();
-            if (!m_player.is_alive() || (playerHarm && playerHarm->cur_hp <= 0)) {
-                e.remove<action_intent>();
-                return;
-            }
-            const auto& loc = e.get<location>();
-            const auto& player_loc = m_player.get<location>().cur_loc;
-            const int dx = player_loc.x - loc.cur_loc.x;
-            const int dy = player_loc.y - loc.cur_loc.y;
-            const int distance = std::abs(dx) + std::abs(dy);
-            if (distance <= percept.sight_radius) {
-                // Move towards player, prefer cardinal directions (no diagonal)
-                int step_x = 0;
-                int step_y = 0;
-                if (std::abs(dx) > std::abs(dy))
-                    step_x = (dx != 0) ? (dx / std::abs(dx)) : 0;
-                else if (dy != 0)
-                    step_y = (dy / std::abs(dy));
-                e.set<direction_intent>({ step_x, step_y });
-            }
-            e.remove<action_intent>();
-        }
-    );
-
-    m_world.system<location, const direction_intent>("MovementSystem").kind(flecs::OnUpdate).each(
-        [this](flecs::entity entity, location&, const direction_intent& intent) {
-            rl::tryMove(*m_map1, entity, { intent.x, intent.y }, *m_abilities.getAbility("Attack"), m_entities);
-            entity.remove<direction_intent>();
-        });
+    rl::registerTurnSystems(m_world, *m_map1, m_player, *m_abilities.getAbility("Attack"), m_entities, hooks);
 
     // System to update hurt animation timers
     m_world.system<hurt_animation>("HurtAnimationSystem").kind(flecs::OnUpdate).each([this](flecs::entity e, hurt_animation& hurt) {
