@@ -38,7 +38,7 @@ The gameplay build needs no window system or OpenGL. The desktop build registers
 
 ## Game data
 
-Game data is JSON: `resources/game.cfg` and `map.json`. Texture and atlas descriptions used by the texture editor are TOML.
+Game data is JSON: `resources/game.cfg` and `map.json`. Texture and atlas descriptions used by the texture editor are TOML. The `resources/*.yml` files are inputs for `scripts/combat_sim.py`, not the game.
 
 In `game.cfg`:
 

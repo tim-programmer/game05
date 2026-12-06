@@ -57,11 +57,11 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
         `m_signal_queue`, `m_world_items` and the commented-out blocks.
   - [ ] `src/hq3x.cpp` and `src/hqx*.h`, which are not in any build target.
   - [ ] `core/custom_throw_template.h`.
-  - [ ] The unused `resources/*.yml` files.
+  - [x] ~~The unused `resources/*.yml` files.~~ Not unused: `scripts/combat_sim.py` loads them, so they stay.
   - [ ] `.github/copilot-instructions.md`, which is stale.
 - [ ] **Simplify `map_location`.** Use `auto operator<=>(...) const = default;` and make `location_t` an `int`.
-- [x] **Cut down config formats.** The YAML files are deleted. JSON for game data and TOML for texture and
-      atlas configs is kept on purpose and documented in the Readme.
+- [x] **Cut down config formats.** The game uses JSON for game data and TOML for texture and atlas configs,
+      kept on purpose and documented in the Readme. The YAML files belong to `scripts/combat_sim.py`, not the game.
 
 ## P3 – Build and CI
 

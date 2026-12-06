@@ -348,7 +348,7 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
 
     // XXX The name should come from a character creation screen.
     std::string player_name { "Nameless Hero" };
-    if (const auto names = m_game_data.value(nlohmann::json::json_pointer("/names/male/fixed"), nlohmann::json::array()); !names.empty())
+    if (const auto names = m_game_data.value(nlohmann::json::json_pointer("/names/male/fixed"), nlohmann::json::array()); names.is_array() && !names.empty())
         player_name = names[static_cast<size_t>(rng::randomize(0, static_cast<int64_t>(names.size() - 1)))].get<std::string>();
 
     const auto player_spawn = m_map1->getSpawnPoints().front();
