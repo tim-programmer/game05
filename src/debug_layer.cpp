@@ -347,14 +347,23 @@ void tile_edit::onRender()
         uploadImage(m_preview_texture, line.assembleMap(sheet, m_tile_size, m_tile_size, lines::previewLayout()));
     }
 
-    ImGui::SetNextWindowContentSize(ImVec2(m_tile_texture->width<float>(), 0.0f));
+    // The preview lives in the existing Tile View window, as its first tab, so it shows up wherever
+    // that window is docked rather than as a new window that might open somewhere out of sight.
     ImGui::Begin("Tile View", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
-    ImGui::Image((ImTextureID)(uintptr_t)m_tile_texture->id(),
-        ImVec2(m_tile_texture->width<float>(), m_tile_texture->height<float>()), ImVec2(0, 0), ImVec2(1, 1));
-    ImGui::End();
-
-    ImGui::Begin("Tile Preview", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
-    ImGui::Image((ImTextureID)(uintptr_t)m_preview_texture->id(),
-        ImVec2(m_preview_texture->width<float>(), m_preview_texture->height<float>()), ImVec2(0, 0), ImVec2(1, 1));
+    if (ImGui::BeginTabBar("TileViewTabs")) {
+        const auto show = [](const tr::texture_object_ptr& texture) {
+            ImGui::Image((ImTextureID)(uintptr_t)texture->id(),
+                ImVec2(texture->width<float>(), texture->height<float>()), ImVec2(0, 0), ImVec2(1, 1));
+        };
+        if (ImGui::BeginTabItem("Preview")) {
+            show(m_preview_texture);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Sheet")) {
+            show(m_tile_texture);
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
     ImGui::End();
 }
