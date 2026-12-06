@@ -39,7 +39,9 @@ namespace core {
             log_throw("Unable to create a main program window!");
         }
 
+#ifndef NDEBUG
         m_graphics.enableDebugging(true);
+#endif
 
         if(info.m_verbosity > 3) {
             auto extentions = m_graphics.listExtensions();
