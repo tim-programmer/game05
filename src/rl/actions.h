@@ -58,6 +58,8 @@ struct player_action {
 
 enum class action_result { spent_turn, blocked, invalid_target, insufficient_resources };
 
+/// Where the actor will stand once its queued moves finish.
+map_location effectiveLocation(const location&);
 void queueAttack(flecs::entity target, flecs::entity attacker, const ability& spell, int damage);
 bool canPayAbilityCost(flecs::entity, const ability&);
 bool canTarget(const dungeon_map&, const map_location& caster, const map_location& target, int range);

@@ -13,7 +13,7 @@
 
 namespace rl {
 
-static map_location effectiveLocation(const location& loc)
+map_location effectiveLocation(const location& loc)
 {
     return loc.move_queue.empty() ? loc.cur_loc : loc.move_queue.back();
 }

@@ -431,38 +431,97 @@ TEST(Turns, FullTurnResolvesCombatThenWakesAndMovesTheAi)
     EXPECT_FALSE(player.has<combat_intent>());
 }
 
-TEST(Turns, AiStaysPutWhenBlockedOrThePlayerIsDown)
+namespace {
+
+void setTile(dungeon_map& map, int x, int y, tile_type type)
 {
-    dungeon_map map;
-    map.generateArena(10, 10);
     auto& tiles = const_cast<std::vector<int>&>(map.getMapData());
-    tiles[5 + 3 * map.getWidth()] = static_cast<int>(tile_type::wall);
+    tiles[static_cast<size_t>(x + y * map.getWidth())] = static_cast<int>(type);
+}
+
+// A player at (3, 3) and one goblin, with the systems registered and the player's turn spent.
+struct ai_fixture {
+    dungeon_map map;
     flecs::world world;
-    const auto strike = meleeAttack();
+    ability strike = meleeAttack();
+    flecs::entity player;
+    flecs::entity goblin;
+    std::vector<flecs::entity> entities;
+    std::vector<std::string> log;
 
-    auto player = makeActor(world, "Hero", "Human", { 3, 3 }, 50, 2).add<player_controlled>();
-    auto blocked = makeActor(world, "GoblinB", "Goblin", { 6, 3 }, 10, 3).add<ai_controlled>();
-    const std::vector<flecs::entity> entities{ player, blocked };
-    int playerActed = 0;
-    turn_hooks hooks;
-    hooks.playerActed = [&] { ++playerActed; };
-    registerTurnSystems(world, map, player, strike, entities, hooks);
+    explicit ai_fixture(map_location goblinAt, std::initializer_list<map_location> walls = {})
+    {
+        map.generateArena(10, 10);
+        for (const auto& wall : walls)
+            setTile(map, static_cast<int>(wall.x), static_cast<int>(wall.y), tile_type::wall);
+        player = makeActor(world, "Hero", "Human", { 3, 3 }, 50, 2).add<player_controlled>();
+        goblin = makeActor(world, "GoblinA", "Goblin", goblinAt, 10, 4).add<ai_controlled>();
+        entities = { player, goblin };
+        turn_hooks hooks;
+        hooks.log = [this](const std::string& message) { log.push_back(message); };
+        registerTurnSystems(world, map, player, strike, entities, hooks);
+    }
 
-    // No progress: the only step towards the player is a wall, so the goblin doesn't move.
-    player.add<action_intent>();
-    runFrames(world, 3);
-    EXPECT_EQ(playerActed, 1);
-    EXPECT_TRUE(blocked.get<location>().move_queue.empty());
-    EXPECT_FALSE(blocked.has<direction_intent>());
-    EXPECT_FALSE(blocked.has<action_intent>());
+    void playerWaits(int frames = 5)
+    {
+        size_t turns = 0;
+        takePlayerTurn(map, player, { player_action::type::wait }, strike, entities, turns);
+        runFrames(world, frames);
+    }
 
-    // Stop condition: a downed player doesn't wake the AI.
-    tiles[5 + 3 * map.getWidth()] = static_cast<int>(tile_type::floor);
-    player.set<harmable>({ 0, 50 }).add<action_intent>();
-    runFrames(world, 3);
-    EXPECT_EQ(playerActed, 2);
-    EXPECT_FALSE(blocked.has<action_intent>());
-    EXPECT_TRUE(blocked.get<location>().move_queue.empty());
+    const std::deque<map_location>& goblinMoves() const { return goblin.get<location>().move_queue; }
+};
+
+}
+
+TEST(MobAi, ChasesAroundAWallUsingTheOtherAxis)
+{
+    // The diagonal line of sight (5,5) -> (4,4) -> (3,3) is clear, but the first step (up) is a wall.
+    ai_fixture fixture({ 5, 5 }, { { 5, 4 } });
+    fixture.playerWaits();
+    ASSERT_EQ(fixture.goblinMoves().size(), 1u);
+    EXPECT_EQ(fixture.goblinMoves().back(), (map_location { 4, 5 }));
+}
+
+TEST(MobAi, StaysPutWhenBothStepsAreBlocked)
+{
+    // No progress: the goblin sees the player but walls block both steps towards it.
+    ai_fixture fixture({ 5, 5 }, { { 5, 4 }, { 4, 5 } });
+    fixture.playerWaits();
+    EXPECT_TRUE(fixture.goblinMoves().empty());
+    EXPECT_FALSE(fixture.goblin.has<direction_intent>());
+    EXPECT_FALSE(fixture.goblin.has<action_intent>());
+}
+
+TEST(MobAi, DoesNotChaseWithoutLineOfSightOrOutOfRange)
+{
+    // Within sight radius and with a free first step, but a wall blocks the line of sight.
+    ai_fixture behindWall({ 7, 3 }, { { 5, 3 } });
+    behindWall.playerWaits();
+    EXPECT_TRUE(behindWall.goblinMoves().empty());
+
+    // Clear line, but beyond the sight radius of 4.
+    ai_fixture tooFar({ 8, 3 });
+    tooFar.playerWaits();
+    EXPECT_TRUE(tooFar.goblinMoves().empty());
+}
+
+TEST(MobAi, AdjacentGoblinAttacksThePlayer)
+{
+    ai_fixture fixture({ 4, 3 });
+    fixture.playerWaits();
+    EXPECT_TRUE(fixture.goblinMoves().empty());
+    EXPECT_EQ(fixture.player.get<harmable>().cur_hp, 45);
+    EXPECT_NE(std::find(fixture.log.begin(), fixture.log.end(), "GoblinA hits on Hero for 5 damage."), fixture.log.end());
+}
+
+TEST(MobAi, DownedPlayerDoesNotWakeTheAi)
+{
+    ai_fixture fixture({ 5, 3 });
+    fixture.player.set<harmable>({ 0, 50 });
+    fixture.playerWaits();
+    EXPECT_FALSE(fixture.goblin.has<action_intent>());
+    EXPECT_TRUE(fixture.goblinMoves().empty());
 }
 
 TEST(Prefabs, LoadsMobTagsAndSpawnsIndependentInstances)
