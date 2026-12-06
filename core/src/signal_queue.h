@@ -1,9 +1,11 @@
 #pragma once
 
 #include <functional>
-#include <vector>
-#include <queue>
 #include <mutex>
+#include <queue>
+#include <tuple>
+#include <type_traits>
+#include <vector>
 
 namespace core {
 
@@ -12,7 +14,7 @@ namespace core {
     {
     public:
         using SlotType = std::function<void(Args...)>;
-        using EventType = std::tuple<Args...>;
+        using EventType = std::tuple<std::decay_t<Args>...>;
 
         class Connection
         {
@@ -72,10 +74,14 @@ namespace core {
 
         template<std::size_t... Is>
         void callSlots(EventType& event, std::index_sequence<Is...>) {
-            for (auto& slot : slots) {
-                if(slot) {
+            std::vector<SlotType> snapshot;
+            {
+                std::lock_guard<std::mutex> lock(mtx);
+                snapshot = slots;
+            }
+            for (auto& slot : snapshot) {
+                if (slot)
                     slot(std::get<Is>(event)...);
-                }
             }
         }
 

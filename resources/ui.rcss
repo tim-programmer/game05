@@ -9,6 +9,7 @@ body {
     width: 100vw;
     overflow: hidden;
     font-family: LatoLatin;
+    pointer-events: none;
 }
 .container {
     display: flex;
@@ -16,7 +17,6 @@ body {
     width: 100vw;
 }
 .side-panel {
-    width: 20vw;
     height: 100vh;
     background: #232f3e;
     color: #d2b48c;
@@ -25,9 +25,9 @@ body {
     font-size: 20pt;
     font-weight: bold;
     font-family: Inika;
+    pointer-events: auto;
 }
 .main-section {
-    width: 80vw;
     height: 100vh;
     display: flex;
     flex-direction: column;
@@ -45,8 +45,6 @@ body {
     border-width: 3px;
     border-color: #d2b48c;
 
-    height: 20vh;
-    width: 80vw;
     color: #ffe;
     padding: 5px 10px;
     box-sizing: border-box;
@@ -54,6 +52,7 @@ body {
     font-size: 1.5em;
     font-family: Inika;
     display: block;
+    pointer-events: auto;
 }
 .log-entry {
     margin-bottom: 2px;
@@ -146,6 +145,8 @@ scrollbarvertical sliderbar:hover
 }
 
 .popup {
+    display: none;
+    pointer-events: auto;
     position: absolute;
     background-color: #555;
     color: white;
@@ -172,6 +173,7 @@ scrollbarvertical sliderbar:hover
     gap: 10px;
     padding: 5px;
     z-index: 100;
+    pointer-events: auto;
 }
 
 .hotbar-slot {
@@ -219,6 +221,7 @@ scrollbarvertical sliderbar:hover
     z-index: 200;
     font-family: Inika;
     drag: drag;
+    pointer-events: auto;
 }
 
 #sp-title {

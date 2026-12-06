@@ -122,7 +122,9 @@ namespace tr {
         std::string parent_path_and_stem(std::string_view filename)
         {
             fs::path p(filename);
-            return p.parent_path().string() + "/" + p.stem().string();
+            if (p.parent_path().empty())
+                return p.stem().string();
+            return (p.parent_path() / p.stem()).string();
         }
 
         /// @brief Writes out a json file from a nlohmann::json object.
@@ -146,14 +148,18 @@ namespace tr {
 
             try {
                 // Write out the json file
-                std::ofstream ofs( std::string{ p }, std::ios::out | std::ios::trunc );
+                std::ofstream ofs(std::string{ p }, std::ios::out | std::ios::trunc);
+                if (!ofs.is_open()) {
+                    spdlog::critical("Error opening json file \"{}\" for writing.", p.string());
+                    return false;
+                }
                 ofs << json.dump(4);
                 ofs.close();
-            } catch(std::exception& e) {
+                return static_cast<bool>(ofs);
+            } catch (const std::exception& e) {
                 spdlog::critical("Error writing json to file \"{}\". Error was: {}", filename, e.what());
                 return false;
             }
-            return true;
         }
 
         /// @brief Writes out a text data to a file.
@@ -168,14 +174,18 @@ namespace tr {
         {
             try {
                 // Write out the text file
-                std::ofstream ofs( std::string{ filename }, std::ios::out | std::ios::trunc );
+                std::ofstream ofs(std::string{ filename }, std::ios::out | std::ios::trunc);
+                if (!ofs.is_open()) {
+                    spdlog::critical("Error opening file \"{}\" for writing.", filename);
+                    return false;
+                }
                 ofs << fdata;
                 ofs.close();
-            } catch(std::exception& e) {
+                return static_cast<bool>(ofs);
+            } catch (const std::exception& e) {
                 spdlog::critical("Error writing data to file \"{}\". Error was: {}", filename, e.what());
                 return false;
             }
-            return true;
         }
 
         /// @brief Writes out a binary file from a vector of uint8_t data.
@@ -195,14 +205,18 @@ namespace tr {
             }
 
             try {
-                std::ofstream ofs( std::string{ p }, std::ios::binary | std::ios::out | std::ios::trunc );
-                std::copy(data.begin(), data.end(), std::ostream_iterator<uint8_t>(ofs));
+                std::ofstream ofs(std::string{ p }, std::ios::binary | std::ios::out | std::ios::trunc);
+                if (!ofs.is_open()) {
+                    spdlog::critical("Error opening binary file \"{}\" for writing.", p.string());
+                    return false;
+                }
+                ofs.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
                 ofs.close();
-            } catch(std::exception& e) {
+                return static_cast<bool>(ofs);
+            } catch (const std::exception& e) {
                 spdlog::critical("Error writing binary file \"{}\". Error was: {}", filename, e.what());
                 return false;
             }
-            return true;
         }
 
         std::vector<std::pair<std::string, std::string>> GetFilesMatchingPattern(const std::vector<std::string>& patterns)
@@ -210,17 +224,13 @@ namespace tr {
             std::vector<std::pair<std::string, std::string>> result;
             fs::path rp(get_resource_path());
 
-            for(auto& pattern : patterns) {
-                for(auto& p : glob::rglob(rp / pattern)) {
-                    fs::path new_path;
-                    auto pit = p.begin();
-                    if(*pit == get_resource_path()) {
-                        ++pit;
-                    }
-                    for(; pit != p.end(); ++pit) {
-                        new_path /= *pit;
-                    }
-                    result.emplace_back(std::make_pair(new_path.filename(), new_path));
+            for (const auto& pattern : patterns) {
+                for (const auto& p : glob::rglob(rp / pattern)) {
+                    std::error_code ec;
+                    fs::path new_path = fs::relative(p, rp, ec);
+                    if (ec || new_path.empty())
+                        new_path = p;
+                    result.emplace_back(new_path.filename().string(), new_path.string());
                 }
             }
             return result;

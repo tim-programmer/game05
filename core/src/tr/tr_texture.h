@@ -50,7 +50,7 @@ namespace tr
         {
             impl() = default;
             virtual ~impl() = default;
-            virtual void bind() = 0;
+            virtual void bind(int bindoffset) = 0;
             virtual void destroy() = 0;
             virtual std::any bindpoint() = 0;
             virtual bool create(size_t width, size_t height, size_t channels, tr::data_format dfmt) = 0;
@@ -82,7 +82,7 @@ namespace tr
         bool loadSvgFromMemory(const std::string& data, const std::string& stylesheet = std::string{ });
         bool loadFromFile(std::string_view filename, bool inverted, bool use_rp = true);
         bool loadFromFiles(const std::vector<std::string>& filenames);
-        void bind();
+        void bind(int bindoffset = 0);
         void destroy();
         template<typename T = size_t> T width() const { return static_cast<T>(m_width); }
         template<typename T = size_t> T height() const { return static_cast<T>(m_height); }

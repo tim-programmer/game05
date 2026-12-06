@@ -1,0 +1,12 @@
+region_size = [16, 16]
+
+[clusters]
+rock4 = [80, 352, 32, 32]
+rock2 = [32, 336, 32, 48]
+rock3 = [80, 320, 32, 32]
+rock1 = [0, 336, 32, 48]
+
+[texture]
+inverted = false
+file = "textures/RA_Caverns.png"
+

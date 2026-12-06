@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <utility>
 
+#include <glad/gl.h>
 #include <glm/gtc/type_ptr.hpp>
 
 #include "particles.h"
@@ -17,7 +19,9 @@ namespace {
 
     float RandFloat(float min = 0.0f, float max = 1.0f)
     {
-       std::uniform_real_distribution<float> r_uniform{ min, max };
+        if (min > max)
+            std::swap(min, max);
+        std::uniform_real_distribution<float> r_uniform{ min, max };
         return r_uniform(get_random_engine());
     }
 
@@ -124,15 +128,19 @@ namespace tr::particles {
         // }
     }
 
-    void particle_system::setProjection(const glm::mat4& proj) noexcept
+    void particle_system::setProjection(const glm::mat4& proj)
     {
+        if (!m_shader)
+            return;
         m_shader->apply();
         m_projection_matrix = proj;
         m_shader->setUniform(m_shader_projection_id, m_projection_matrix, sizeof(m_projection_matrix));
     }
-    
-    void particle_system::setView(const glm::mat4& view) noexcept
+
+    void particle_system::setView(const glm::mat4& view)
     {
+        if (!m_shader)
+            return;
         m_shader->apply();
         m_view_matrix = view;
         m_shader->setUniform(m_shader_view_id, m_view_matrix, sizeof(m_view_matrix));
@@ -141,44 +149,43 @@ namespace tr::particles {
     void particle_system::onUpdate(float delta_time)
     {
         // Update particles
-        // XXX if we have a compute shader we should apply it here instead.
         m_instance_data.clear();
-        for(auto& p : m_particles) {
+        for (auto& p : m_particles) {
             p.age += delta_time;
+            if (p.life_time <= 0.0f || p.age >= p.life_time)
+                continue;
             p.path_progress = p.age / p.life_time;
-            if(p.age < p.life_time) {
-                switch(p.path_type) {
-                    case PARTICLE_PATH_DEFAULT:
-                        p.position += p.velocity * delta_time;
-                    break;
-                    case PARTICLE_PATH_LINE:
-                        p.position = p.initial_position + getLinePosition(p.path_progress * p.speed);
-                        break;
-                    case PARTICLE_PATH_CIRCLE:
-                        p.position 
-                            = p.initial_position 
-                            + getCirclePosition(p.radius, p.path_progress * p.speed, p.normal);
-                        break;
-                    case PARTICLE_PATH_SPLINE:
-                        p.position = p.initial_position + getSplinePosition(p.path_progress * p.speed);
-                        break;
-                    case PARTICLE_PATH_BEZIER:
-                        p.position = p.initial_position + getBezierPosition(p.path_progress * p.speed);
-                        break;
-                    case PARTICLE_PATH_SPHERE:
-                        p.position = p.initial_position + getSpherePosition(p.path_progress * p.speed);
-                        break;
-                    case PARTICLE_PATH_MESH:
-                        p.position = p.initial_position + getMeshPosition(p.path_progress * p.speed);
-                    break;
-                    case PARTICLE_PATH_PATH:
-                        p.position = p.initial_position + getPathPosition(p.path_progress * p.speed);
-                    default: break;
-                }
+            switch (p.path_type) {
+            case PARTICLE_PATH_DEFAULT:
+                p.position += p.velocity * delta_time;
+                break;
+            case PARTICLE_PATH_LINE:
+                p.position = p.initial_position + getLinePosition(p.path_progress * p.speed);
+                break;
+            case PARTICLE_PATH_CIRCLE:
+                p.position = p.initial_position + getCirclePosition(p.radius, p.path_progress * p.speed, p.normal);
+                break;
+            case PARTICLE_PATH_SPLINE:
+                p.position = p.initial_position + getSplinePosition(p.path_progress * p.speed);
+                break;
+            case PARTICLE_PATH_BEZIER:
+                p.position = p.initial_position + getBezierPosition(p.path_progress * p.speed);
+                break;
+            case PARTICLE_PATH_SPHERE:
+                p.position = p.initial_position + getSpherePosition(p.path_progress * p.speed);
+                break;
+            case PARTICLE_PATH_MESH:
+                p.position = p.initial_position + getMeshPosition(p.path_progress * p.speed);
+                break;
+            case PARTICLE_PATH_PATH:
+                p.position = p.initial_position + getPathPosition(p.path_progress * p.speed);
+                break;
+            default:
+                break;
             }
             // apply color stops over life
             p.color = getColor(p.path_progress);
-            if(m_premultiply_alpha) {
+            if (m_premultiply_alpha) {
                 p.color.r *= p.color.a;
                 p.color.g *= p.color.a;
                 p.color.b *= p.color.a;
@@ -188,12 +195,9 @@ namespace tr::particles {
 
         // Stop running emitter if lifetime exceeded.
         m_age += delta_time;
-        if(core::are_equal(m_life_time, 0.0f) || m_age < m_life_time) {
-            // Update emitters
-            // we update particles before emitters so new particles are emitted with the correct state.
-            for(auto& emitter : m_emitters) {
+        if (core::are_equal(m_life_time, 0.0f) || m_age < m_life_time) {
+            for (auto& emitter : m_emitters)
                 emitter->onUpdate(delta_time);
-            }
         }
 
         // Remove dead particles
@@ -201,37 +205,59 @@ namespace tr::particles {
             std::remove_if(
                 m_particles.begin(),
                 m_particles.end(),
-                [](const particle& p) { return p.age >= p.life_time; }
+                [](const particle& p) { return p.life_time <= 0.0f || p.age >= p.life_time; }
             ),
             m_particles.end()
         );
 
         // Update vertex buffer with particle data
-        if(!m_instance_data.empty()) {
+        if (!m_instance_data.empty())
             m_vtx.update(1, m_instance_data);
-        }
     }
 
     void particle_system::onRender() const
     {
-        if(!m_shader) {
+        if (!m_shader)
             log_throw("No shader set for particle system.");
-        }
+        if (!m_texture || m_instance_data.empty())
+            return;
 
-        // no particles, no render.
-        if(!m_instance_data.empty()) {
-            // spdlog::debug("Rendering {} particles", m_instance_data.size());
+        const GLboolean prevDepthTest = glIsEnabled(GL_DEPTH_TEST);
+        GLboolean prevDepthMask = GL_TRUE;
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &prevDepthMask);
+        const GLboolean prevBlend = glIsEnabled(GL_BLEND);
+        GLint prevBlendSrcRgb = GL_SRC_ALPHA;
+        GLint prevBlendDstRgb = GL_ONE_MINUS_SRC_ALPHA;
+        GLint prevBlendSrcAlpha = GL_SRC_ALPHA;
+        GLint prevBlendDstAlpha = GL_ONE_MINUS_SRC_ALPHA;
+        GLint prevBlendEqRgb = GL_FUNC_ADD;
+        GLint prevBlendEqAlpha = GL_FUNC_ADD;
+        glGetIntegerv(GL_BLEND_SRC_RGB, &prevBlendSrcRgb);
+        glGetIntegerv(GL_BLEND_DST_RGB, &prevBlendDstRgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &prevBlendSrcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &prevBlendDstAlpha);
+        glGetIntegerv(GL_BLEND_EQUATION_RGB, &prevBlendEqRgb);
+        glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &prevBlendEqAlpha);
 
-            m_gfx.enableDepthTesting(false);
+        m_gfx.enableDepthTesting(false);
 
-            m_shader->apply();
-            m_shader->setUniform(m_shader_texture_id, m_texture);
-            m_vtx.bind();
-            m_texture->bind();
-            m_vtx.draw(m_instance_data.size(), 6);
+        m_shader->apply();
+        m_shader->setUniform(m_shader_texture_id, m_texture);
+        m_vtx.bind();
+        m_texture->bind();
+        m_vtx.draw(m_instance_data.size(), 6);
 
-            m_gfx.enableDepthTesting(true);
-        }
+        if (prevDepthTest)
+            glEnable(GL_DEPTH_TEST);
+        else
+            glDisable(GL_DEPTH_TEST);
+        glDepthMask(prevDepthMask);
+        if (prevBlend)
+            glEnable(GL_BLEND);
+        else
+            glDisable(GL_BLEND);
+        glBlendFuncSeparate(prevBlendSrcRgb, prevBlendDstRgb, prevBlendSrcAlpha, prevBlendDstAlpha);
+        glBlendEquationSeparate(prevBlendEqRgb, prevBlendEqAlpha);
     }
 
     void particle_system::reset()
@@ -276,11 +302,29 @@ namespace tr::particles {
         }
 
         // Interpolate between the two color stops
-        if(end == nullptr || start == nullptr || end->time - start->time <= 0.0f) {
+        if (start && (!end || end->time - start->time <= 0.0f))
+            return start->color;
+        if (!start && end)
+            return end->color;
+        if (!start || !end)
             return m_color_stops.front().color;
-        }
         const float t = (ratio - start->time) / (end->time - start->time);
         return glm::mix(start->color, end->color, t);
+    }
+
+    void particle_system::updateColorStop(size_t ndx, const glm::vec4& color, float time)
+    {
+        if (ndx >= m_color_stops.size())
+            return;
+        m_color_stops[ndx].color = color;
+        m_color_stops[ndx].time = time;
+        std::stable_sort(
+            m_color_stops.begin(),
+            m_color_stops.end(),
+            [](const color_stop& a, const color_stop& b) {
+                return a.time < b.time;
+            }
+        );
     }
 
     void particle_system::addColorStop(const glm::vec4& color, float time) 
@@ -310,10 +354,17 @@ namespace tr::particles {
                 const float x = m_radius * std::cosf(angle);
                 const float y = m_radius * std::sinf(angle);
                 // need to orient circle in emitter direction
-                const glm::vec3 forward = glm::normalize(m_particle_direction);
-                const glm::vec3 right = glm::normalize(glm::cross(forward, m_particle_normal));
+                const glm::vec3 forward = glm::length(m_particle_direction) > 0.0f
+                    ? glm::normalize(m_particle_direction)
+                    : glm::vec3(0.0f, 1.0f, 0.0f);
+                glm::vec3 crossVec = glm::cross(forward, m_particle_normal);
+                if (glm::length(crossVec) < 1e-4f) {
+                    const glm::vec3 fallback = std::abs(forward.x) < 0.99f ? glm::vec3(1.0f, 0.0f, 0.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
+                    crossVec = glm::cross(forward, fallback);
+                }
+                const glm::vec3 right = glm::normalize(crossVec);
                 const glm::vec3 up = glm::cross(right, forward);
-                return m_position + glm::vec3(x * right + y * up);
+                return m_position + (x * right + y * up);
             }
             case emitter_shape::line: {
                 const float t = RandFloat(0.0f, 1.0f);
@@ -349,21 +400,27 @@ namespace tr::particles {
 
                 const size_t particles_to_emit = static_cast<size_t>(integral_part);
 
-                const glm::vec3 pos = calculateParticleInitialPosition();
-
-                // Apply spread angle to direction
-                if(m_spread_angle < 0.0f) { 
+                if (m_spread_angle < 0.0f)
                     m_spread_angle = 0.0f;
-                }
 
-                const glm::vec3 dir = m_particle_direction *
-                    glm::vec3(
-                        RandFloat(-m_spread_angle / 100.0f, m_spread_angle / 100.0f),
-                        RandFloat(-m_spread_angle / 100.0f, m_spread_angle / 100.0f),
-                        RandFloat(-m_spread_angle / 100.0f, m_spread_angle / 100.0f)
-                    );
+                const glm::vec3 normal = glm::length(m_particle_normal) > 0.0f
+                    ? glm::normalize(m_particle_normal)
+                    : glm::vec3(0.0f, 1.0f, 0.0f);
 
-                for(size_t i = 0; i < particles_to_emit; ++i) {
+                for (size_t i = 0; i < particles_to_emit; ++i) {
+                    const glm::vec3 pos = calculateParticleInitialPosition();
+                    glm::vec3 dir = m_particle_direction;
+                    if (m_spread_angle > 0.0f) {
+                        const float spread = m_spread_angle / 100.0f;
+                        dir += glm::vec3(
+                            RandFloat(-spread, spread),
+                            RandFloat(-spread, spread),
+                            RandFloat(-spread, spread)
+                        );
+                    }
+                    if (glm::length(dir) > 0.0f)
+                        dir = glm::normalize(dir);
+
                     m_parent->addParticle(particle{
                         .initial_position = pos,
                         .radius = m_particle_radius,
@@ -374,11 +431,9 @@ namespace tr::particles {
                         .path_type = m_particle_path_type,
                         .speed = m_particle_initial_speed,
                         .size = m_particle_size,
-                        .normal = glm::normalize(m_particle_normal),
+                        .normal = normal,
                     });
                 }
-
-                // spdlog::debug("Emitted {} particles, total now {}", particles_to_emit, m_parent->getParticleCount());
             }
         }
     }
@@ -386,6 +441,7 @@ namespace tr::particles {
     void emitter::reset()
     {
         m_life = 0.0f;
+        m_accumulated_time = 0.0f;
     }
 
     void influencer::apply(particle& p, float delta_time)

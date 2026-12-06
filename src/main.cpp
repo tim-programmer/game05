@@ -1,6 +1,5 @@
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
-#include <gtest/gtest.h>
 #include <argparse/argparse.hpp>
 
 #include "tr/tr_font.h"
@@ -21,14 +20,18 @@ int main(int argc, char* argv[])
     int sdf_edge{ 128 };
     float sdf_scale{ 64.f };
     int verbosity{ 0 };
-    int width{ 1024 };
-    int height{ 768 };
-    bool windowed{ true };
+    int width{ 1440 };
+    int height{ 960 };
+    bool windowed{ false };
+    bool help_shown{ false };
     std::string resource_path{ "resources" };
 
     argparse::ArgumentParser args(argv[0], "1.0", argparse::default_arguments::none);
     args.add_argument("--help")
-        .action([&](const std::string& s) { std::cout << s << args << std::endl; })
+        .action([&](const std::string&) {
+            std::cout << args << std::endl;
+            help_shown = true;
+        })
         .default_value(false)
         .implicit_value(true)
         .nargs(0)
@@ -48,9 +51,6 @@ int main(int argc, char* argv[])
     sdf_command.add_argument("output").help("The output SDF image file.").nargs(1).required();
     args.add_subparser(sdf_command);
 
-    argparse::ArgumentParser test_command("test");
-    args.add_subparser(test_command);
-
     argparse::ArgumentParser lines_command("lines");
     lines_command.add_description("Draw scribbled lines on an image.");
     lines_command.add_argument("-t", "--thickness").help("The thickness lines.").nargs(1).scan<'d', int>().default_value(1);
@@ -62,23 +62,27 @@ int main(int argc, char* argv[])
     try {
         args.parse_args(argc, argv);
     } catch (const std::exception& err) {
-        // Print help for arguments.
+        if (help_shown)
+            return 0;
         std::cout << args;
-        log_throw("Parsing command line arguments failed. {}", err.what());
+        spdlog::critical("Parsing command line arguments failed: {}", err.what());
+        return 1;
     }
+
+    if (help_shown)
+        return 0;
 
     sdf_scale = args.get<float>("--font-scale");
 
-    if(verbosity > 1) {
+    if (verbosity > 1)
         spdlog::set_level(spdlog::level::debug);
-    } else if(verbosity > 0) {
+    else if (verbosity > 0)
         spdlog::set_level(spdlog::level::info);
-    } else {
+    else
         spdlog::set_level(spdlog::level::warn);
-    }
 
     // Check if we are running the sdf command.
-    if(args.is_subcommand_used("sdf")) {
+    if (args.is_subcommand_used("sdf")) {
         const auto& input_file = sdf_command.get<std::string>("input");
         const auto& output_file = sdf_command.get<std::string>("output");
 
@@ -89,13 +93,14 @@ int main(int argc, char* argv[])
 
         try {
             tr::font::generate_sdf_image(input_file, output_file, sdf_padding, sdf_edge, sdf_scale);
-        } catch(const std::runtime_error& e) {
-            log_throw("SDF generation failed: {}", e.what());
+        } catch (const std::exception& e) {
+            spdlog::critical("SDF generation failed: {}", e.what());
+            return 1;
         }
-        std::exit(0);
+        return 0;
     }
 
-    if(args.is_subcommand_used("lines")) {
+    if (args.is_subcommand_used("lines")) {
         const auto& output_file = lines_command.get<std::string>("output");
         const int thickness = lines_command.get<int>("--thickness");
         const float perturbation_chance = lines_command.get<float>("--perturbation-chance");
@@ -107,24 +112,10 @@ int main(int argc, char* argv[])
         line.setThickness(thickness)
             .setPerturbationChance(perturbation_chance)
             .setAmplitude(amplitude);
-        // line.drawLine(img, 100, 50, 650, 550);
-        // line.drawLine(img, 100, 50, 100, 550);
-        
-        // line.plotLineWidth(img, 50, 50, 750, 550, thickness);
-        // line.plotLineWidth(img, 50, 50, 50, 550, thickness);
-
-        // line.setColor(0xff0000ffu);
-        // line.drawQuadBezier(img, 100, 150, 250, 50, 400, 150);
         line.genTiles(img, 32, 32);
 
         img.write(output_file.c_str());
-        std::exit(0);
-    }
-    
-    if(args.is_subcommand_used("test")) {
-        spdlog::info("Running tests.");
-        ::testing::InitGoogleTest(&argc, argv);
-        return RUN_ALL_TESTS();
+        return 0;
     }
     
     tr::resource::set_resource_path(resource_path);
@@ -151,15 +142,11 @@ int main(int argc, char* argv[])
 #endif // NDEBUG
         app.run();
 #ifdef NDEBUG
-    } catch(std::exception& e) {
+    } catch (const std::exception& e) {
+        spdlog::critical("Unhandled exception: {}", e.what());
         std::exit(1);
     }
 #endif // NDEBUG
 
     return 0;
-}
-
-TEST(main_test, sanity_check)
-{
-    EXPECT_EQ(true, true);
 }

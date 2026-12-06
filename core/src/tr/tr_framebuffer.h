@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <string_view>
 
 #include "tr_shader.h"
@@ -26,7 +27,6 @@ namespace tr {
             virtual void apply() const = 0;
             virtual void unapply() const = 0;
             virtual void bindTexture() = 0;
-            virtual void unbind() = 0;
             virtual void resize(size_t, size_t) = 0;
             virtual unsigned getFboId() const noexcept = 0;
             virtual int getTexId() const noexcept = 0;
@@ -51,6 +51,7 @@ namespace tr {
         template<typename T = size_t> T height() const { return static_cast<T>(m_height); }
         constexpr unsigned getFboId() const noexcept { return m_pimpl->getFboId(); }
         constexpr unsigned getTextureId() const noexcept { return m_pimpl->getTexId(); }
+        void setUniformForRender(const std::string& name, std::any value, size_t length);
 
         // moveable
         framebuffer(framebuffer&&) noexcept = default;
@@ -61,8 +62,6 @@ namespace tr {
         using impl_ptr = std::unique_ptr<impl>;
         explicit framebuffer(impl_ptr pimpl, vertex_object&& vto, size_t width, size_t height);
         void updateVertexBuffer();
-        /// @brief Helper function to unbind the currently bound buffers.
-        void unbind();
         impl_ptr m_pimpl{ nullptr };
         /// @brief Width of the frame buffer.
         size_t m_width{ 0 };
@@ -70,6 +69,14 @@ namespace tr {
         size_t m_height{ 0 };
         /// @brief  The vertex object used to render the frame buffer.
         vertex_object m_vto;
+        /// @brief List of uniforms to set before rendering.
+        struct uniform_info {
+            std::any id;
+            std::any value;
+            std::size_t length;
+        };
+        mutable std::map<std::string, uniform_info> m_uniforms;
+        mutable const shader_object* m_cached_shader{ nullptr };
     };
 
     using framebuffer_ptr = std::unique_ptr<framebuffer>;

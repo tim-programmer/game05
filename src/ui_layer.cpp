@@ -5,18 +5,35 @@
 
 #include "application.h"
 #include "ui_layer.h"
+#include "hud_snapshot.h"
+#include "viewport_layout.h"
 #include "tr/resource.h"
 #include "core_util.h"
 
-RenderInterface_GL3* GetRmlRenderInterface()
+namespace {
+
+std::unique_ptr<RenderInterface_GL3> createRmlRenderInterface()
 {
     auto& gfx = core::application::get().getGraphics();
-    if(gfx.getApi() == tr::graphics_api::api::opengl) {
-        static RenderInterface_GL3 render_interface;
-        return &render_interface;
-    } else {
-        log_throw("RmlUi RenderInterface not implemented for graphics API: {}", gfx.api_name());
+    if (gfx.getApi() == tr::graphics_api::api::opengl)
+        return std::make_unique<RenderInterface_GL3>();
+    log_throw("RmlUi RenderInterface not implemented for graphics API: {}", gfx.api_name());
+}
+
+int sdlMouseButtonToRml(Uint8 button)
+{
+    switch (button) {
+    case SDL_BUTTON_LEFT:
+        return 0;
+    case SDL_BUTTON_RIGHT:
+        return 1;
+    case SDL_BUTTON_MIDDLE:
+        return 2;
+    default:
+        return static_cast<int>(button) - 1;
     }
+}
+
 }
 
 Rml::Input::KeyIdentifier SDLScancodeToRmlKeyIdentifier(SDL_Scancode scancode)
@@ -146,8 +163,9 @@ HoverListener::HoverListener(const std::string& target_id, Rml::Element* target,
     , m_target(target)
     , m_popup(popup)
 {
-    if(!target || !popup) {
-        spdlog::warn("Failed to find target or popup element for hover popup setup");
+    if (!target || !popup) {
+        spdlog::warn("Failed to find target ({}) or popup ({}) element for hover popup setup", target_id, popup_id);
+        return;
     }
 
     target->AddEventListener("mouseover", this, false);
@@ -228,14 +246,13 @@ ui_layer::ui_layer(std::string_view name)
 {
     auto& app{ core::application::get() };
     auto size{ app.getFramebufferSize() };
-    // m_surface = getSkiaInstance().CreateSurface(size.x, size.y);
-    // m_ez_render = std::make_unique<tr::ez_texture_renderer>(app.getGraphics(), true);
-    // m_tex = app.getGraphics().createEmptyTexture(size.x, size.y, tr::data_format::ARGB);
 
-    GetRmlRenderInterface()->SetViewport(size.x, size.y);
+    m_render_interface = createRmlRenderInterface();
+    m_render_interface->SetViewport(size.x, size.y);
 
-    Rml::SetRenderInterface(GetRmlRenderInterface());
+    Rml::SetRenderInterface(m_render_interface.get());
     Rml::Initialise();
+    m_rml_initialized = true;
     m_context = Rml::CreateContext("main", Rml::Vector2i(size.x, size.y));
 
     Rml::LoadFontFace(tr::resource::get_resource_path() + "/fonts/LatoLatin-Regular.ttf");
@@ -288,9 +305,13 @@ ui_layer::ui_layer(std::string_view name)
     m_spellbook = std::make_unique<ui::spellbook>(m_context);
 
     m_document = m_context->LoadDocument(tr::resource::get_resource_path() + "/ui.rml");
-    if(!m_document) {
+    if (!m_document) {
+        Rml::Shutdown();
+        m_rml_initialized = false;
         log_throw("Failed to load RmlUi document");
     }
+    const auto window = app.getWindowSize();
+    onResize(window.x, window.y);
     m_document->Show();
 
     std::map<std::string, std::string> popup_mappings{
@@ -317,13 +338,13 @@ ui_layer::ui_layer(std::string_view name)
 
     // Set the spellbook element for the spellbook UI, needs to go after loading the document.
     m_spellbook->setSpellbookElement(m_document->GetElementById("spellbook-inner-left"));
-    auto prev_page = m_document->GetElementById("sb-controls-prev");
-    prev_page->AddEventListener(Rml::EventId::Click, m_spellbook.get(), false);
-    auto next_page = m_document->GetElementById("sb-controls-next");
-    next_page->AddEventListener(Rml::EventId::Click, m_spellbook.get(), false);
+    if (auto* prev_page = m_document->GetElementById("sb-controls-prev"))
+        prev_page->AddEventListener(Rml::EventId::Click, m_spellbook.get(), false);
+    if (auto* next_page = m_document->GetElementById("sb-controls-next"))
+        next_page->AddEventListener(Rml::EventId::Click, m_spellbook.get(), false);
 
-	m_document->AddEventListener(Rml::EventId::Keydown, &m_test);
-	m_document->AddEventListener(Rml::EventId::Keyup, &m_test);
+    m_document->AddEventListener(Rml::EventId::Keydown, &m_test);
+    m_document->AddEventListener(Rml::EventId::Keyup, &m_test);
     
     // Attach click listener to hotbar slot
     auto hotbar_slot_1 = m_document->GetElementById("hotbar-slot-1");
@@ -360,60 +381,56 @@ bool ui_layer::onEvent(const core::event& evt, bool swallowed)
             // m_context->SetDimensions(Rml::Vector2i(e->window.data1, e->window.data2));
             break;
         case SDL_EVENT_MOUSE_MOTION:
-            swallowed |= !m_context->ProcessMouseMove(e->motion.x, e->motion.y, rml_mod_state);
+            swallowed |= !m_context->ProcessMouseMove(e->motion.x * m_pointer_scale.x, e->motion.y * m_pointer_scale.y, rml_mod_state);
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             spdlog::debug("Mouse button down: {} at ({}, {})", static_cast<int>(e->button.button), e->button.x, e->button.y);
-            swallowed |= !m_context->ProcessMouseButtonDown(e->button.button - 1, rml_mod_state);
+            m_context->ProcessMouseMove(e->button.x * m_pointer_scale.x, e->button.y * m_pointer_scale.y, rml_mod_state);
+            swallowed |= !m_context->ProcessMouseButtonDown(sdlMouseButtonToRml(e->button.button), rml_mod_state);
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             spdlog::debug("Mouse button up: {} at ({}, {})", static_cast<int>(e->button.button), e->button.x, e->button.y);
-            swallowed |= !m_context->ProcessMouseButtonUp(e->button.button - 1, rml_mod_state);
+            m_context->ProcessMouseMove(e->button.x * m_pointer_scale.x, e->button.y * m_pointer_scale.y, rml_mod_state);
+            swallowed |= !m_context->ProcessMouseButtonUp(sdlMouseButtonToRml(e->button.button), rml_mod_state);
             break;
         case SDL_EVENT_TEXT_INPUT:
             swallowed |= !m_context->ProcessTextInput(e->text.text);
             break;
         case SDL_EVENT_KEY_DOWN: {
-            if(e->key.scancode == SDL_SCANCODE_1) {
+            if (e->key.scancode == SDL_SCANCODE_1) {
                 spdlog::debug("Hotbar key 1 pressed");
-                swallowed = true;
-            } else if(e->key.scancode == SDL_SCANCODE_P) {
-                auto spellbook = m_document->GetElementById("sb-container");
-                if(spellbook) {
-                    if(m_spellbook_open) {
+            } else if (e->key.scancode == SDL_SCANCODE_P) {
+                auto* spellbook = m_document->GetElementById("sb-container");
+                if (spellbook) {
+                    if (m_spellbook_open) {
                         spellbook->SetAttribute("style", "display: none;");
                         m_spellbook_open = false;
                     } else {
                         spellbook->SetAttribute("style", "display: block;");
                         m_spellbook_open = true;
                     }
+                    swallowed = true;
                 } else {
                     spdlog::warn("Spellbook element not found");
                 }
-                swallowed = true;
                 break;
-            } else if(e->key.scancode == SDL_SCANCODE_ESCAPE) {
-                if(m_spellbook_open) {
-                    auto spellbook = m_document->GetElementById("sb-container");
-                    if(spellbook) {
+            } else if (e->key.scancode == SDL_SCANCODE_ESCAPE) {
+                if (m_spellbook_open) {
+                    if (auto* spellbook = m_document->GetElementById("sb-container")) {
                         spellbook->SetAttribute("style", "display: none;");
                         m_spellbook_open = false;
+                        swallowed = true;
                     }
-                } else {
-                    auto menu = m_document->GetElementById("menu");
-                    if(menu) {
-                        if(m_menu_open) {
-                            menu->SetAttribute("style", "display: none;");
-                            m_menu_open = false;
-                        } else {
-                            menu->SetAttribute("style", "display: block;");
-                            m_menu_open = true;
-                        }
+                } else if (auto* menu = m_document->GetElementById("menu")) {
+                    if (m_menu_open) {
+                        menu->SetAttribute("style", "display: none;");
+                        m_menu_open = false;
                     } else {
-                        spdlog::warn("Menu element not found");
+                        menu->SetAttribute("style", "display: block;");
+                        m_menu_open = true;
                     }
+                    swallowed = true;
                 }
-                swallowed = true;
                 break;
             }
             auto key_identifier = SDLScancodeToRmlKeyIdentifier(e->key.scancode);
@@ -431,7 +448,7 @@ bool ui_layer::onEvent(const core::event& evt, bool swallowed)
         default: break;
     }
 
-    return false;// swallowed;
+    return swallowed;
 }
 
 void ui_layer::onUpdate(double delta)
@@ -440,48 +457,27 @@ void ui_layer::onUpdate(double delta)
 
     bool may_need_scroll{ false };
 
-    core::app_message msg;
-    if(core::application::get().pollMessage("ui_layer", msg)) {
-        if(msg.m_message.type() == typeid(std::string)) {
-            m_log_entries.emplace_back(std::any_cast<std::string>(msg.m_message));
-            if(m_log_data_model) {
-                spdlog::debug("ui_layer: new log entry: {}", m_log_entries.back());
-                m_log_data_model.DirtyVariable("entries");
-                may_need_scroll = true;
-            }
-            // m_log_window->message(std::any_cast<std::string>(msg.m_message));
-        } else if(msg.m_message.type() == typeid(const char*)) {
-            // m_log_window->message(std::any_cast<const char*>(msg.m_message));
-            m_log_entries.emplace_back(std::any_cast<const char*>(msg.m_message));
-            if(m_log_data_model) {
-                m_log_data_model.DirtyVariable("entries");
-                may_need_scroll = true;
-            }
-        } else if(msg.m_message.type() == typeid(stats)) {
-            m_player_stats = std::any_cast<stats>(msg.m_message);
+    for (auto& msg : core::application::get().takeMessages("ui_layer")) {
+        if (auto* text = std::any_cast<std::string>(&msg.m_message)) {
+            m_log_entries.push_back(std::move(*text));
+            may_need_scroll = true;
+        } else if (auto* text = std::any_cast<const char*>(&msg.m_message)) {
+            m_log_entries.emplace_back(*text);
+            may_need_scroll = true;
+        } else if (const auto* snapshot = std::any_cast<HudSnapshot>(&msg.m_message)) {
+            m_player_stats = snapshot->attributes;
             m_player_derived_stats = compute_derived_stats(m_player_stats);
-            if(m_player_data_model) {
+            m_player_harmable = snapshot->health;
+            m_player_mana = snapshot->magic;
+            m_player_stamina = snapshot->energy;
+            if (m_player_data_model)
                 m_player_data_model.DirtyAllVariables();
-            }
-        } else if(msg.m_message.type() == typeid(harmable)) {
-            m_player_harmable = std::any_cast<harmable>(msg.m_message);
-            if(m_player_data_model) {
-                m_player_data_model.DirtyAllVariables();
-            }
-        } else if(msg.m_message.type() == typeid(mana)) {
-            m_player_mana = std::any_cast<mana>(msg.m_message);
-            if(m_player_data_model) {
-                m_player_data_model.DirtyAllVariables();
-            }
-        } else if(msg.m_message.type() == typeid(stamina)) {
-            m_player_stamina = std::any_cast<stamina>(msg.m_message);
-            if(m_player_data_model) {
-                m_player_data_model.DirtyAllVariables();
-            }
         } else {
             spdlog::warn("ui_layer: unknown message type {}", msg.m_message.type().name());
         }
     }
+    if (may_need_scroll && m_log_data_model)
+        m_log_data_model.DirtyVariable("entries");
 
     if(may_need_scroll) {
         // Force scroll to bottom of log window.
@@ -505,7 +501,20 @@ void ui_layer::onUpdate(double delta)
 
 void ui_layer::onResize(int width, int height)
 {
-    m_context->SetDimensions(Rml::Vector2i(width, height));
+    const auto drawable = core::application::get().getFramebufferSize();
+    const ViewportLayout layout({ width, height }, drawable);
+    m_pointer_scale = layout.toDrawable({ 1.0f, 1.0f });
+    m_render_interface->SetViewport(drawable.x, drawable.y);
+    m_context->SetDimensions(Rml::Vector2i(drawable.x, drawable.y));
+    m_context->SetDensityIndependentPixelRatio(m_pointer_scale.x);
+
+    const auto map = layout.drawableMapSize();
+    if (auto* main = m_document->QuerySelector(".main-section"))
+        main->SetProperty("width", fmt::format("{}px", map.x));
+    if (auto* bottom = m_document->QuerySelector(".bottom-panel"))
+        bottom->SetProperty("height", fmt::format("{}px", drawable.y - map.y));
+    if (auto* side = m_document->QuerySelector(".side-panel"))
+        side->SetProperty("width", fmt::format("{}px", drawable.x - map.x));
 }
 
 void ui_layer::onRender()
@@ -513,9 +522,9 @@ void ui_layer::onRender()
     // Enable alpha blending for UI rendering.
     core::application::get().getGraphics().enableAlphaBlending(true);
 
-    GetRmlRenderInterface()->BeginFrame();
+    m_render_interface->BeginFrame();
     m_context->Render();
-    GetRmlRenderInterface()->EndFrame();
+    m_render_interface->EndFrame();
 }
 
 ui_layer::~ui_layer()
@@ -523,7 +532,15 @@ ui_layer::~ui_layer()
     // Clear listeners first to avoid dangling pointers.
     m_hover_listeners.clear();
 
-    m_document->Close();
+    if (m_document) {
+        m_document->Close();
+        m_document = nullptr;
+    }
 
-    Rml::Shutdown();
+    if (m_rml_initialized) {
+        Rml::Shutdown();
+        m_rml_initialized = false;
+    }
+
+    m_render_interface.reset();
 }

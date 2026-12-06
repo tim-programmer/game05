@@ -119,7 +119,7 @@ namespace debug {
         bool m_shown{ false };
         ax::NodeEditor::EditorContext* m_context{ nullptr };
         std::shared_ptr<rl::dungeon_map> m_map;
-        std::unique_ptr<map_render2> m_mr;
+        std::unique_ptr<map_render> m_mr;
         tr::framebuffer_ptr m_scene_buffer;
         rl::map_location m_view_pos{ 0, 0 };
         // Zoom factor: 1.0 = 1:1, >1 zooms in, <1 zooms out

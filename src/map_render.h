@@ -5,18 +5,31 @@
 #include "tr_texture.h"
 #include "tr_vertex.h"
 #include "tr_render.h"
+#include "tr_framebuffer.h"
 
 class map_layer
 {
 public:
-    map_layer(const nlohmann::json& config);
+    map_layer(const nlohmann::json& config, bool revealMap);
     ~map_layer() = default;
     void onRender() const;
-    void onUpdate(float delta);
-    void build(float scale, const rl::dungeon_map* map, const glm::vec4& area);
-    void setProjection(const glm::mat4& proj) { m_projection = proj; m_update_matrix = true; }
-    void setView(const glm::mat4& view) { m_view = view; m_update_matrix = true; m_dirty = true; }
-    void rebuildIfDirty(float scale, const rl::dungeon_map* map, const glm::vec4& area);
+    void build(float scale, const rl::dungeon_map* map);
+    void setProjection(const glm::mat4& proj)
+    {
+        if (m_projection != proj) {
+            m_projection = proj;
+            m_dirty = true;
+        }
+    }
+    void setView(const glm::mat4& view)
+    {
+        if (m_view != view) {
+            m_view = view;
+            m_dirty = true;
+        }
+    }
+    void markDirty() { m_dirty = true; }
+    void rebuildIfDirty(float scale, const rl::dungeon_map* map);
     constexpr int getTileWidth() const { return m_tile_size[0]; }
     constexpr int getTileHeight() const { return m_tile_size[1]; }
 private:
@@ -24,10 +37,7 @@ private:
 
     std::array<int, 2> m_tile_size;
 
-    std::array<int, 2> m_margin;
-    std::array<int, 2> m_separation;
-
-    std::array<int, 2> m_tile_cnt;
+    bool m_reveal_map;
 
     // XXX need edge/corner mapping if not wang tiles.
     int m_zorder{ 0 };
@@ -44,34 +54,39 @@ private:
     glm::mat4 m_projection{ 1.0f };
     /// @brief View matrix for rendering.
     glm::mat4 m_view{ 1.0f };
-    bool m_update_matrix{ true };
     size_t m_vertex_count{ 0 };
     bool m_dirty{ true };
     float m_cached_scale{ 1.0f };
-    float m_time{ 0.0f };
 };
 
-class map_render2
+class map_render
 {
 public:
-    explicit map_render2(const std::shared_ptr<rl::dungeon_map>& map, const nlohmann::json& config);
-    ~map_render2() = default;
+    explicit map_render(const std::shared_ptr<rl::dungeon_map>& map, const nlohmann::json& config, int width, int height);
+    ~map_render() = default;
     bool onUpdate(float delta);
     void changeMap(const std::shared_ptr<rl::dungeon_map>& map);
     void onRender() const;
+    void onResize(int width, int height);
     // set projection and modelview matrices
     void setProjection(const glm::mat4& proj);
     void setView(const glm::mat4& view);
-    constexpr float getTileWidth() const { return m_width * m_scale; }
-    constexpr float getTileHeight() const { return m_height * m_scale; }
+    void markDirty();
+    constexpr float getTileWidth() const { return m_tile_width * m_scale; }
+    constexpr float getTileHeight() const { return m_tile_height * m_scale; }
     void build();
 private:
     /// @brief Width of a single tile in world units.
-    int m_width{ 0 };
+    int m_tile_width{ 0 };
     /// @brief Height of a single tile in world units.
-    int m_height{ 0 };
+    int m_tile_height{ 0 };
     std::shared_ptr<rl::dungeon_map> m_map;
     std::vector<std::unique_ptr<map_layer>> m_layers;
     float m_scale{ 1.0f };
     // XXX store textures here and a vertex buffer for everything with same texture?
+    tr::framebuffer_ptr m_fbo;
+    tr::shader_ptr m_shader;
+    float m_time{ 0.0f };
+    /// @brief Holds the light overlay.
+    tr::texture_object_ptr m_light_overlay;
 };

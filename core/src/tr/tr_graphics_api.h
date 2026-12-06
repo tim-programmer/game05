@@ -99,10 +99,11 @@ namespace tr {
         void setViewportInternal();
         std::string m_resource_file;
         std::string m_api_string;
-        api m_api;
+        api m_api{ api::opengl };
         shader_map m_shaders;
+        bool m_resource_shaders_loaded{ false };
         nlohmann::json m_resources;
-        glm::vec4 m_view_port;
+        glm::vec4 m_view_port{ 0.0f };
         /// @brief Current window width
         int m_window_width{ 0 };
         /// @brief Current window height

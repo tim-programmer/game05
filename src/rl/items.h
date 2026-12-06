@@ -16,6 +16,8 @@ namespace rl {
         weapon,
         armor,
         consumable,
+        /// A light source, generally equipped by the player so they can see.
+        light,
         quest,
         miscellaneous,
         // Add more as needed.
@@ -67,23 +69,26 @@ namespace rl {
         bleed,
         blindness,
         stun,
-        hearing_loss,
+        vision,
+        hearing,
         invisibility,
+        light_source,
         // Add more as needed.
     };
 
     effect_type EffectTypeFromString(std::string_view et);
 
     struct effect {
-        effect_type type;
+        effect_type type{ effect_type::damage };
         damage_type dmg_type{ damage_type::none }; /// For damage effects.
         /// Can be a dice string or fixed value.
         /// For damage effects, this is the damage amount.
         /// For healing effects, this is the healing amount.
         /// For boost_stat effects, this is the amount to boost the stat by.
         /// Also the amount for restore mana and stamina effects.
+        /// XXX make this std::any?
         std::string value;
-        boostable_stats stat;       /// For boost_stat effects, the name of the stat to boost.
+        boostable_stats stat{ boostable_stats::strength }; /// For boost_stat effects, the name of the stat to boost.
         int duration{ 0 };          /// Duration in ticks/turns, 0 for instant effects.
         int period{ 0 };            /// Number of ticks/turns between effect applications.
         float chance{ 1.0f };       /// Chance of effect occurring, 0.0 to 1.0.
@@ -91,12 +96,13 @@ namespace rl {
     };
 
     effect ParseEffect(const nlohmann::json& j);
+    std::vector<effect> ParseEffects(const nlohmann::json& j);
 
     struct item {
         std::string name;
         std::string description;
-        item_type type;
-        item_subtype subtype;
+        item_type type{ item_type::miscellaneous };
+        item_subtype subtype{ item_subtype::melee };
         // Effects applied to the target of the item when it is used.
         std::vector<effect> use_effects;
         // Effects applied to the user when the item is equipped (for weapons/armor).
@@ -121,6 +127,9 @@ namespace rl {
         bool equipped{ false };
         /// Quantity of the item (for stackable items).
         int quantity{ 1 };
+        /// Fragile items are destroyed when the entity that has them in it's inventory dies.
+        /// Doesn't mean they can't be stolen, pilfered, magically exchanged though.
+        bool fragile{ false };
     };
 
     class items
@@ -149,6 +158,8 @@ namespace rl {
                         it.type = item_type::armor;
                     } else if(t == "consumable") {
                         it.type = item_type::consumable;
+                    } else if(t == "light") {
+                        it.type = item_type::light;
                     } else if(t == "quest") {
                         it.type = item_type::quest;
                     } else if(t == "miscellaneous") {
@@ -166,6 +177,8 @@ namespace rl {
                         it.subtype = item_subtype::melee;
                     } else if(st == "ranged") {
                         it.subtype = item_subtype::ranged;
+                    } else if(st == "magic") {
+                        it.subtype = item_subtype::magic;
                     } else if(st == "light") {
                         it.subtype = item_subtype::light;
                     } else if(st == "medium") {
@@ -186,8 +199,11 @@ namespace rl {
                         log_throw("Item '{}' 'use_effects' must be an array.", it.name);
                     }
 
-                    for(auto& ef_val : value["use_effects"]) {
-                        it.use_effects.emplace_back(ParseEffect(ef_val));
+                    for (const auto& ef_val : value["use_effects"]) {
+                        auto parsed = ParseEffects(ef_val);
+                        it.use_effects.insert(it.use_effects.end(),
+                            std::make_move_iterator(parsed.begin()),
+                            std::make_move_iterator(parsed.end()));
                     }
                 }
 
@@ -196,14 +212,16 @@ namespace rl {
                         log_throw("Item '{}' 'equip_effects' must be an array.", it.name);
                     }
 
-                    for(auto& ef_val : value["equip_effects"]) {
-                        it.equip_effects.emplace_back(ParseEffect(ef_val));
+                    for (const auto& ef_val : value["equip_effects"]) {
+                        auto parsed = ParseEffects(ef_val);
+                        it.equip_effects.insert(it.equip_effects.end(),
+                            std::make_move_iterator(parsed.begin()),
+                            std::make_move_iterator(parsed.end()));
                     }
                 }
 
-                if(value.contains("weight") && value["weight"].is_number_float()) {
+                if (value.contains("weight") && value["weight"].is_number())
                     it.weight = value["weight"].get<float>();
-                }
                 if(value.contains("value") && value["value"].is_number_integer()) {
                     it.value = value["value"].get<int>();
                 }
@@ -213,9 +231,8 @@ namespace rl {
                 if(value.contains("uses") && value["uses"].is_number_integer()) {
                     it.uses = value["uses"].get<int>();
                 }
-                if(value.contains("cooldown") && value["cooldown"].is_number_float()) {
+                if (value.contains("cooldown") && value["cooldown"].is_number())
                     it.cooldown = value["cooldown"].get<float>();
-                }
                 if(value.contains("stackable") && value["stackable"].is_boolean()) {
                     it.stackable = value["stackable"].get<bool>();
                 }
@@ -225,6 +242,8 @@ namespace rl {
                 if(value.contains("durability") && value["durability"].is_number_integer()) {
                     it.durability = value["durability"].get<int>();
                 }
+
+                it.fragile = value.value<bool>("fragile", false);
 
                 // Add the item to the map.
                 addItem(it.name, it);

@@ -49,7 +49,7 @@ namespace debug {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
 
-        ImGui::Text(label.c_str());
+        ImGui::Text("%s", label.c_str());
         ImGui::TableNextColumn();
         ImGui::Text("X");
         ImGui::TableNextColumn();
@@ -144,8 +144,8 @@ namespace debug {
                 if(!name.empty()) {
                     const int x{ c.x * (m_region_size[0] + m_seperation[0]) + m_margins[0] };
                     const int y{ c.y * (m_region_size[1] + m_seperation[1]) + m_margins[1] };
-                    const int w{ c.w * m_region_size[0] };
-                    const int h{ c.h * m_region_size[1] };
+                    const int w{ c.w * (m_region_size[0] + m_seperation[0]) };
+                    const int h{ c.h * (m_region_size[1] + m_seperation[1]) };
                     std::array<int, 4> icoords{ x, y, w, h };
                     tiles["clusters"][name] = icoords;
                 }
@@ -201,6 +201,11 @@ namespace debug {
 
     void texture_editor::loadFromFile(const std::string& filename)
     {
+        m_region_names.clear();
+        m_animations.clear();
+        m_active_animation_frames.clear();
+        m_active_drag_cluster = {};
+
         if(filename.contains(".json")) {
             // load as json
             auto j = tr::resource::load_json(filename);
@@ -236,17 +241,23 @@ namespace debug {
                     m_region_size[1] = m_region_size[0] = region_size[0].get<int>();
                 }
             }
-            if(j.contains("clusters")) {
-                for(const auto& [name, value] : j["clusters"].items()) {
-                    cluster c;
-                    if(value.is_array() && value.size() == 4) {
-                        c.x = (value[0].get<int>() - m_margins[0]) / (m_region_size[0] + m_seperation[0]);
-                        c.y = (value[1].get<int>() - m_margins[1]) / (m_region_size[1] + m_seperation[1]);
-                        c.w = value[2].get<int>() / (m_region_size[0] + m_seperation[0]);
-                        c.h = value[3].get<int>() / (m_region_size[1] + m_seperation[1]);
-                        m_region_names[c] = name;
-                    } else {
-                        spdlog::error("cluster named {} does not have an array of 4 items as co-ordinates.", name);
+            const int step_x = m_region_size[0] + m_seperation[0];
+            const int step_y = m_region_size[1] + m_seperation[1];
+            if (j.contains("clusters")) {
+                if (step_x <= 0 || step_y <= 0) {
+                    spdlog::error("Cannot load clusters: invalid region_size/seperation step ({}x{}).", step_x, step_y);
+                } else {
+                    for (const auto& [name, value] : j["clusters"].items()) {
+                        cluster c;
+                        if (value.is_array() && value.size() == 4) {
+                            c.x = (value[0].get<int>() - m_margins[0]) / step_x;
+                            c.y = (value[1].get<int>() - m_margins[1]) / step_y;
+                            c.w = value[2].get<int>() / step_x;
+                            c.h = value[3].get<int>() / step_y;
+                            m_region_names[c] = name;
+                        } else {
+                            spdlog::error("cluster named {} does not have an array of 4 items as co-ordinates.", name);
+                        }
                     }
                 }
             }
@@ -268,54 +279,63 @@ namespace debug {
             if(t.contains("region_size")) {
                 m_region_size = toml::find<std::array<int, 2>>(t, "region_size");
             }
-            if(t.contains("clusters")) {
-                for(const auto& [name, value] : t.at("clusters").as_table()) {
-                    cluster c;
-                    if(value.is_array() && value.size() == 4) {
-                        c.x = (value[0].as_integer() - m_margins[0]) / (m_region_size[0] + m_seperation[0]);
-                        c.y = (value[1].as_integer() - m_margins[1]) / (m_region_size[1] + m_seperation[1]);
-                        c.w = value[2].as_integer() / (m_region_size[0] + m_seperation[0]);
-                        c.h = value[3].as_integer() / (m_region_size[1] + m_seperation[1]);
-                        m_region_names[c] = name;
-                    } else {
-                        spdlog::error("cluster named {} does not have an array of 4 items as co-ordinates.", name);
+            const int step_x = m_region_size[0] + m_seperation[0];
+            const int step_y = m_region_size[1] + m_seperation[1];
+            if (t.contains("clusters")) {
+                if (step_x <= 0 || step_y <= 0) {
+                    spdlog::error("Cannot load clusters: invalid region_size/seperation step ({}x{}).", step_x, step_y);
+                } else {
+                    for (const auto& [name, value] : t.at("clusters").as_table()) {
+                        cluster c;
+                        if (value.is_array() && value.size() == 4) {
+                            c.x = static_cast<int>((value[0].as_integer() - m_margins[0]) / step_x);
+                            c.y = static_cast<int>((value[1].as_integer() - m_margins[1]) / step_y);
+                            c.w = static_cast<int>(value[2].as_integer() / step_x);
+                            c.h = static_cast<int>(value[3].as_integer() / step_y);
+                            m_region_names[c] = name;
+                        } else {
+                            spdlog::error("cluster named {} does not have an array of 4 items as co-ordinates.", name);
+                        }
                     }
                 }
             }
 
-            if(t.contains("animations")) {
-                for(const auto& [anim_name, value] : t.at("animations").as_table()) {
-                    animation_info ainfo{
-                        .name = anim_name,
-                    };
+            if (t.contains("animations")) {
+                if (step_x <= 0 || step_y <= 0) {
+                    spdlog::error("Cannot load animations: invalid region_size/seperation step ({}x{}).", step_x, step_y);
+                } else {
+                    for (const auto& [anim_name, value] : t.at("animations").as_table()) {
+                        animation_info ainfo{
+                            .name = anim_name,
+                        };
 
-                    int width = m_region_size[0];
-                    int height = m_region_size[1];
+                        int width = m_region_size[0];
+                        int height = m_region_size[1];
 
-                    if(value.contains("loop") && value.at("loop").is_boolean()) {
-                        ainfo.looped = value.at("loop").as_boolean();
-                    }
-                    if(value.contains("frame_duration") && value.at("frame_duration").is_floating()) {
-                        ainfo.looped = value.at("frame_duration").as_floating();
-                    }
-                    if(value.contains("width") && value.at("width").is_integer()) {
-                        width = value.at("width").as_integer();
-                    }
-                    if(value.contains("height") && value.at("height").is_integer()) {
-                        height = value.at("height").as_integer();
-                    }
-                    cluster_list rects;
-                    if(value.contains("rect") && value.at("rect").is_array()) {
-                        for(auto r : value.at("rect").as_array()) {
-                            const int x = (r[0].as_integer() - m_margins[0]) / (m_region_size[0] + m_seperation[0]);
-                            const int y = (r[1].as_integer() - m_margins[1]) / (m_region_size[1] + m_seperation[1]);
-                            width /= (m_region_size[0] + m_seperation[0]);
-                            height /= (m_region_size[1] + m_seperation[1]);
-                            rects.emplace_back(cluster{ x, y, width, height });
+                        if (value.contains("loop") && value.at("loop").is_boolean())
+                            ainfo.looped = value.at("loop").as_boolean();
+                        if (value.contains("frame_duration") && value.at("frame_duration").is_floating())
+                            ainfo.frame_duration = static_cast<float>(value.at("frame_duration").as_floating());
+                        if (value.contains("width") && value.at("width").is_integer())
+                            width = static_cast<int>(value.at("width").as_integer());
+                        if (value.contains("height") && value.at("height").is_integer())
+                            height = static_cast<int>(value.at("height").as_integer());
+
+                        const int tile_w = std::max(1, width / step_x);
+                        const int tile_h = std::max(1, height / step_y);
+                        cluster_list rects;
+                        if (value.contains("rect") && value.at("rect").is_array()) {
+                            for (const auto& r : value.at("rect").as_array()) {
+                                if (!r.is_array() || r.size() < 2)
+                                    continue;
+                                const int x = static_cast<int>((r[0].as_integer() - m_margins[0]) / step_x);
+                                const int y = static_cast<int>((r[1].as_integer() - m_margins[1]) / step_y);
+                                rects.emplace_back(cluster{ x, y, tile_w, tile_h });
+                            }
                         }
-                    }
 
-                    m_animations[rects] = ainfo;
+                        m_animations[rects] = ainfo;
+                    }
                 }
             }
         }
@@ -324,47 +344,37 @@ namespace debug {
     void texture_editor::SaveLoadDialog()
     {
         auto uvs_load = m_icons->getUVs("load");
-        if(ImGui::ImageButton("##Load", 
-            m_icons->id(), 
-            ImVec2{ static_cast<float>(uvs_load.size.x), static_cast<float>(uvs_load.size.y) }, 
-            ImVec2{ uvs_load.u0, uvs_load.v0 }, 
-            ImVec2{ uvs_load.u1, uvs_load.v1 })
-        ) {
-            if(ImGui::Begin("##OpenDialogCommand")) {
-                // Load tile data and texture parameters to file here.
-                m_was_saving = false;
-                IGFD::FileDialogConfig config;
-                config.countSelectionMax = 1;
-                config.path = tr::resource::get_resource_path();
-                config.flags = ImGuiFileDialogFlags_Modal;
-                ImGuiFileDialog::Instance()->OpenDialog("ChooseFileDlgKey", "Choose File", "TOML Files{.toml},Json Files{.json}", config);
-            }
-            ImGui::End();
+        if (ImGui::ImageButton("##Load",
+            m_icons->id(),
+            ImVec2{ static_cast<float>(uvs_load.size.x), static_cast<float>(uvs_load.size.y) },
+            ImVec2{ uvs_load.u0, uvs_load.v0 },
+            ImVec2{ uvs_load.u1, uvs_load.v1 })) {
+            m_was_saving = false;
+            IGFD::FileDialogConfig config;
+            config.countSelectionMax = 1;
+            config.path = tr::resource::get_resource_path();
+            config.flags = ImGuiFileDialogFlags_Modal;
+            ImGuiFileDialog::Instance()->OpenDialog("TextureEditorFileDlgKey", "Choose File", "TOML Files{.toml},Json Files{.json}", config);
         }
 
         ImGui::SameLine();
 
         auto uvs_save = m_icons->getUVs("save");
-        if(ImGui::ImageButton("##Save", 
-            m_icons->id(), 
-            ImVec2{ static_cast<float>(uvs_save.size.x), static_cast<float>(uvs_save.size.y) }, 
-            ImVec2{ uvs_save.u0, uvs_save.v0 }, 
-            ImVec2{ uvs_save.u1, uvs_save.v1 })
-        ) {
-            if(ImGui::Begin("##OpenDialogCommand")) {
-                // Save tile data and texture parameters to file here.
-                m_was_saving = true;
-                IGFD::FileDialogConfig config;
-                config.countSelectionMax = 1;
-                config.path = tr::resource::get_resource_path();
-                config.flags = ImGuiFileDialogFlags_Modal;
-                ImGuiFileDialog::Instance()->OpenDialog("ChooseFileDlgKey", "Choose File", "TOML Files{.toml},Json Files{.json}", config);
-            }
-            ImGui::End();
+        if (ImGui::ImageButton("##Save",
+            m_icons->id(),
+            ImVec2{ static_cast<float>(uvs_save.size.x), static_cast<float>(uvs_save.size.y) },
+            ImVec2{ uvs_save.u0, uvs_save.v0 },
+            ImVec2{ uvs_save.u1, uvs_save.v1 })) {
+            m_was_saving = true;
+            IGFD::FileDialogConfig config;
+            config.countSelectionMax = 1;
+            config.path = tr::resource::get_resource_path();
+            config.flags = ImGuiFileDialogFlags_Modal;
+            ImGuiFileDialog::Instance()->OpenDialog("TextureEditorFileDlgKey", "Choose File", "TOML Files{.toml},Json Files{.json}", config);
         }
 
         // display file dialog
-        if(ImGuiFileDialog::Instance()->Display("ChooseFileDlgKey")) {
+        if (ImGuiFileDialog::Instance()->Display("TextureEditorFileDlgKey")) {
             if(ImGuiFileDialog::Instance()->IsOk()) { // action if OK
                 std::string filepathname = ImGuiFileDialog::Instance()->GetFilePathName();
                 if(m_was_saving) {
@@ -726,6 +736,8 @@ namespace debug {
                         }
                     }
                 }
+                if (m_is_dragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+                    m_is_dragging = false;
                 if(isHovered && ImGui::IsMouseDragging(ImGuiMouseButton_Middle) && m_texture_scale > 1.0f) {
                     // Panning only meaningful when zoomed in (cropped view).
                     const float uv_range_x = uv1.x - uv0.x; // == uv_width when zoomed
@@ -1303,6 +1315,8 @@ namespace debug {
                         }
                     }
                 }
+                if (m_is_dragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+                    m_is_dragging = false;
                 if(isHovered && ImGui::IsMouseDragging(ImGuiMouseButton_Middle) && m_texture_scale > 1.0f) {
                     // Panning only meaningful when zoomed in (cropped view).
                     const float uv_range_x = uv1.x - uv0.x; // == uv_width when zoomed
@@ -1824,9 +1838,10 @@ namespace debug {
                     }
                 }
 
-                bool tex_inverted{ m_loaded_texture->inverted() };
-                if(ImGui::Checkbox("Inverted on load", &tex_inverted)) {
-                    m_loaded_texture->setInvertOnLoad(tex_inverted);
+                if (m_loaded_texture) {
+                    bool tex_inverted{ m_loaded_texture->inverted() };
+                    if (ImGui::Checkbox("Inverted on load", &tex_inverted))
+                        m_loaded_texture->setInvertOnLoad(tex_inverted);
                 }
             }
 
@@ -1871,7 +1886,7 @@ namespace debug {
 
                 ImGui::Separator();
 
-                ImGui::Text("Cluster Count: %lu", m_region_names.size());
+                ImGui::Text("Cluster Count: %zu", m_region_names.size());
 
                 ImGui::Separator();
 
@@ -1900,10 +1915,10 @@ namespace debug {
                             const int pxh = c.h * 8;
                             ImVec2 cluster_preview_size{ static_cast<float>(pxw), static_cast<float>(pxh) };
                             // Scaled down to maximum of 32 pixels in either direction.
-                            if(pxw > 32 || pxh > 32) {
+                            if (pxw > 32 || pxh > 32) {
                                 const float scale{ static_cast<float>(std::max(pxw, pxh)) / 32.0f };
-                                cluster_preview_size.x *= scale;
-                                cluster_preview_size.y *= scale;
+                                cluster_preview_size.x /= scale;
+                                cluster_preview_size.y /= scale;
                             }
                             const auto tex_w = m_loaded_texture->width<float>();
                             const auto tex_h = m_loaded_texture->height<float>();
@@ -1962,15 +1977,17 @@ namespace debug {
                     ImGui::TableNextColumn();
                     ImGui::Text("Animation Name");
                     ImGui::TableNextColumn();
-                    if(ImGui::InputText("##AnimationNameInput", &m_animation_name, ImGuiInputTextFlags_EnterReturnsTrue)) {
-                        auto& anim = m_animations[m_active_animation_frames];
-                        anim.name = m_animation_name;
-                        anim.frame_duration = (m_playback_speed <= 0.0f) ? 0.0f : 1.0f / m_playback_speed;
-                        anim.looped = m_looped_animation;
+                    if (ImGui::InputText("##AnimationNameInput", &m_animation_name, ImGuiInputTextFlags_EnterReturnsTrue)) {
+                        if (!m_active_animation_frames.empty() && !m_animation_name.empty()) {
+                            auto& anim = m_animations[m_active_animation_frames];
+                            anim.name = m_animation_name;
+                            anim.frame_duration = (m_playback_speed <= 0.0f) ? 0.0f : 1.0f / m_playback_speed;
+                            anim.looped = m_looped_animation;
 
-                        m_animation_name.clear();
-                        m_active_animation_frames.clear();
-                        m_looped_animation = false;
+                            m_animation_name.clear();
+                            m_active_animation_frames.clear();
+                            m_looped_animation = false;
+                        }
                     }
                     if(ImGui::IsItemDeactivatedAfterEdit()) {
                         m_animation_name.clear();
@@ -1986,7 +2003,7 @@ namespace debug {
                 }
 
                 // Display animations here.
-                if(ImGui::BeginTable("##AnimationParamTable", 2)) {
+                if (ImGui::BeginTable("##AnimationListTable", 2)) {
                     ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthStretch);
                     ImGui::TableSetupColumn(nullptr, ImGuiTableColumnFlags_WidthFixed);
 

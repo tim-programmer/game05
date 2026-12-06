@@ -1,6 +1,4 @@
 find_package(OpenGL REQUIRED)
-#find_package(Fontconfig REQUIRED)
-#find_package(WebP REQUIRED)
 
 set(SDL_STATIC ON CACHE INTERNAL "")
 set(SDL_SHARED OFF CACHE INTERNAL "")
@@ -14,65 +12,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SDL3)
 
-FetchContent_Declare(glm
-    GIT_REPOSITORY https://github.com/g-truc/glm.git
-    GIT_TAG        release-1-0-2
-    GIT_SHALLOW    TRUE
-    GIT_PROGRESS   TRUE
-)
-FetchContent_MakeAvailable(glm)
-
-FetchContent_Declare(assimp
-    GIT_REPOSITORY https://github.com/assimp/assimp.git
-    GIT_TAG        v6.0.2
-    GIT_SHALLOW    TRUE
-    GIT_PROGRESS   TRUE
-)
-FetchContent_MakeAvailable(assimp)
-
-set(CSS_SOURCES 
-    # Entry point for interfacing code.
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css.cpp
-
-    # Tokenization
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_token.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_tokenizer.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_tokenizer.h
-
-    # Selectors
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_selectors.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_selectors.cpp
-
-    # Properties
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_used.h
-
-    # Styles
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_angle.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_color.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_color.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_image.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_gradient.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_length.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_length.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_line_style.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/styles/css_position.h
-
-    # Parsing
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_parser.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_parser.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/css/css_property_parser.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_parser.cpp
-
-    # xhtml
-    ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_document.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_element.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/xhtml_parser.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/xhtml/rapidxml.h
-)
 
 add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/application.cpp
@@ -128,25 +67,6 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/particles/particles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/particles/particles.h
 
-    # UI code
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/user_interface.cpp
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.cpp
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.cpp
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/button_widget.cpp
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.cpp
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.cpp
-    # UI headers
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/border_widget.h
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/skia_instance.h
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/text_widget.h
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/user_interface.h
-    # ${CMAKE_CURRENT_LIST_DIR}/src/ui/widget.h
-
-    # ${CSS_SOURCES}
-
-    # ${CMAKE_CURRENT_LIST_DIR}/external/include/include/ports/SkFontScanner_FreeType.h
-    # ${CMAKE_CURRENT_LIST_DIR}/external/include/include/ports/SkFontMgr_fontconfig.h
-
     ${CMAKE_CURRENT_LIST_DIR}/src/tr/stb_impl.cpp
 
     ${CMAKE_CURRENT_LIST_DIR}/external/include/FastNoiseLite.h
@@ -155,37 +75,27 @@ add_library(tr STATIC
     ${CMAKE_CURRENT_LIST_DIR}/external/include/toml.hpp
  )
 
-target_include_directories(tr 
+target_include_directories(tr
     PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/src
-        ${CMAKE_CURRENT_LIST_DIR}/src/css
-        ${CMAKE_CURRENT_LIST_DIR}/src/tr 
-        ${CMAKE_CURRENT_LIST_DIR}/external/include 
-    INTERFACE 
+        ${CMAKE_CURRENT_LIST_DIR}/src/tr
+        ${CMAKE_CURRENT_LIST_DIR}/external/include
+    INTERFACE
         ${CMAKE_CURRENT_LIST_DIR}/src
-        ${CMAKE_CURRENT_LIST_DIR}/src/tr 
-        ${CMAKE_CURRENT_LIST_DIR}/src/ui 
-        ${CMAKE_CURRENT_LIST_DIR}/src/css
-        ${CMAKE_CURRENT_LIST_DIR}/external/include 
+        ${CMAKE_CURRENT_LIST_DIR}/src/tr
+        ${CMAKE_CURRENT_LIST_DIR}/external/include
 )
 
-target_link_libraries(tr 
+target_link_libraries(tr
     PRIVATE
-        SDL3::SDL3-static 
-        spdlog 
-        OpenGL::GL 
-        #skia 
-        #png 
-        #${WebP_LIBRARIES} 
-        #jpeg 
-        #freetype 
+        SDL3::SDL3-static
+        spdlog
+        OpenGL::GL
         lunasvg::lunasvg
-        assimp
-        glm
-        #Fontconfig::Fontconfig
     PUBLIC
+        glm::glm
         magic_enum
-        cpptrace::cpptrace 
+        cpptrace::cpptrace
 )
 
 target_compile_options(tr PRIVATE
@@ -199,25 +109,3 @@ target_compile_options(tr PRIVATE
 target_link_options(tr PRIVATE
     $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
 )
-
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    target_link_directories(tr PUBLIC ${CMAKE_CURRENT_LIST_DIR}/external/libd)
-    #target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/libd)
-else()
-    target_link_directories(tr PUBLIC ${CMAKE_CURRENT_LIST_DIR}/external/lib)
-    #target_link_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/external/lib)
-endif()
-
-enable_testing()
-
-# add_executable(core_css_tests 
-#     ${CMAKE_CURRENT_LIST_DIR}/src/core_css_tests.cpp
-#     ${CMAKE_CURRENT_LIST_DIR}/src/utf8_decode.cpp
-#     ${CSS_SOURCES}
-# )
-# target_include_directories(core_css_tests PUBLIC 
-#     ${CMAKE_CURRENT_LIST_DIR}/src
-#     ${CMAKE_CURRENT_LIST_DIR}/external/include 
-# )
-# target_link_libraries(core_css_tests spdlog magic_enum cpptrace::cpptrace gtest)
-# add_test(NAME core_css COMMAND core_css_tests)

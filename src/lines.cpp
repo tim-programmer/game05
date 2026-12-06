@@ -448,14 +448,14 @@ void lines::drawSingleLine(image& img, int x1, int y1, int x2, int y2)
         const int max_y = std::max(y1, y2);
 
         auto random_offsets = rng::generateRandomOffsets(
-            max_y - min_y, 
+            max_y - min_y + 1, 
             m_perturbation_chance, 
             -m_amplitude, 
             m_amplitude
         );
         auto it = random_offsets.begin();
 
-        for(int y = min_y; y <= max_y; ++y, ++it) {
+        for (int y = min_y; y <= max_y && it != random_offsets.end(); ++y, ++it) {
             if(core::are_equal(*it, 0.0f) || m_amplitude == 0) {
                 // no perturbation
                 img.plotPixel(x1, y, m_color);
@@ -474,14 +474,14 @@ void lines::drawSingleLine(image& img, int x1, int y1, int x2, int y2)
         const int max_x = std::max(x1, x2);
 
         auto random_offsets = rng::generateRandomOffsets(
-            max_x - min_x, 
+            max_x - min_x + 1, 
             m_perturbation_chance, 
             -m_amplitude, 
             m_amplitude
         );
         auto it = random_offsets.begin();
 
-        for(int x = min_x; x <= max_x; ++x, ++it) {
+        for (int x = min_x; x <= max_x && it != random_offsets.end(); ++x, ++it) {
             if(core::are_equal(*it, 0.0f) || m_amplitude == 0) {
                 // no perturbation
                 img.plotPixel(x, y1, m_color);
@@ -518,8 +518,9 @@ void lines::drawLine(image& img, int x1, int y1, int x2, int y2)
 
         // vertical line
         // feather edges if width is odd
-        for(int y = min_y; y <= max_y; ++y) {
-            x1 += *it++;
+        for (int y = min_y; y <= max_y; ++y) {
+            if (it != random_offsets.end())
+                x1 += static_cast<int>(*it++);
             for(int wd_offset = -m_thickness / 2; wd_offset <= m_thickness / 2; ++wd_offset) {
                 img.plotPixel(x1 + wd_offset, y, m_color);
             }
@@ -602,7 +603,7 @@ void lines::drawLine(image& img, int x1, int y1, int x2, int y2)
             steep, 
             dash_interval
         );
-        intery += gradient + *it++;
+        intery += gradient + (it != random_offsets.end() ? *it++ : 0.0f);
     }
 }
 

@@ -44,5 +44,17 @@ last_font.png
 renderdoc_settings.cap
 *.rdc
 /*.json
+!/CMakePresets.json
 /*.png
 *.log
+
+# Local tooling output
+venv/
+Testing/
+*.tracy
+log*.txt
+/np
+/random
+
+# Third-party art packs (licences vary; repo is public). Copy in locally.
+resources/textures/

@@ -2,6 +2,6 @@
 
 struct mana
 {
-    int cur_mana;
-    int max_mana;
+    int cur_mana{ 0 };
+    int max_mana{ 0 };
 };

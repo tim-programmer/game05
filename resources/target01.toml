@@ -1,0 +1,6 @@
+region_size = [16, 16]
+
+[texture]
+inverted = false
+file = "textures/Complete_UI_Book_Styles_Pack_Full_v1.0/01_TravelBook/Spritesheets/UI_TravelBook_Spritesheet01a.tga"
+

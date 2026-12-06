@@ -1,18 +1,19 @@
 #pragma once
 
 #include <mutex>
+#include <stop_token>
 #include <string>
 #include <string_view>
-#include <stop_token>
+#include <thread>
 #include <vector>
 
 struct changed_file
 {
     explicit changed_file(const std::string& name, unsigned flags) : m_name(name), m_flags(flags) {}
-    enum mask {
-        file_created,
-        file_modified,
-        file_deleted,
+    enum mask : unsigned {
+        file_created = 1u << 0,
+        file_modified = 1u << 1,
+        file_deleted = 1u << 2,
     };
     /// @brief Name of the file that was changed.
     std::string m_name;
@@ -39,4 +40,5 @@ private:
     file_notifier& operator=(file_notifier&&) = delete;
 
     std::vector<changed_file> m_files_changed;
+    std::jthread m_thread;
 };

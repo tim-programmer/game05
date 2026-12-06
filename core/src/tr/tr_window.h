@@ -25,8 +25,10 @@ public:
     const std::string& glsl_version() const { return m_glsl_version; }
     void swap();
 
-    window_object& operator=(const window_object&) = default;
-    window_object& operator=(window_object&&) = default;
+    window_object(const window_object&) = delete;
+    window_object& operator=(const window_object&) = delete;
+    window_object(window_object&&) noexcept;
+    window_object& operator=(window_object&&) noexcept;
 private:
     void init();
     std::string m_caption{ "Un-named Window" };
@@ -35,9 +37,6 @@ private:
     std::string m_glsl_version;
     bool m_initialised{ false };
     bool m_fullscreen{ true };
-
-    window_object(const window_object&) = delete;
-    window_object(window_object&&) = delete;
 };
 
 }

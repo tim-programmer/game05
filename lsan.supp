@@ -1,0 +1,15 @@
+# LeakSanitizer suppression file for known third-party allocations
+# Suppressing small persistent leaks originating from SDL DBus initialization.
+# Usage example:
+#   ASAN_OPTIONS=detect_leaks=1 LSAN_OPTIONS=suppressions=lsan.supp ./build-Debug/game05
+
+# Match frames inside libdbus and SDL DBus init path
+leak:SDL_DBus_Init
+leak:dbus_connection_send_with_reply_and_block
+leak:dbus_bus_register
+leak:_dbus_message_loader_queue_messages
+leak:_dbus_message_loader_queue_messages
+leak:_dbus_string_copy_len
+
+# Broad suppression for libdbus if specific frames change (optional, keep commented unless needed)
+# leak:libdbus-1.so

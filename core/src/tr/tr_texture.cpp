@@ -97,29 +97,28 @@ namespace tr
                 log_throw("Texture 'file' field is not a string.");
             }
             const std::string filename = cfg["file"].get<std::string>();
+            m_name = filename;
             // load file data
             auto data = resource::load_binary(filename);
 
-            if(cfg.contains("invert") && cfg["invert"].is_boolean()) {
+            if (cfg.contains("invert") && cfg["invert"].is_boolean())
                 m_inverted = cfg["invert"].get<bool>();
-            } else if(cfg.contains("inverted") && cfg["inverted"].is_boolean()) {
+            else if (cfg.contains("inverted") && cfg["inverted"].is_boolean())
                 m_inverted = cfg["inverted"].get<bool>();
-            }
-            
-            if(m_inverted) {
-                stbi_set_flip_vertically_on_load(true);
-            } else {
-                stbi_set_flip_vertically_on_load(false);
-            }
 
-            int width, height, channel_cnt;
-            // load and generate the texture
-            stbi_uc* img_data = stbi_load_from_memory(data.data(), data.size(), &width, &height, &channel_cnt, 0);
-            m_width  = static_cast<size_t>(width);
+            stbi_set_flip_vertically_on_load(m_inverted);
+
+            int width = 0, height = 0, channel_cnt = 0;
+            std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> img_data(
+                stbi_load_from_memory(data.data(), static_cast<int>(data.size()), &width, &height, &channel_cnt, 0),
+                &stbi_image_free);
+            if (!img_data)
+                log_throw("Error processing image data for '{}'.", filename);
+
+            m_width = static_cast<size_t>(width);
             m_height = static_cast<size_t>(height);
 
-            m_pimpl->create(cfg, width, height, channel_cnt, img_data);
-            stbi_image_free(img_data);
+            m_pimpl->create(cfg, m_width, m_height, static_cast<size_t>(channel_cnt), img_data.get());
         } else {
             log_throw("Invalid texture configuration format. i.e. not string or object.");
         }
@@ -138,29 +137,28 @@ namespace tr
                 log_throw("Texture 'file' field is not a string.");
             }
             const std::string filename = cfg.at("file").as_string();
+            m_name = filename;
             // load file data
             auto data = resource::load_binary(filename);
 
-            if(cfg.contains("invert") && cfg.at("invert").is_boolean()) {
+            if (cfg.contains("invert") && cfg.at("invert").is_boolean())
                 m_inverted = cfg.at("invert").as_boolean();
-            } else if(cfg.contains("inverted") && cfg.at("inverted").is_boolean()) {
+            else if (cfg.contains("inverted") && cfg.at("inverted").is_boolean())
                 m_inverted = cfg.at("inverted").as_boolean();
-            }
 
-            if(m_inverted) {
-                stbi_set_flip_vertically_on_load(true);
-            } else {
-                stbi_set_flip_vertically_on_load(false);
-            }
+            stbi_set_flip_vertically_on_load(m_inverted);
 
-            int width, height, channel_cnt;
-            // load and generate the texture
-            stbi_uc* img_data = stbi_load_from_memory(data.data(), data.size(), &width, &height, &channel_cnt, 0);
-            m_width  = static_cast<size_t>(width);
+            int width = 0, height = 0, channel_cnt = 0;
+            std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> img_data(
+                stbi_load_from_memory(data.data(), static_cast<int>(data.size()), &width, &height, &channel_cnt, 0),
+                &stbi_image_free);
+            if (!img_data)
+                log_throw("Error processing image data for '{}'.", filename);
+
+            m_width = static_cast<size_t>(width);
             m_height = static_cast<size_t>(height);
 
-            m_pimpl->create(cfg, width, height, channel_cnt, img_data);
-            stbi_image_free(img_data);
+            m_pimpl->create(cfg, m_width, m_height, static_cast<size_t>(channel_cnt), img_data.get());
         } else {
             log_throw("Invalid texture configuration format. i.e. not string or object.");
         }
@@ -170,12 +168,12 @@ namespace tr
     {
     }
 
-    void texture_object::bind()
+    void texture_object::bind(int bindoffset)
     {
         if(m_pimpl == nullptr) {
             log_throw("implementation was null in texture object.");
         }
-        m_pimpl->bind();
+        m_pimpl->bind(bindoffset);
     }
 
     bool texture_object::loadSvgFromMemory(const std::string& data, const std::string& stylesheet)

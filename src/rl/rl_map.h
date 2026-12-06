@@ -4,7 +4,6 @@
 #include <tuple>
 #include <vector>
 
-#include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
 
 #include "core_util.h"
@@ -32,29 +31,6 @@ namespace rl {
         return (lhs.x < rhs.x) || (lhs.x == rhs.x && lhs.y < rhs.y);
     }
 
-    struct map_render_info
-    {
-        map_render_info() = default;
-        map_render_info(const glm::u8vec4& c, float dt) : end_color(c), flash_duration(dt) {}
-        map_render_info(const glm::u8vec4& s, const glm::u8vec4& e, float dt) 
-            : start_color(s)
-            , end_color(e)
-            , flash_duration(dt) 
-        {}
-
-        /// Color to render the tile. (active color)
-        glm::u8vec4 color{ 255, 255, 255, 255 };
-
-        /// When flashing, this is the start color.
-        glm::u8vec4 start_color{ 255, 255, 255, 255 };
-        /// When flashing, this is the end color.
-        glm::u8vec4 end_color{ 255, 255, 255, 255 };
-        /// This is the time for one flash cycle, in seconds.
-        float flash_duration{ 0.0f };
-        /// Whether this tile is currently highlighted for targeting.
-        bool highlighted{ false };
-    };
-
     inline bool operator==(const map_location& lhs, const map_location& rhs) {
         return lhs.x == rhs.x && lhs.y == rhs.y;
     }
@@ -72,17 +48,18 @@ namespace rl {
 
     class dungeon_map 
     {
+        static constexpr int visited_bit = (1u << 30);
+        static constexpr int tile_bit_mask = ~visited_bit;
     public:
-
         using iterator_value_t = std::tuple<int, int, int>;
         class const_iterator
         {
         public:
-            const_iterator(const dungeon_map& map, size_t offset = 0) 
+            const_iterator(const dungeon_map& map, size_t offset = 0)
                 : m_map(map)
-                , m_it(map.getMapData().begin() + offset) 
-                , m_x(offset % map.getWidth())
-                , m_y(offset / map.getWidth())
+                , m_it(map.getMapData().begin() + static_cast<std::ptrdiff_t>(offset))
+                , m_x(map.getWidth() > 0 ? static_cast<int>(offset % static_cast<size_t>(map.getWidth())) : 0)
+                , m_y(map.getWidth() > 0 ? static_cast<int>(offset / static_cast<size_t>(map.getWidth())) : 0)
             {
             }
             const_iterator operator++() 
@@ -119,31 +96,8 @@ namespace rl {
 
         bool isWithinRange(const map_location& center, const map_location& loc, int range) const;
         bool isValid(const map_location& loc) const {
-            return mapIndex(loc) < m_render_info.size();
+            return loc.x >= 0 && loc.x < m_width && loc.y >= 0 && loc.y < m_height;
         }
-
-        void setRenderInfo(const map_location& loc, map_render_info&& info) {
-            const size_t index = mapIndex(loc);
-            if(index >= m_render_info.size()) {
-                log_throw("map location out of bounds");
-            }
-            m_render_info[index] = std::move(info);
-        }
-        const map_render_info& getRenderInfo(const map_location& loc) const {
-            const size_t index = mapIndex(loc);
-            if(index >= m_render_info.size()) {
-                log_throw("map location out of bounds");
-            }
-            return m_render_info[index];
-        }
-        map_render_info& getRenderInfo(const map_location& loc) {
-            const size_t index = mapIndex(loc);
-            if(index >= m_render_info.size()) {
-                log_throw("map location out of bounds");
-            }
-            return m_render_info[index];
-        }
-        void clearRenderInfo();
 
         map_location getMobSpawnPoint() const;
 
@@ -152,21 +106,21 @@ namespace rl {
 
         bool isWalkable(int x, int y) const {
             const size_t index = mapIndex(x, y);
-            return (index >= m_map_data.size()) ? false : (m_map_data[index] & 0xeffffffful) == 0;
+            return (index >= m_map_data.size()) ? false : (m_map_data[index] & tile_bit_mask) == 0;
         }
         bool isWalkable(const map_location& loc) const {
             const size_t index = mapIndex(loc);
-            return (index >= m_map_data.size()) ? false : (m_map_data[index] & 0xeffffffful) == 0;
+            return (index >= m_map_data.size()) ? false : (m_map_data[index] & tile_bit_mask) == 0;
         }
 
         bool isVisible(const map_location& loc) const {
             const size_t index = mapIndex(loc);
-            return (index >= m_visibilty.size()) ? false : m_visibilty[index] > 0.0f;
+            return index < m_visible.size() && m_visible[index];
         }
 
         bool isOpaque(int x, int y) const {
             const size_t index = mapIndex(x, y);
-            return (index >= m_map_data.size()) ? false : (m_map_data[index] & 0xeffffffful) != 0;
+            return (index >= m_map_data.size()) ? true : (m_map_data[index] & tile_bit_mask) != 0;
         }
 
         float visibility(int x, int y) const {
@@ -179,7 +133,7 @@ namespace rl {
             if(index >= m_map_data.size()) {
                 return tile_type::wall;
             }
-            return (m_map_data[index] & 0xeffffffful) == 0 ? tile_type::floor : tile_type::wall;
+            return (m_map_data[index] & tile_bit_mask) == 0 ? tile_type::floor : tile_type::wall;
         }
 
         void computeVisibility(int ox, int oy, int range_min, int range_max);
@@ -191,9 +145,11 @@ namespace rl {
         dungeon_map& operator=(dungeon_map&&) = default;
     private:
         size_t mapIndex(const map_location& loc) const {
-            return static_cast<size_t>(loc.x) + static_cast<size_t>(loc.y) * static_cast<size_t>(m_width);
+            return mapIndex(loc.x, loc.y);
         }
         size_t mapIndex(location_t x, location_t y) const {
+            if (!isValid({ x, y }))
+                return m_map_data.size();
             return static_cast<size_t>(x) + static_cast<size_t>(y) * static_cast<size_t>(m_width);
         }
         // Recursive light casting function for a single octant.
@@ -203,10 +159,7 @@ namespace rl {
         /// Visibility data, 1.0 = visible, 0.0 = not visible
         /// Fractional values for partial visibility (e.g. fog of war)
         std::vector<float> m_visibilty;
-        // Render info for each map cell.
-        std::vector<map_render_info> m_render_info;
-        // When we are flashing a cells, this is the time remaining for the flash.
-        [[maybe_unused]] float m_flash_time{ 0.0f };
+        std::vector<bool> m_visible;
         // Width of the map.
         location_t m_width{ 0 };
         // Height of the map.

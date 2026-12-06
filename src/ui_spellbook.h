@@ -44,6 +44,10 @@ namespace ui {
         int m_page_index{ 0 };
         int m_page_size{ 0 };
         int m_total_pages{ 0 };
+        int m_last_width{ -1 };
+        int m_last_height{ -1 };
+        int m_last_page_index{ -1 };
+        size_t m_last_spell_count{ 0 };
 };
 
 } // namespace ui

@@ -13,11 +13,30 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # XXX future simd
 # https://github.com/xtensor-stack/xsimd
 
-#option(PROFILE "Enable profiling w/tracy" ON)
-set(PROFILE ON CACHE BOOL "Enable profiling w/tracy" FORCE)
+option(PROFILE "Enable profiling w/tracy" ON)
+option(GAME05_BUILD_DESKTOP "Build the game and OpenGL integration tests" ON)
+option(BUILD_TESTING "Build tests" ON)
 
 set(FETCHCONTENT_QUIET FALSE)
 include(FetchContent)
+
+# Build zlib from source (static) so libdwarf (via cpptrace) doesn't depend on a
+# system libz.a that may not be installed (e.g. Arch's zlib ships only libz.so).
+set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(zlib
+    GIT_REPOSITORY  https://github.com/madler/zlib.git
+    GIT_TAG         v1.3.1
+    GIT_SHALLOW     TRUE
+    GIT_PROGRESS    TRUE
+)
+FetchContent_MakeAvailable(zlib)
+
+# libdwarf skips find_package(ZLIB) when a ZLIB::ZLIB target already exists, so
+# point one at the zlib built above. It is an imported wrapper, not an ALIAS,
+# because libdwarf's install(EXPORT) rejects a dependency on zlibstatic.
+# zlibstatic already exports its include dirs.
+add_library(ZLIB::ZLIB INTERFACE IMPORTED)
+target_link_libraries(ZLIB::ZLIB INTERFACE zlibstatic)
 
 FetchContent_Declare(spdlog
     GIT_REPOSITORY  https://github.com/gabime/spdlog.git
@@ -33,19 +52,9 @@ FetchContent_Declare(argpase
 )
 FetchContent_MakeAvailable(argpase)
 
-FetchContent_Declare(googletest
-    GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG        v1.17.0
-    GIT_SHALLOW    TRUE
-    GIT_PROGRESS   TRUE
-)
-# For Windows: Prevent overriding the parent project's compiler/linker settings
-set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(googletest)
-
 FetchContent_Declare(flecs
     GIT_REPOSITORY https://github.com/SanderMertens/flecs.git
-    GIT_TAG        v4.1.0
+    GIT_TAG        v4.2.0
     GIT_SHALLOW    TRUE
     GIT_PROGRESS   TRUE
 )
@@ -59,6 +68,65 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(cpptrace)
 
+FetchContent_Declare(glm
+    GIT_REPOSITORY https://github.com/g-truc/glm.git
+    GIT_TAG        1.0.2
+    GIT_SHALLOW    TRUE
+    GIT_PROGRESS   TRUE
+)
+FetchContent_MakeAvailable(glm)
+
+function(enable_game_sanitizers target)
+    target_compile_options(${target} PRIVATE
+        $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined;-fno-omit-frame-pointer>
+    )
+    target_link_options(${target} PRIVATE
+        $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
+    )
+endfunction()
+
+add_library(rl STATIC
+    src/rl/actions.cpp
+    src/rl/map_generation.cpp
+    src/rl/rl_map.cpp
+    src/rl/damage_type.cpp
+    src/rl/items.cpp
+    src/rl/components/stats.cpp
+    src/rng.cpp
+    src/dice.cpp
+)
+target_include_directories(rl PUBLIC src/rl core/src core/external/include)
+target_link_libraries(rl PUBLIC flecs::flecs_static spdlog cpptrace::cpptrace)
+target_compile_options(rl PRIVATE
+    $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
+    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
+)
+enable_game_sanitizers(rl)
+
+if(BUILD_TESTING)
+    enable_testing()
+    FetchContent_Declare(googletest
+        GIT_REPOSITORY https://github.com/google/googletest.git
+        GIT_TAG        v1.17.0
+        GIT_SHALLOW    TRUE
+        GIT_PROGRESS   TRUE
+    )
+    # For Windows: Prevent overriding the parent project's compiler/linker settings
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
+
+    add_executable(gameplay_tests tests/gameplay.cpp)
+    target_include_directories(gameplay_tests PRIVATE src)
+    target_link_libraries(gameplay_tests PRIVATE rl glm::glm GTest::gtest_main)
+    enable_game_sanitizers(gameplay_tests)
+    add_test(NAME gameplay COMMAND gameplay_tests)
+    set_tests_properties(gameplay PROPERTIES TIMEOUT 30)
+endif()
+
+if(NOT GAME05_BUILD_DESKTOP)
+    return()
+endif()
+
 FetchContent_Declare(
     magic_enum
     GIT_REPOSITORY  https://github.com/Neargye/magic_enum.git
@@ -71,8 +139,7 @@ FetchContent_MakeAvailable(magic_enum)
 FetchContent_Declare (
     tracy
     GIT_REPOSITORY  https://github.com/wolfpld/tracy.git
-    GIT_TAG         master
-    GIT_SHALLOW     TRUE
+    GIT_TAG         fdd94f5533e01332f638b6644291241cf17eefb0 # v0.15.0-27
     GIT_PROGRESS    TRUE
 )
 FetchContent_MakeAvailable(tracy)
@@ -93,11 +160,12 @@ FetchContent_Declare(RmlUi
     GIT_PROGRESS   TRUE
 )
 FetchContent_MakeAvailable(RmlUi)
+# The RmlUi 6.1 debugger includes robin_hood.h before the fixed-width integer declarations.
+target_precompile_headers(rmlui_debugger PRIVATE <cstdint>)
 
 FetchContent_Declare(wren
     GIT_REPOSITORY https://github.com/wren-lang/wren.git
-    GIT_TAG        main
-    GIT_SHALLOW    TRUE
+    GIT_TAG        99d2f0b8fc2686134b32b18166e037639f7e9f2c # 0.4.0-30
     GIT_PROGRESS   TRUE
 )
 FetchContent_MakeAvailable(wren)
@@ -131,31 +199,18 @@ target_link_libraries(imgui-lib PUBLIC SDL3::SDL3-static)
 
 FetchContent_Declare(ImGuiFileDialog
     GIT_REPOSITORY  https://github.com/aiekick/ImGuiFileDialog.git
-    GIT_TAG         master
-    GIT_SHALLOW    TRUE
-    GIT_PROGRESS   TRUE
+    GIT_TAG         e76383898501dab0d0fddc23a1ccbfb46105f5cd
 )
-#FetchContent_MakeAvailable(ImGuiFileDialog)
-
-add_library(ImGuiFileDialog)
-target_sources(ImGuiFileDialog PUBLIC 
-    ${ImGuiFileDialog_SOURCE_DIR}/ImGuiFileDialog.cpp
-    ${ImGuiFileDialog_SOURCE_DIR}/ImGuiFileDialog.h
-    ${ImGuiFileDialog_SOURCE_DIR}/ImGuiFileDialogConfig.h
-)
-target_include_directories(ImGuiFileDialog
-    PRIVATE 
-       $<$<CXX_COMPILER_ID:MSVC>:${ImGuiFileDialog_SOURCE_DIR}/dirent>
-       ${ImGuiFileDialog_SOURCE_DIR}/stb
-    PUBLIC 
-        ${ImGuiFileDialog_SOURCE_DIR}
+FetchContent_MakeAvailable(ImGuiFileDialog)
+target_include_directories(ImGuiFileDialog PRIVATE
+    $<$<CXX_COMPILER_ID:MSVC>:${imguifiledialog_SOURCE_DIR}/dirent>
+    ${imguifiledialog_SOURCE_DIR}/stb
 )
 target_link_libraries(ImGuiFileDialog PRIVATE imgui-lib)
 
 FetchContent_Declare(imgui_node_editor
     GIT_REPOSITORY  https://github.com/tim-programmer/imgui-node-editor
-    GIT_TAG         main
-    GIT_SHALLOW     TRUE
+    GIT_TAG         376d0020f34bf38b530c728022944d271931b296
     GIT_PROGRESS    TRUE
 )
 FetchContent_MakeAvailable(imgui_node_editor)
@@ -226,6 +281,11 @@ if(HAVE_UNUSED_PARAMETER)
 endif()
 
 
+add_library(wren-prefabs STATIC src/wren_prefabs.cpp)
+target_include_directories(wren-prefabs PUBLIC src core/external/include)
+target_link_libraries(wren-prefabs PUBLIC wren-lib)
+enable_game_sanitizers(wren-prefabs)
+
 # https://github.com/ValveSoftware/GameNetworkingSockets 
 
 add_executable(${PROJECT_NAME} 
@@ -269,57 +329,18 @@ add_executable(${PROJECT_NAME}
 
 add_subdirectory(core)
 
-add_library(rl STATIC
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/rl_map.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/damage_type.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/items.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/rng.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/dice.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/stats.cpp
-
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/combat_intent.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/harmable.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/inventory.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/mana.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/resolved_ability.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/stamina.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/rl/components/stats.h
-)
-target_include_directories(rl INTERFACE ${CMAKE_CURRENT_LIST_DIR}/src/rl)
-target_link_libraries(rl PRIVATE spdlog tr)
-
-# Sanitizers for our targets in Debug (GCC/Clang only)
-target_compile_options(rl PRIVATE
-    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
-    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fno-omit-frame-pointer>
-)
-target_link_options(rl PRIVATE
-    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
-)
-
 # Enable extra compiler warnings and treat them as errors, but just for tr and the main project. 
 # If we apply them globally, it might break the build of some dependencies.
-target_compile_options(rl PRIVATE
-  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
-  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
-)
 target_compile_options(${PROJECT_NAME} PRIVATE
   $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
   $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
 )
-target_compile_options(${PROJECT_NAME} PRIVATE
-    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
-    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fno-omit-frame-pointer>
-)
-target_link_options(${PROJECT_NAME} PRIVATE
-    $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined>
-)
+enable_game_sanitizers(${PROJECT_NAME})
 
 set(RMLUI_BACKEND_PATH ${RmlUi_SOURCE_DIR}/Backends)
 add_library(rmlui_backends INTERFACE)
 target_sources(rmlui_backends INTERFACE
 	${CMAKE_CURRENT_LIST_DIR}/src/RmlUi_Renderer_GL3.cpp
-    ${RMLUI_BACKEND_PATH}/RmlUi_Renderer_VK.cpp
 )
 target_include_directories(rmlui_backends INTERFACE ${RMLUI_BACKEND_PATH})
 target_compile_definitions(rmlui_backends INTERFACE
@@ -332,13 +353,11 @@ target_link_libraries(${PROJECT_NAME}
     tr
     rl
     argparse
-    GTest::gtest
     spdlog
-    flecs::flecs_static
     imgui-lib
     ImGuiFileDialog
     imgui_node_editor
-    wren-lib
+    wren-prefabs
     # freetype
     lunasvg::lunasvg
     RmlUi::Core
@@ -346,27 +365,27 @@ target_link_libraries(${PROJECT_NAME}
     $<$<BOOL:${PROFILE}>:TracyClient>
 )
 
-# Needed for shared library builds on windows:  copy cpptrace.dll to the same directory as the
-# executable for your_target
 if(WIN32)
-  add_custom_command(
-    TARGET your_target POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    $<TARGET_FILE:cpptrace::cpptrace>
-    $<TARGET_FILE_DIR:your_target>
-  )
+    get_target_property(cpptrace_type cpptrace::cpptrace TYPE)
+    if(cpptrace_type STREQUAL "SHARED_LIBRARY")
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:cpptrace::cpptrace>
+                $<TARGET_FILE_DIR:${PROJECT_NAME}>
+        )
+    endif()
 endif()
 
-# enable_testing()
+if(BUILD_TESTING)
+    add_executable(wren_prefab_tests tests/wren_prefabs.cpp)
+    target_link_libraries(wren_prefab_tests PRIVATE wren-prefabs GTest::gtest_main)
+    enable_game_sanitizers(wren_prefab_tests)
+    add_test(NAME wren_prefabs COMMAND wren_prefab_tests)
+    set_tests_properties(wren_prefabs PROPERTIES TIMEOUT 30 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 
-# add_test(NAME ${PROJECT_NAME}_test COMMAND ${PROJECT_NAME})
-
-# file(WRITE null.cpp "")
-# add_executable(tr_main_test null.cpp)
-# target_link_libraries(tr_main_test 
-#     -Wl,--whole-archive 
-#     tr 
-#     -Wl,--no-whole-archive 
-#     gtest gtest_main
-# )
-# add_test(NAME tr_test COMMAND tr_main_test)
+    add_executable(renderer_tests tests/renderer.cpp)
+    target_link_libraries(renderer_tests PRIVATE tr SDL3::SDL3-static glm::glm spdlog GTest::gtest)
+    enable_game_sanitizers(renderer_tests)
+    add_test(NAME renderer COMMAND renderer_tests)
+    set_tests_properties(renderer PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
+endif()

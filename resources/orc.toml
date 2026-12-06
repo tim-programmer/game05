@@ -1,0 +1,37 @@
+region_size = [100, 100]
+
+[animations]
+[animations.walk]
+rect = [
+    [0, 100],
+    [100, 100],
+    [200, 100],
+    [300, 100],
+    [400, 100],
+    [500, 100],
+    [600, 100],
+    [700, 100],
+]
+loop = false
+frame_duration = 0.2
+height = 100
+width = 100
+
+[animations.idle]
+rect = [
+    [0, 0],
+    [100, 0],
+    [200, 0],
+    [300, 0],
+    [400, 0],
+    [500, 0],
+]
+loop = true
+frame_duration = 0.2
+height = 100
+width = 100
+
+[texture]
+inverted = false
+file = "Orc.png"
+

@@ -1,0 +1,20 @@
+{
+  "height": 60,
+  "techniques": [
+    {
+      "algorithm": "bsp",
+      "border": 1,
+      "connection_mode": "none",
+      "loop_chance": 0.11999999731779099,
+      "max_leaf": 25,
+      "min_leaf": 9,
+      "room_inset": 1,
+      "shape_chance": 0.05000000074505806
+    },
+    {
+      "algorithm": "connect_areas",
+      "border": 1
+    }
+  ],
+  "width": 60
+}
