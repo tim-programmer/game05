@@ -46,19 +46,22 @@ protected:
             Rml::Element* target_element = event.GetTargetElement();
             Rml::Element* current_element = event.GetCurrentElement();
 
-            if (target_element && target_element->HasAttribute("sprite")) {
+            const auto hasSprite = [](Rml::Element* element) {
+                return element && element->HasAttribute("sprite") && !element->GetAttribute("sprite")->Get<std::string>().empty();
+            };
+            if (hasSprite(target_element)) {
                 m_target_sprite = target_element->GetAttribute("sprite")->Get<std::string>();
                 // If we are dragging from hotbar then we want to actually move.
                 if (target_element->IsClassSet(m_target_cls))
                     m_move = true;
-            } else if (current_element && current_element->HasAttribute("sprite")) {
+            } else if (hasSprite(current_element)) {
                 m_target_sprite = current_element->GetAttribute("sprite")->Get<std::string>();
                 if (current_element->IsClassSet(m_target_cls))
                     m_move = true;
             } else {
                 spdlog::warn("Drag from element without sprite ignored.");
             }
-            Rml::Element* source = (target_element && target_element->HasAttribute("sprite")) ? target_element : current_element;
+            Rml::Element* source = hasSprite(target_element) ? target_element : current_element;
             if (source && source->HasAttribute("ability"))
                 m_target_ability = source->GetAttribute("ability")->Get<std::string>();
             if (!m_target_sprite.empty())

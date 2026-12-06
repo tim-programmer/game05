@@ -416,7 +416,7 @@ bool ui_layer::onEvent(const core::event& evt, bool swallowed)
                 swallowed = true;
                 break;
             }
-            if (handleHotbarKey(e->key.scancode)) {
+            if (handleHotbarKey(e->key.scancode, e->key.repeat)) {
                 swallowed = true;
                 break;
             }
@@ -529,6 +529,10 @@ void ui_layer::fillHotbar(const nlohmann::json& game_data)
     const auto abilities = game_data.value("abilities", nlohmann::json::object());
     const auto bound = game_data.value("hotbar", nlohmann::json::array());
     for (size_t index = 0; index < std::min<size_t>(bound.size(), 10); ++index) {
+        if (!bound[index].is_string()) {
+            spdlog::warn("Hotbar: entry {} is not an ability name.", index);
+            continue;
+        }
         const auto abilityName = bound[index].get<std::string>();
         auto* slot = m_document->GetElementById(fmt::format("hotbar-slot-{}", (index + 1) % 10));
         if (!slot || !abilities.contains(abilityName)) {
@@ -542,7 +546,7 @@ void ui_layer::fillHotbar(const nlohmann::json& game_data)
     }
 }
 
-bool ui_layer::handleHotbarKey(SDL_Scancode scancode)
+bool ui_layer::handleHotbarKey(SDL_Scancode scancode, bool repeat)
 {
     int digit = -1;
     if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9)
@@ -551,6 +555,9 @@ bool ui_layer::handleHotbarKey(SDL_Scancode scancode)
         digit = 0;
     if (digit < 0)
         return false;
+    // Holding the key down must not cast again on every auto-repeat.
+    if (repeat)
+        return true;
     const auto* slot = m_document->GetElementById(fmt::format("hotbar-slot-{}", digit));
     if (!slot || !slot->HasAttribute("ability"))
         return true;

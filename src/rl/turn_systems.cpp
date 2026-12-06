@@ -135,6 +135,7 @@ static void resolveCombat(flecs::entity target, harmable& health, const combat_i
         applyHealthChange(target, health, amount, fmt::format("{} {} on {} for {} {}.",
             nameOf(attack.attacker, "Attacker"), verb, nameOf(target, "Target"), attack.result.damage,
             healing ? "healing" : "damage"), hooks);
+        // destruct() is deferred inside a system, so the fallen entity and its components are still readable.
         if (health.cur_hp <= 0)
             awardLoot(attack.attacker, target, hooks);
     }

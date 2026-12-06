@@ -626,6 +626,9 @@ void game_layer::useAbility(const std::string& name)
 {
     if (!m_player.is_alive())
         return;
+    // A new hotbar choice replaces any spell already waiting for a target.
+    if (m_need_mouse_target)
+        cancelTargeting();
     auto& app = core::application::get();
     const auto* ab = m_abilities.findAbility(name);
     if (!ab) {

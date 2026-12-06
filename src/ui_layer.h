@@ -64,7 +64,7 @@ public:
 private:
     void fillHotbar(const nlohmann::json& game_data);
     void showGameOver(const GameOver&);
-    bool handleHotbarKey(SDL_Scancode);
+    bool handleHotbarKey(SDL_Scancode, bool repeat);
     glm::vec2 m_pointer_scale{ 1.0f };
     std::unique_ptr<RenderInterface_GL3> m_render_interface;
     Rml::Context* m_context{ nullptr };
