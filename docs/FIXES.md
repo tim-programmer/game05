@@ -81,8 +81,8 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
         `tr_texture.cpp:189`, `tr_font.cpp:144`, `glapi/framebuffer.h:64` and the vendored
         `stb_image_write.h:782`. MSVC stops at the first warning per file, so expect more. Silence the vendored
         header's warnings rather than editing it.
-- [x] **Turn off debug-only features in release builds.** GL debug output and the ImGui debug layer are
-      `#ifndef NDEBUG` only.
+- [x] **Turn off debug-only features in release builds.** GL debug output is Debug-only. The ImGui debug layer
+      (the ~ console and editors) is on in Debug builds and opt-in in Release with `--debug-tools`.
 
 ## T – Tile generator (`src/lines.cpp`)
 
