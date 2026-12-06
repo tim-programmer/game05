@@ -37,6 +37,7 @@ here, so nothing needs ticking twice.
   - FIXES: "Type the layer messages", "Move debug keys out of the engine core" (P1), the animation-signal leak,
     hot reload and "Delete dead code" (P2), and the remaining P3 items except the Windows build, which was
     added later as its own piece of work.
+  - Note: the C culling toggle now lives in the debug layer, so it's only available in Debug builds.
   - Done when: no message is silently dropped, and a release build runs without the debug UI or GL debug output.
 
 - [ ] **M7 – Scribble tile generator**
