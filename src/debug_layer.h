@@ -18,6 +18,7 @@
 #include "layer.h"
 
 #include "character.h"
+#include "monster.h"
 
 class image;
 
@@ -31,11 +32,14 @@ private:
     void uploadImage(tr::texture_object_ptr& texture, const image& pixels);
     bool tileControls();
     bool characterControls();
+    bool monsterControls();
 
     tr::texture_object_ptr m_tile_texture;
     tr::texture_object_ptr m_preview_texture;
     tr::texture_object_ptr m_character_texture;
     character_spec m_character{ character_spec::random(1) };
+    tr::texture_object_ptr m_monster_texture;
+    monster_spec m_monster{ monster_spec::random(2) };
     float m_thickness{ 2.5f };
     float m_amplitude{ 1.5f };
     float m_wobble_frequency{ 0.06f };

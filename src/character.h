@@ -29,6 +29,7 @@ enum class feature : uint8_t {
     shield,
     stance,
     accessory,
+    species,
     count
 };
 constexpr size_t feature_count = static_cast<size_t>(feature::count);
@@ -46,8 +47,11 @@ struct character_spec {
     /// Set an option; out-of-range values wrap around the feature's list.
     character_spec& set(feature part, int option);
 
-    /// Every feature picked at random from `seed`, avoiding odd mixes (a shield with a two-handed weapon).
+    /// A human with every other feature picked at random from `seed`, avoiding odd mixes (a shield
+    /// with a two-handed weapon).
     static character_spec random(uint32_t seed);
+    /// A humanoid monster (any species but human) picked at random from `seed`.
+    static character_spec randomMonster(uint32_t seed);
 };
 
 /// Draw a character facing the viewer, in the ink style of the scribble tiles, on a transparent

@@ -41,6 +41,8 @@ The gameplay build needs no window system or OpenGL. The desktop build registers
 - `game05 lines [--seed N] [--size 64] [--preview dungeon.png] sheet.png` writes a scribble tile sheet, and optionally a
   small dungeon drawn with it.
 - `game05 character [--seed N] [--size 128] [--lineup] out.png` writes a generated character, or 16 of them on paper.
+- `game05 monster [--seed N] [--size 128] [--lineup | --catalogue] out.png` writes a generated monster, 16 of them, or
+  a catalogue of every species and creature.
 
 Both are also in the debug tools (~, then "Show Tile Edit Window"), with live previews.
 

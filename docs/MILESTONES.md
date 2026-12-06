@@ -64,6 +64,16 @@ here, so nothing needs ticking twice.
     Tests check determinism, that every option changes the drawing, and that ink stays inside a transparent frame.
   - The tiles and characters share one pen (`src/ink.{h,cpp}`).
 
+- [x] **M10 – Monster generator**
+  - Humanoid monsters are characters with a new Species feature: goblin, orc, troll, skeleton, zombie, lizardfolk,
+    kobold, minotaur and demon, each with its own skin palette, proportions and features (ears, tusks, snouts, crests,
+    horns, tails, wings, skulls, stitches), plus a Loincloth outfit. Random humans are unchanged, pixel for pixel.
+  - Creatures (`src/monster.{h,cpp}`): slime, ooze, spider, beetle, bat, wolf, rat, floating eye and drake, front
+    view, with colour, size, eyes, horns, teeth and pattern; each kind declares which traits it uses.
+  - A Monster tab in the Tile Editor and Tile View windows, and `game05 monster [--lineup | --catalogue]`.
+  - Tests: every used trait changes the drawing and unused ones don't, frames stay transparent at 32-256px,
+    random humanoids are never human.
+
 ## Future – needs design work first
 
 ### F1 – Multiple levels

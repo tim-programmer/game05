@@ -340,6 +340,8 @@ bool tile_edit::characterControls()
     }
     for (size_t part = 0; part < feature_count; ++part) {
         const auto which = static_cast<feature>(part);
+        if (which == feature::species)
+            continue; // characters are human; species live in the Monster tab
         const auto options = featureOptions(which);
         int choice = m_character[which];
         if (ImGui::Combo(featureName(which), &choice, options.data(), static_cast<int>(options.size()))) {
@@ -350,10 +352,69 @@ bool tile_edit::characterControls()
     return changed;
 }
 
+bool tile_edit::monsterControls()
+{
+    bool changed { false };
+    if (ImGui::Button("Randomise")) {
+        const uint32_t seed = (m_monster.humanoid ? m_monster.body.seed : m_monster.beast.seed) + 1;
+        m_monster = monster_spec::random(seed);
+        changed = true;
+    }
+
+    // One list of kinds: the humanoid species (every species but human), then the creatures.
+    constexpr int species_count = 9;
+    std::vector<const char*> kinds;
+    for (int species = 1; species <= species_count; ++species)
+        kinds.push_back(featureOptions(feature::species)[static_cast<size_t>(species)]);
+    for (size_t kind = 0; kind < creature_count; ++kind)
+        kinds.push_back(creatureName(static_cast<creature>(kind)));
+    int kind = m_monster.humanoid ? m_monster.body[feature::species] - 1 : species_count + static_cast<int>(m_monster.beast.kind);
+    if (ImGui::Combo("Kind", &kind, kinds.data(), static_cast<int>(kinds.size()))) {
+        m_monster.humanoid = kind < species_count;
+        if (m_monster.humanoid)
+            m_monster.body.set(feature::species, kind + 1);
+        else
+            m_monster.beast.kind = static_cast<creature>(kind - species_count);
+        changed = true;
+    }
+
+    const auto combo = [&](const char* name, std::span<const char* const> options, int current, auto apply) {
+        if (ImGui::Combo(name, &current, options.data(), static_cast<int>(options.size()))) {
+            apply(current);
+            changed = true;
+        }
+    };
+    if (m_monster.humanoid) {
+        int seed = static_cast<int>(m_monster.body.seed);
+        if (ImGui::InputInt("Wobble seed", &seed)) {
+            m_monster.body.seed = static_cast<uint32_t>(seed);
+            changed = true;
+        }
+        for (size_t part = 0; part < feature_count; ++part) {
+            const auto which = static_cast<feature>(part);
+            if (which != feature::species)
+                combo(featureName(which), featureOptions(which), m_monster.body[which], [&](int option) { m_monster.body.set(which, option); });
+        }
+    } else {
+        int seed = static_cast<int>(m_monster.beast.seed);
+        if (ImGui::InputInt("Wobble seed", &seed)) {
+            m_monster.beast.seed = static_cast<uint32_t>(seed);
+            changed = true;
+        }
+        for (size_t part = 0; part < trait_count; ++part) {
+            const auto which = static_cast<trait>(part);
+            if (creatureUses(m_monster.beast.kind, which))
+                combo(traitName(which), traitOptions(which), m_monster.beast[which], [&](int option) { m_monster.beast.set(which, option); });
+        }
+    }
+    return changed;
+}
+
 void tile_edit::onRender()
 {
     bool redraw_tile{ false };
     bool redraw_character{ false };
+    bool redraw_monster{ false };
 
     // Controls for the tiles and the characters share the Tile Editor window, as tabs.
     ImGui::Begin("Tile Editor");
@@ -366,12 +427,18 @@ void tile_edit::onRender()
             redraw_character = characterControls();
             ImGui::EndTabItem();
         }
+        if (ImGui::BeginTabItem("Monster")) {
+            redraw_monster = monsterControls();
+            ImGui::EndTabItem();
+        }
         ImGui::EndTabBar();
     }
     ImGui::End();
 
     if (redraw_character || !m_character_texture)
         uploadImage(m_character_texture, drawCharacter(m_character, 128));
+    if (redraw_monster || !m_monster_texture)
+        uploadImage(m_monster_texture, drawMonster(m_monster, 128));
 
     if (redraw_tile || !m_tile_texture || !m_preview_texture) {
         lines line;
@@ -410,12 +477,19 @@ void tile_edit::onRender()
             show(m_tile_texture);
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Character")) {
-            // Characters have transparent backgrounds; show them on paper at 3x.
+        // Characters and monsters have transparent backgrounds; show them on paper at 3x.
+        const auto showOnPaper = [](const tr::texture_object_ptr& texture) {
             const ImVec2 corner = ImGui::GetCursorScreenPos();
-            const ImVec2 size { m_character_texture->width<float>() * 3.0f, m_character_texture->height<float>() * 3.0f };
+            const ImVec2 size { texture->width<float>() * 3.0f, texture->height<float>() * 3.0f };
             ImGui::GetWindowDrawList()->AddRectFilled(corner, ImVec2(corner.x + size.x, corner.y + size.y), IM_COL32(245, 242, 235, 255));
-            ImGui::Image((ImTextureID)(uintptr_t)m_character_texture->id(), size, ImVec2(0, 0), ImVec2(1, 1));
+            ImGui::Image((ImTextureID)(uintptr_t)texture->id(), size, ImVec2(0, 0), ImVec2(1, 1));
+        };
+        if (ImGui::BeginTabItem("Character")) {
+            showOnPaper(m_character_texture);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Monster")) {
+            showOnPaper(m_monster_texture);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
