@@ -210,7 +210,7 @@ target_link_libraries(ImGuiFileDialog PRIVATE imgui-lib)
 
 FetchContent_Declare(imgui_node_editor
     GIT_REPOSITORY  https://github.com/tim-programmer/imgui-node-editor
-    GIT_TAG         aa50334f94b9b74755a90c62eea53fcdc711ec1f
+    GIT_TAG         376d0020f34bf38b530c728022944d271931b296
     GIT_PROGRESS    TRUE
 )
 FetchContent_MakeAvailable(imgui_node_editor)

@@ -8,7 +8,7 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
 
 - [x] **Commit the untracked files the build needs.** Done on branch `m1-repo-cleanup`.
       `resources/textures/` is deliberately left out: it holds third-party packs and the repo is public.
-- [ ] **Push the local imgui-node-editor fix to the fork.** The checkout in `build-Debug/_deps/imgui_node_editor-src`
+- [x] **Push the local imgui-node-editor fix to the fork.** Pushed as `376d002` and pinned. The checkout in `build-Debug/_deps/imgui_node_editor-src`
       has about 150 unpushed lines (the json change in `imgui_node_editor.cpp` and `imgui_node_editor_internal.h`).
       Without them a fresh clone fails to compile. Commit and push them to `tim-programmer/imgui-node-editor`,
       then update the `GIT_TAG` hash in `CMakeLists.txt`.
