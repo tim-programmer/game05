@@ -154,8 +154,7 @@ FetchContent_MakeAvailable(lunasvg)
 
 # RmlUi's font engine needs FreeType. Build it from source so CI runners and
 # Windows need no system package. RmlUi's find_package(Freetype) leaves an
-# existing Freetype::Freetype target alone; it is an imported wrapper rather
-# than an ALIAS so RmlUi's install(EXPORT) doesn't reject it.
+# existing Freetype::Freetype target alone.
 foreach(feature ZLIB BZIP2 PNG HARFBUZZ BROTLI)
     set(FT_DISABLE_${feature} ON CACHE BOOL "" FORCE)
 endforeach()
