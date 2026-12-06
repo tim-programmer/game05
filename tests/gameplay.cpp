@@ -504,6 +504,12 @@ TEST(MobAi, DoesNotChaseWithoutLineOfSightOrOutOfRange)
     ai_fixture tooFar({ 8, 3 });
     tooFar.playerWaits();
     EXPECT_TRUE(tooFar.goblinMoves().empty());
+
+    // Clear line at exactly the sight radius: the goblin chases.
+    ai_fixture atEdge({ 7, 3 });
+    atEdge.playerWaits();
+    ASSERT_EQ(atEdge.goblinMoves().size(), 1u);
+    EXPECT_EQ(atEdge.goblinMoves().back(), (map_location { 6, 3 }));
 }
 
 TEST(MobAi, AdjacentGoblinAttacksThePlayer)
@@ -515,12 +521,19 @@ TEST(MobAi, AdjacentGoblinAttacksThePlayer)
     EXPECT_NE(std::find(fixture.log.begin(), fixture.log.end(), "GoblinA hits on Hero for 5 damage."), fixture.log.end());
 }
 
-TEST(MobAi, DownedPlayerDoesNotWakeTheAi)
+TEST(MobAi, DownedPlayerDoesNotWakeOrDrawTheAi)
 {
     ai_fixture fixture({ 5, 3 });
     fixture.player.set<harmable>({ 0, 50 });
-    fixture.playerWaits();
+
+    // The downed player's turn leaves the goblin idle.
+    fixture.playerWaits(1);
     EXPECT_FALSE(fixture.goblin.has<action_intent>());
+
+    // A goblin that is already awake doesn't step towards a downed player either.
+    fixture.goblin.add<action_intent>();
+    runFrames(fixture.world, 3);
+    EXPECT_FALSE(fixture.goblin.has<direction_intent>());
     EXPECT_TRUE(fixture.goblinMoves().empty());
 }
 
