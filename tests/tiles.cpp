@@ -114,7 +114,8 @@ TEST(TileSheet, DoorsFollowTheWallsBesideThem)
 
 TEST(TileSheet, OutlinesLineUpAcrossTileSeams)
 {
-    // Edges, outer and inner corners, a pillar, a one-wide corridor, props, and mixed variants.
+    // Edges, outer and inner corners, a pillar, a one-wide corridor, props, and mixed variants,
+    // at the small sizes the CLI allows and with thin and thick lines.
     const std::vector<std::string> layout = {
         "..........",
         ".###.#..x.",
@@ -124,28 +125,72 @@ TEST(TileSheet, OutlinesLineUpAcrossTileSeams)
         ".>,.####..",
         "..........",
     };
-    auto gen = generator(3);
-    image sheet;
-    gen.genTiles(sheet, tile_size, tile_size);
-    const auto map = gen.assembleMap(sheet, tile_size, tile_size, layout);
+    int checked = 0;
+    for (int size : { 8, 16, 32 }) {
+        for (float thickness : { 2.5f, 6.0f }) {
+            SCOPED_TRACE(::testing::Message() << "size " << size << ", thickness " << thickness);
+            lines gen;
+            gen.setSeed(3).setBorder(size / 8, size / 8).setThickness(thickness);
+            if (!gen.fitsTile(size, size))
+                continue;
+            ++checked;
+            image sheet;
+            gen.genTiles(sheet, size, size);
+            const auto map = gen.assembleMap(sheet, size, size, layout);
+            ASSERT_GT(map.getWidth(), 0);
 
-    int crossings = 0;
-    // Wobble and pressure are zero where a line meets a tile edge, so ink on one side of a seam
-    // must continue on the other.
-    for (int seam = tile_size; seam < map.getWidth(); seam += tile_size) {
-        for (int y = 0; y < map.getHeight(); ++y) {
-            const bool left = inked(map, seam - 1, y);
-            EXPECT_EQ(left, inked(map, seam, y)) << "vertical seam x=" << seam << " y=" << y;
-            crossings += left;
+            int crossings = 0;
+            // Wobble and pressure are zero where a line meets a tile edge, so ink on one side of a
+            // seam must continue on the other.
+            for (int seam = size; seam < map.getWidth(); seam += size) {
+                for (int y = 0; y < map.getHeight(); ++y) {
+                    const bool left = inked(map, seam - 1, y);
+                    ASSERT_EQ(left, inked(map, seam, y)) << "vertical seam x=" << seam << " y=" << y;
+                    crossings += left;
+                }
+            }
+            for (int seam = size; seam < map.getHeight(); seam += size) {
+                for (int x = 0; x < map.getWidth(); ++x) {
+                    const bool above = inked(map, x, seam - 1);
+                    ASSERT_EQ(above, inked(map, x, seam)) << "horizontal seam y=" << seam << " x=" << x;
+                    crossings += above;
+                }
+            }
+            // Guard against a vacuous pass: outlines do cross seams in this layout.
+            EXPECT_GT(crossings, 0);
         }
     }
-    for (int seam = tile_size; seam < map.getHeight(); seam += tile_size) {
-        for (int x = 0; x < map.getWidth(); ++x) {
-            const bool above = inked(map, x, seam - 1);
-            EXPECT_EQ(above, inked(map, x, seam)) << "horizontal seam y=" << seam << " x=" << x;
-            crossings += above;
+    EXPECT_EQ(checked, 4); // 16 and 32 at both weights; 8px tiles are too small for either.
+}
+
+TEST(TileSheet, FloorsAndPropsKeepInkOffTheirEdges)
+{
+    for (int size : { 8, 16, 32, 64 }) {
+        for (float thickness : { 2.5f, 6.0f }) {
+            SCOPED_TRACE(::testing::Message() << "size " << size << ", thickness " << thickness);
+            lines gen;
+            gen.setSeed(9).setBorder(size / 8, size / 8).setThickness(thickness).setColorA({ 1.0f, 1.0f, 1.0f, 1.0f });
+            if (!gen.fitsTile(size, size))
+                continue;
+            image sheet;
+            gen.genTiles(sheet, size, size);
+            std::vector<int> tiles;
+            for (int variant = 0; variant < gen.floorVariants(); ++variant)
+                tiles.push_back(gen.floorTile(variant));
+            for (int feature = 0; feature < static_cast<int>(lines::prop::count); ++feature)
+                tiles.push_back(gen.propTile(static_cast<lines::prop>(feature)));
+
+            const glm::u8vec4 paper { 255, 255, 255, 255 };
+            for (int index : tiles) {
+                const int ox = (index % lines::sheet_columns) * size;
+                const int oy = (index / lines::sheet_columns) * size;
+                for (int step = 0; step < size; ++step) {
+                    ASSERT_EQ(sheet.getPixel(ox + step, oy), paper) << "tile " << index << " top";
+                    ASSERT_EQ(sheet.getPixel(ox + step, oy + size - 1), paper) << "tile " << index << " bottom";
+                    ASSERT_EQ(sheet.getPixel(ox, oy + step), paper) << "tile " << index << " left";
+                    ASSERT_EQ(sheet.getPixel(ox + size - 1, oy + step), paper) << "tile " << index << " right";
+                }
+            }
         }
     }
-    // Guard against a vacuous pass: plenty of outlines do cross seams in this layout.
-    EXPECT_GT(crossings, 20);
 }

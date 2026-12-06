@@ -175,8 +175,17 @@ void lines::genTiles(image& img, int tile_w, int tile_h)
     img.compositeInk(m_color);
 }
 
+glm::vec2 lines::edgeBorder() const
+{
+    const float reach = std::ceil(inkReach());
+    return { std::max(static_cast<float>(m_border[0]), reach), std::max(static_cast<float>(m_border[1]), reach) };
+}
+
 image lines::assembleMap(const image& sheet, int tile_w, int tile_h, const std::vector<std::string>& layout) const
 {
+    // A sheet made with other settings would put tiles at other positions.
+    if (sheet.getWidth() < sheet_columns * tile_w || sheet.getHeight() < sheetRows() * tile_h)
+        return {};
     const int rows = static_cast<int>(layout.size());
     const int columns = rows ? static_cast<int>(layout[0].size()) : 0;
     const auto cell = [&](int x, int y) {
@@ -226,7 +235,7 @@ void lines::drawFloor(image& img, int ox, int oy, int tile_w, int tile_h, int va
     img.setClip(ox, oy, tile_w, tile_h);
     img.fill(ox, oy, tile_w, tile_h, m_color_a);
     // Marks stay clear of the edges so they never have to line up with a neighbour.
-    const float inset = static_cast<float>(std::max(m_border[0], m_border[1]));
+    const float inset = std::max(edgeBorder().x, edgeBorder().y);
     const glm::vec2 min { ox + inset, oy + inset };
     const glm::vec2 max { ox + tile_w - inset, oy + tile_h - inset };
     if (max.x <= min.x || max.y <= min.y)
@@ -244,11 +253,12 @@ void lines::drawFloor(image& img, int ox, int oy, int tile_w, int tile_h, int va
         drawPolyline(img, crack, false, 0.4f);
         break;
     }
-    case 2: // pebbles
+    case 2: // pebbles, kept wholly inside the marked area
         for (int pebble = 0; pebble < 3; ++pebble) {
-            const float radius = 1.5f + unit() * 1.5f;
-            const glm::vec2 center = glm::mix(min + radius, max - radius, glm::vec2(unit(), unit()));
-            drawEllipse(img, center, { radius * 1.3f, radius }, 0.4f);
+            const glm::vec2 room = (max - min) * 0.5f;
+            const float radius = std::min(1.5f + unit() * 1.5f, std::min(room.x / 1.3f, room.y));
+            const glm::vec2 extent { radius * 1.3f, radius };
+            drawEllipse(img, glm::mix(min + extent, max - extent, glm::vec2(unit(), unit())), extent, 0.4f);
         }
         break;
     default: // specks
@@ -263,7 +273,7 @@ void lines::drawWall(image& img, int ox, int oy, int tile_w, int tile_h, uint8_t
     img.setClip(ox, oy, tile_w, tile_h);
     const float left = static_cast<float>(ox), top = static_cast<float>(oy);
     const float right = static_cast<float>(ox + tile_w), bottom = static_cast<float>(oy + tile_h);
-    const float bx = static_cast<float>(m_border[0]), by = static_cast<float>(m_border[1]);
+    const float bx = edgeBorder().x, by = edgeBorder().y;
 
     // The wall reaches the tile edge towards wall neighbours and stops a border short of floor.
     const float wl = (mask & W) ? left : left + bx;
@@ -289,7 +299,7 @@ void lines::drawWall(image& img, int ox, int oy, int tile_w, int tile_h, uint8_t
     };
     for (const auto& cut : notches) {
         if ((mask & cut.edges) == cut.edges && !(mask & cut.corner))
-            img.fill(static_cast<int>(cut.x), static_cast<int>(cut.y), m_border[0], m_border[1], m_color_a);
+            img.fill(static_cast<int>(cut.x), static_cast<int>(cut.y), static_cast<int>(bx), static_cast<int>(by), m_color_a);
     }
 
     // Outlines along every wall edge that faces floor.
@@ -311,17 +321,19 @@ void lines::drawWall(image& img, int ox, int oy, int tile_w, int tile_h, uint8_t
         drawPolyline(img, { { left + bx, top }, { left + bx, top + by }, { left, top + by } }, false);
 
     // Interior detail, kept well away from the tile edges: scuffs, or a patch of pen hatching.
-    const float margin = std::max(bx, by) + m_thickness + m_amplitude;
+    const float margin = std::max(bx, by) + inkReach();
     const glm::vec2 min { left + margin, top + margin }, max { right - margin, bottom - margin };
     if (max.x <= min.x || max.y <= min.y)
         return;
-    if (variant % 2 == 0) {
+    const float length = std::min(max.x - min.x, max.y - min.y) * 0.4f;
+    const glm::vec2 slope = glm::vec2(1.0f, -1.0f) * (length / std::numbers::sqrt2_v<float>);
+    // The hatch patch spans its slope plus the spacing of four strokes; use scuffs where it doesn't fit.
+    const glm::vec2 extent { slope.x + 5.4f * m_thickness, -slope.y };
+    if (variant % 2 == 0 || max.x - min.x < extent.x || max.y - min.y < extent.y) {
         drawScuffs(img, min, max, 2);
         return;
     }
-    const float length = std::min(max.x - min.x, max.y - min.y) * 0.4f;
-    const glm::vec2 slope = glm::vec2(1.0f, -1.0f) * (length / std::numbers::sqrt2_v<float>);
-    const glm::vec2 patch = glm::mix(min, max - glm::abs(slope) - glm::vec2(5.4f * m_thickness, 0.0f), glm::vec2(unit(), unit())) + glm::vec2(0.0f, std::abs(slope.y));
+    const glm::vec2 patch { min.x + unit() * (max.x - min.x - extent.x), min.y + extent.y + unit() * (max.y - min.y - extent.y) };
     for (int hatch = 0; hatch < 4; ++hatch) {
         const glm::vec2 start = patch + glm::vec2(1.8f * m_thickness * static_cast<float>(hatch), 0.0f);
         drawLine(img, start, start + slope * (0.75f + 0.25f * unit()), 0.4f);
@@ -332,10 +344,12 @@ void lines::drawProp(image& img, int ox, int oy, int tile_w, int tile_h, prop fe
 {
     img.setClip(ox, oy, tile_w, tile_h);
     img.fill(ox, oy, tile_w, tile_h, m_color_a);
-    const glm::vec2 size { static_cast<float>(tile_w), static_cast<float>(tile_h) };
-    const glm::vec2 corner { static_cast<float>(ox), static_cast<float>(oy) };
-    // Props stay inside the tile with a margin, so nothing has to match across a seam.
-    const float margin = m_thickness + m_amplitude + 1.0f;
+    // Props are laid out inside the tile less the ink reach, so nothing has to match across a seam.
+    const float reach = inkReach();
+    const glm::vec2 corner { ox + reach, oy + reach };
+    const glm::vec2 size { tile_w - 2.0f * reach, tile_h - 2.0f * reach };
+    if (size.x <= 0.0f || size.y <= 0.0f)
+        return;
     const auto at = [&](float fx, float fy) { return corner + size * glm::vec2(fx, fy); };
     const auto box = [&](glm::vec2 min, glm::vec2 max) {
         img.fill(static_cast<int>(min.x), static_cast<int>(min.y), static_cast<int>(max.x - min.x), static_cast<int>(max.y - min.y), m_color_b);
@@ -344,14 +358,14 @@ void lines::drawProp(image& img, int ox, int oy, int tile_w, int tile_h, prop fe
 
     switch (feature) {
     case prop::door_horizontal: {
-        const glm::vec2 min { ox + margin, at(0, 0.38f).y }, max { ox + tile_w - margin, at(0, 0.62f).y };
+        const glm::vec2 min = at(0.0f, 0.38f), max = at(1.0f, 0.62f);
         box(min, max);
         for (float plank : { 0.33f, 0.5f, 0.67f })
             drawLine(img, { at(plank, 0).x, min.y }, { at(plank, 0).x, max.y }, 0.5f);
         break;
     }
     case prop::door_vertical: {
-        const glm::vec2 min { at(0.38f, 0).x, oy + margin }, max { at(0.62f, 0).x, oy + tile_h - margin };
+        const glm::vec2 min = at(0.38f, 0.0f), max = at(0.62f, 1.0f);
         box(min, max);
         for (float plank : { 0.33f, 0.5f, 0.67f })
             drawLine(img, { min.x, at(0, plank).y }, { max.x, at(0, plank).y }, 0.5f);

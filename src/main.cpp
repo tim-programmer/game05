@@ -109,19 +109,25 @@ int main(int argc, char* argv[])
     if (args.is_subcommand_used("lines")) {
         const auto& output_file = lines_command.get<std::string>("output");
         const int size = lines_command.get<int>("--size");
-        if (size < 8 || size > 1024) {
-            spdlog::critical("--size must be between 8 and 1024 pixels, not {}.", size);
+        const float thickness = lines_command.get<float>("--thickness");
+        const float amplitude = lines_command.get<float>("--amplitude");
+        if (size < 8 || size > 1024 || thickness < 0.5f || thickness > 16.0f || amplitude < 0.0f || amplitude > 8.0f) {
+            spdlog::critical("Use --size 8-1024, --thickness 0.5-16 and --amplitude 0-8 (got {}, {}, {}).", size, thickness, amplitude);
             return 1;
         }
         spdlog::info("Drawing tiles to {}", output_file);
 
         image img;
         lines generator;
-        generator.setThickness(lines_command.get<float>("--thickness"))
-            .setAmplitude(lines_command.get<float>("--amplitude"))
+        generator.setThickness(thickness)
+            .setAmplitude(amplitude)
             .setSeed(static_cast<uint32_t>(lines_command.get<int>("--seed")))
-            .setBorder(size / 8, size / 8)
-            .genTiles(img, size, size);
+            .setBorder(size / 8, size / 8);
+        if (!generator.fitsTile(size, size)) {
+            spdlog::critical("{}px tiles are too small for --thickness {} and --amplitude {}; use a larger --size or thinner lines.", size, thickness, amplitude);
+            return 1;
+        }
+        generator.genTiles(img, size, size);
 
         const auto writePng = [](const std::string& file, const image& pixels) {
             if (stbi_write_png(file.c_str(), pixels.getWidth(), pixels.getHeight(), 4, pixels.getData().data(), pixels.getWidth() * 4))
