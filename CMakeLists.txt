@@ -107,6 +107,12 @@ target_include_directories(rl PUBLIC src/rl core/src core/external/include)
 target_link_libraries(rl PUBLIC flecs::flecs_static spdlog cpptrace::cpptrace)
 game05_target_defaults(rl)
 
+# The scribble tile generator; it needs only glm, so it builds and is tested without the desktop parts.
+add_library(tilegen STATIC src/lines.cpp)
+target_include_directories(tilegen PUBLIC src)
+target_link_libraries(tilegen PUBLIC glm::glm)
+game05_target_defaults(tilegen)
+
 if(BUILD_TESTING)
     enable_testing()
     FetchContent_Declare(googletest
@@ -125,6 +131,12 @@ if(BUILD_TESTING)
     game05_target_defaults(gameplay_tests)
     add_test(NAME gameplay COMMAND gameplay_tests)
     set_tests_properties(gameplay PROPERTIES TIMEOUT 30)
+
+    add_executable(tile_tests tests/tiles.cpp)
+    target_link_libraries(tile_tests PRIVATE tilegen GTest::gtest_main)
+    game05_target_defaults(tile_tests)
+    add_test(NAME tiles COMMAND tile_tests)
+    set_tests_properties(tiles PROPERTIES TIMEOUT 30)
 endif()
 
 if(NOT GAME05_BUILD_DESKTOP)
@@ -318,7 +330,6 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/animated_sprite_renderer.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/lines.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/debug/debug_icons.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/debug/texture_editor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/debug/ps_editor.cpp
@@ -334,7 +345,6 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.h
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.h
     ${CMAKE_CURRENT_LIST_DIR}/src/animated_sprite_renderer.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/lines.h
     ${CMAKE_CURRENT_LIST_DIR}/src/debug/debug_icons.h
     ${CMAKE_CURRENT_LIST_DIR}/src/debug/texture_editor.h
     ${CMAKE_CURRENT_LIST_DIR}/src/debug/ps_editor.h
@@ -364,6 +374,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src
 target_link_libraries(${PROJECT_NAME} 
     tr
     rl
+    tilegen
     argparse
     spdlog
     imgui-lib

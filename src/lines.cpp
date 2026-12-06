@@ -1,791 +1,257 @@
-// Bezier curve code 
-// https://stackoverflow.com/questions/69362718/bresenhams-algorithm-anti-aliased-quadratic-b%C3%A9zier-curve-with-line-thickness
-
-#include <algorithm>
-#include <concepts>
-#include <cmath>
-#include <random>
-#include <type_traits>
-
-#include <spdlog/spdlog.h>
-
-#include "rng.h"
-#include "core_util.h"
-
 #include "lines.h"
 
-#include "tr/stb_image_write.h"
+#include <algorithm>
+#include <cmath>
+#include <numbers>
 
-enum class border : uint8_t {
-    north = 1,
-    north_east = 2,
-    east = 4,
-    south_east = 8,
-    south = 16,
-    south_west = 32,
-    west  = 64,
-    north_west = 128,
-};
-static inline border operator&(border lhs, border rhs) {
-    return static_cast<border>(static_cast<uint8_t>(lhs) & static_cast<uint8_t>(rhs));
-}
-static inline border operator|(border lhs, border rhs) {
-    return static_cast<border>(static_cast<uint8_t>(lhs) | static_cast<uint8_t>(rhs));
-}
-
-template<std::floating_point T, std::integral U>
-U ipart(T x) 
+void image::setDimensions(int width, int height)
 {
-    return static_cast<U>(std::floor(x));
+    m_width = std::max(0, width);
+    m_height = std::max(0, height);
+    m_data.assign(static_cast<size_t>(m_width * m_height) * 4, 255);
+    m_ink.assign(static_cast<size_t>(m_width * m_height), 0.0f);
+    m_clip = { 0, 0, m_width, m_height };
 }
 
-template<std::floating_point T>
-T fpart(T x) 
+glm::u8vec4 image::getPixel(int x, int y) const
 {
-    return x - std::floor(x);
+    if (x < 0 || y < 0 || x >= m_width || y >= m_height)
+        return glm::u8vec4(0);
+    const size_t index = static_cast<size_t>(y * m_width + x) * 4;
+    return { m_data[index], m_data[index + 1], m_data[index + 2], m_data[index + 3] };
 }
 
-template<std::floating_point T>
-T rfpart(T x) 
+static uint8_t toByte(float value)
 {
-    return T(1) - fpart(x);
+    return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
 }
 
-void image::write(const char* filename) const
+void image::fill(int x, int y, int width, int height, const glm::vec4& color)
 {
-    stbi_write_png(filename, width, height, 4, data.data(), width * 4);
-}
-
-void image::plot(int x, int y, float c, const glm::vec4& col, bool steep, int dash_interval)
-{
-    // Draws an antiliased pixel on a line.
-    if(steep) {
-        std::swap(x, y);
-    }
-    if(x < width && y < height && x >= 0 && y >= 0) {
-        c *= col.a;
-        auto p = getPixel(x, y);
-        if(dash_interval) {
-            auto d = dash_interval - 1;
-            if((x / dash_interval) % d == 0 && (y / dash_interval) % d == 0) {
-                return;
-            }
+    const int x0 = std::max(0, x), y0 = std::max(0, y);
+    const int x1 = std::min(m_width, x + width), y1 = std::min(m_height, y + height);
+    for (int py = y0; py < y1; ++py) {
+        for (int px = x0; px < x1; ++px) {
+            const size_t index = static_cast<size_t>(py * m_width + px) * 4;
+            m_data[index] = toByte(color.r);
+            m_data[index + 1] = toByte(color.g);
+            m_data[index + 2] = toByte(color.b);
+            m_data[index + 3] = 255;
         }
-
-        const float r = p.r * (1 - c) + col.r * c;
-        const float g = p.g * (1 - c) + col.g * c;
-        const float b = p.b * (1 - c) + col.b * c;
-
-        plotPixel(x, y, glm::vec4(r, g, b, 255.0f), 1.0f);
     }
 }
 
-void image::plotPixel(int x, int y, const glm::vec4& col, float alpha)
+void image::setClip(int x, int y, int width, int height)
 {
-    if(x < 0 || y < 0 || x >= width || y >= height) {
+    m_clip = { std::max(0, x), std::max(0, y), std::min(m_width, x + width), std::min(m_height, y + height) };
+}
+
+void image::ink(int x, int y, float coverage)
+{
+    if (x < m_clip.x || y < m_clip.y || x >= m_clip.z || y >= m_clip.w || coverage <= 0.0f)
         return;
-    }
-    // spdlog::warn("Plotting pixel at {},{} color={:08x} alpha={}", x, y, col, alpha);
-    const size_t index = (y * width + x) * 4;
-    // data[index + 0] = static_cast<uint8_t>(col.r * 255.0f);
-    // data[index + 1] = static_cast<uint8_t>(col.g * 255.0f);
-    // data[index + 2] = static_cast<uint8_t>(col.b * 255.0f);
-    //data[index + 3] = static_cast<uint8_t>(std::clamp(255.0f * alpha, 0.0f, 255.0f));
-    // data[index + 3] = 255; (void) alpha;
-    // const float r = (255.0f - ((col >> 16) & 0xff)) * (1.0f - alpha);
-    // const float g = (255.0f - ((col >>  8) & 0xff)) * (1.0f - alpha);
-    // const float b = (255.0f - ((col >>  0) & 0xff)) * (1.0f - alpha);
-    data[index + 0] = static_cast<uint8_t>(std::clamp(col.r * 255.0f, 0.0f, 255.0f));
-    data[index + 1] = static_cast<uint8_t>(std::clamp(col.g * 255.0f, 0.0f, 255.0f));
-    data[index + 2] = static_cast<uint8_t>(std::clamp(col.b * 255.0f, 0.0f, 255.0f));
-    data[index + 3] = static_cast<uint8_t>(std::clamp(alpha * 255.0f, 0.0f, 255.0f));
+    float& cell = m_ink[static_cast<size_t>(y * m_width + x)];
+    cell = std::max(cell, std::min(coverage, 1.0f));
 }
 
-
-void lines::plotQuadRationalBezierWidthSeg(image& img, int x0, int y0, int x1, int y1, int x2, int y2, double w) 
+void image::compositeInk(const glm::vec4& color)
 {
-    /* plot a limited rational Bezier segment of thickness th, squared weight */
-    int sx = x2 - x1, sy = y2 - y1;
-    /* relative values for checks */
-    int dx = x0 - x2, dy = y0 - y2, xx = x0 - x1, yy = y0 - y1;
-    /* curvature */
-    double xy = xx * sy + yy * sx, cur = xx * sy - yy * sx, err, e2, ed; 
-    bool fullBreak = false;
-
-    /* no straight line */
-    if(cur != 0.0 && w > 0.0) {
-        /* begin with longer part */
-        if (sx * sx + sy * sy > xx * xx + yy * yy) {
-            x2 = x0;
-            x0 -= dx;
-            y2 = y0;
-            y0 -= dy;
-            /* swap P0 P2 */
-            cur = -cur;
+    for (size_t pixel = 0; pixel < m_ink.size(); ++pixel) {
+        const float amount = m_ink[pixel] * color.a;
+        m_ink[pixel] = 0.0f;
+        if (amount <= 0.0f)
+            continue;
+        for (size_t channel = 0; channel < 3; ++channel) {
+            uint8_t& value = m_data[pixel * 4 + channel];
+            value = toByte(glm::mix(value / 255.0f, color[static_cast<glm::length_t>(channel)], amount));
         }
-        /* differences 2nd degree */
-        xx = 2.0 * (4.0 * w * sx * xx + dx * dx);
-        yy = 2.0 * (4.0 * w * sy * yy + dy * dy);
-        /* x step direction */
-        sx = x0 < x2 ? 1 : -1;
-        /* y step direction */
-        sy = y0 < y2 ? 1 : -1;
-        xy = -2.0 * sx * sy * (2.0 * w * xy + dx * dy);
-
-        if (cur * sx * sy < 0) {
-            /* negated curvature? */
-            xx = -xx;
-            yy = -yy;
-            cur = -cur;
-            xy = -xy;
-        }
-        /* differences 1st degree */
-        dx = 4.0 * w * (x1 - x0) * sy * cur + xx / 2.0;
-        dy = 4.0 * w * (y0 - y1) * sx * cur + yy / 2.0;
-
-        /* flat ellipse, algo fails */
-        if (w < 0.5 && (dx + xx <= 0 || dy + yy >= 0)) {
-            cur = (w + 1.0) / 2.0;
-            w = std::sqrtf(w);
-            xy = 1.0 / (w + 1.0);
-            /* subdivide curve  */
-            sx = std::floor((x0 + 2.0 * w * x1 + x2) * xy / 2.0 + 0.5);
-            /* plot separately */
-            sy = std::floor((y0 + 2.0 * w * y1 + y2) * xy / 2.0 + 0.5); 
-            dx = std::floor((w * x1 + x0) * xy + 0.5);
-            dy = std::floor((y1 * w + y0) * xy + 0.5);
-            plotQuadRationalBezierWidthSeg(img, x0, y0, dx, dy, sx, sy, cur);
-            dx = std::floor((w * x1 + x2) * xy + 0.5);
-            dy = std::floor((y1 * w + y2) * xy + 0.5);
-            return plotQuadRationalBezierWidthSeg(img, sx, sy, dx, dy, x2, y2, cur);
-        }
-        
-        /* loop of steep/flat curve */
-        for(err = 0; dy + 2 * yy < 0 && dx + 2 * xx > 0; )
-             /* steep curve */
-            if(dx + dy + xy < 0) {
-                do {
-                    /* approximate sqrt */
-                    ed = -dy - 2 * dy * dx * dx / (4.0 * dy * dy + dx * dx);
-                    /* scale line width */
-                    w = (m_thickness - 1) * ed;
-                    /* start offset */
-                    x1 = std::floor((err - ed - w / 2.0) / dy);
-                    /* error value at offset */
-                    e2 = err - x1 * dy - w / 2.0;
-                    /* start point */
-                    x1 = x0 - x1 * sx;
-                    /* aliasing pre-pixel */
-                    if(m_perturbation_chance > 0 && rng::rand() < m_perturbation_chance) {
-                        x1 += rng::rand(-m_amplitude, m_amplitude);
-                    }
-                    img.plotPixel(x1, y0, m_color, e2 / ed);
-                    for(e2 = -w - dy - e2; e2 - dy < ed; e2 -= dy) {
-                        /* pixel on thick line */
-                        x1 += sx;
-                        img.plotPixel(x1, y0, m_color);
-                    }
-                    /* aliasing post-pixel */
-                    img.plotPixel(x1 + sx, y0, m_color, std::abs(e2 / ed));
-                    /* last pixel -> curve finished */
-                    if (y0 == y2) {
-                        return;
-                    }
-                    y0 += sy;
-                    dy += xy;
-                    err += dx;
-                    /* y step */
-                    dx += xx;
-                    /* e_x+e_xy > 0 */
-                    if(2 * err + dy > 0) {
-                        x0 += sx;
-                        dx += xy;
-                        err += dy;
-                        /* x step */
-                        dy += yy;
-                    }
-                    if(x0 != x2 && (dx + 2 * xx <= 0 || dy + 2 * yy >= 0)) {
-                        if(std::abs(y2 - y0) > std::abs(x2 - x0)) {
-                            fullBreak = true;
-                        }
-                        break;
-                    }
-                /* gradient still steep? */
-                } while (dx + dy + xy < 0);
-
-                if(fullBreak) {
-                    break;
-                }
-
-                /* change from steep to flat curve */
-                for(cur = err - dy - w / 2.0, y1 = y0; cur < ed; y1 += sy, cur += dx) {
-                    for(e2 = cur, x1 = x0; e2 - dy < ed; e2 -= dy) {
-                        /* pixel on thick line */
-                        x1 -= sx;
-                        img.plotPixel(x1, y1, m_color);
-                    }
-                    /* aliasing post-pixel */
-                    img.plotPixel(x1 - sx, y1, m_color, std::abs(e2 / ed));
-                }
-            } else { /* flat curve */
-                do {
-                    /* approximate sqrt */
-                    ed = dx + 2 * dx * dy * dy / (4. * dx * dx + dy * dy);
-                    /* scale line width */
-                    w = (m_thickness - 1) * ed;
-                    /* start offset */
-                    y1 = std::floor((err + ed + w / 2.0) / dx);
-                    /* error value at offset */
-                    e2 = y1 * dx - w / 2.0 - err;
-                    /* start point */
-                    y1 = y0 - y1 * sy;
-                    if(m_perturbation_chance > 0 && rng::rand() < m_perturbation_chance) {
-                        y1 += rng::rand(-m_amplitude, m_amplitude);
-                    }
-                    /* aliasing pre-pixel */
-                    img.plotPixel(x0, y1, m_color, e2 / ed);
-                    for(e2 = dx - e2 - w; e2 + dx < ed; e2 += dx) {
-                        /* pixel on thick line */
-                        y1 += sy;
-                        img.plotPixel(x0, y1, m_color);
-                    }
-                    /* aliasing post-pixel */
-                    img.plotPixel(x0, y1 + sy, m_color, std::abs(e2 / ed));
-                    /* last pixel -> curve finished */
-                    if (x0 == x2) { 
-                        return;
-                    }
-                    x0 += sx;
-                    dx += xy;
-                    err += dy;
-                    /* x step */
-                    dy += yy;
-                    if (2.0 * err + dx < 0) {
-                        /* e_y+e_xy < 0 */
-                        y0 += sy;
-                        dy += xy;
-                        err += dx;
-                        /* y step */
-                        dx += xx;
-                    }
-                    if(y0 != y2 && (dx + 2 * xx <= 0 || dy + 2 * yy >= 0)) {
-                        if(std::abs(y2 - y0) <= std::abs(x2 - x0)) {
-                            fullBreak = true;
-                        }
-                        break;
-                    }
-                /* gradient still flat? */
-                } while(dx + dy + xy >= 0);
-
-                if(fullBreak) {
-                    break;
-                }
-
-                /* change from flat to steep curve */
-                for(cur = -err + dx - w / 2.0, x1 = x0; cur < ed; x1 += sx, cur -= dy) {
-                    for(e2 = cur, y1 = y0; e2 + dx < ed; e2 += dx) {
-                        /* pixel on thick line */
-                        y1 -= sy;
-                        img.plotPixel(x1, y1, m_color);
-                    }
-                    /* aliasing post-pixel */
-                    img.plotPixel(x1, y1 - sy, m_color, std::abs(e2 / ed));
-                }
-            }
     }
-    /* confusing error values  */
-    drawLine(img, x0, y0, x2, y2);
 }
 
-/* plot any anti-aliased quadratic rational Bezier curve */
-void lines::plotQuadRationalBezierWidth(image& img, int x0, int y0, int x1, int y1, int x2, int y2, double w)
-{ 
-    int x = x0 - 2 * x1 + x2, y = y0 - 2 * y1 + y2;
-    double xx = x0 - x1, yy = y0 - y1, ww, t, q;
-
-    /* horizontal cut at P4? */
-    if(xx * (x2 - x1) > 0) {
-        /* vertical cut at P6 too? */
-        if(yy * (y2 - y1) > 0) {
-            if(std::abs(xx * y) > std::abs(yy * x)) {
-                /* which first? */
-                x0 = x2;
-                x2 = xx + x1;
-                y0 = y2;
-                /* swap points */
-                y2 = yy + y1;
-            }
-            /* now horizontal cut at P4 comes first */
-        }
-        if (x0 == x2 || core::are_equal(w, 1.0)) {
-            t = (x0 - x1) / x;
-        } else { 
-            /* non-rational or rational case */
-            q = std::sqrt(4.0 * w * w * (x0 - x1) * (x2 - x1) + (x2 - x0) * (x2 - x0));
-            if (x1 < x0) {
-                q = -q;
-            }
-            /* t at P4 */
-            t = (2.0 * w * (x0 - x1) - x0 + x2 + q) / (2.0 * (1.0 - w) * (x2 - x0));
-        }
-        /* sub-divide at t */
-        q = 1.0 / (2.0 * t * (1.0 - t) * (w - 1.0) + 1.0);
-        /* = P4 */
-        xx = (t * t * (x0 - 2.0 * w * x1 + x2) + 2.0 * t * (w * x1 - x0) + x0) * q;
-        yy = (t * t * (y0 - 2.0 * w * y1 + y2) + 2.0 * t * (w * y1 - y0) + y0) * q;
-        ww = t * (w - 1.0) + 1.0;
-        /* squared weight P3 */
-        ww *= ww * q;
-        /* weight P8 */
-        w = ((1.0 - t) * (w - 1.0) + 1.0) * std::sqrt(q);
-        /* P4 */
-        x = std::floor(xx + 0.5);
-        y = std::floor(yy + 0.5);
-        /* intersect P3 | P0 P1 */
-        yy = (xx - x0) * (y1 - y0) / (x1 - x0) + y0;
-        plotQuadRationalBezierWidthSeg(img, x0, y0, x, std::floor(yy + 0.5), x, y, ww);
-        /* intersect P4 | P1 P2 */
-        yy = (xx - x2) * (y1 - y2) / (x1 - x2) + y2;
-        y1 = std::floor(yy + 0.5);
-        x0 = x1 = x;
-        /* P0 = P4, P1 = P8 */
-        y0 = y; 
-    }
-    if ((y0 - y1) * (y2 - y1) > 0) {
-        /* vertical cut at P6? */
-        if (y0 == y2 || core::are_equal(w, 1.0)) {
-            t = (y0 - y1) / (y0 - 2.0 * y1 + y2);
-        } else {
-            /* non-rational or rational case */
-            q = std::sqrt(4.0 * w * w * (y0 - y1) * (y2 - y1) + (y2 - y0) * (y2 - y0));
-            if (y1 < y0) {
-                q = -q;
-            }
-            /* t at P6 */
-            t = (2.0 * w * (y0 - y1) - y0 + y2 + q) / (2.0 * (1.0 - w) * (y2 - y0)); 
-        }
-        /* sub-divide at t */
-        q = 1.0 / (2.0 * t * (1.0 - t) * (w - 1.0) + 1.0);
-        /* = P6 */
-        xx = (t * t * (x0 - 2.0 * w * x1 + x2) + 2.0 * t * (w * x1 - x0) + x0) * q;
-        yy = (t * t * (y0 - 2.0 * w * y1 + y2) + 2.0 * t * (w * y1 - y0) + y0) * q;
-        ww = t * (w - 1.0) + 1.0;
-        /* squared weight P5 */
-        ww *= ww * q; 
-        /* weight P7 */
-        w = ((1.0 - t) * (w - 1.0) + 1.0) * std::sqrt(q);
-        /* P6 */
-        x = std::floor(xx + 0.5);
-        y = std::floor(yy + 0.5);
-        /* intersect P6 | P0 P1 */
-        xx = (x1 - x0) * (yy - y0) / (y1 - y0) + x0;
-        plotQuadRationalBezierWidthSeg(img, x0, y0, std::floor(xx + 0.5), y, x, y, ww);
-        /* intersect P7 | P1 P2 */
-        xx = (x1 - x2) * (yy - y2) / (y1 - y2) + x2;
-        x1 = std::floor(xx + 0.5);
-        /* P0 = P6, P1 = P7 */
-        x0 = x;
-        y0 = y1 = y; 
-    }
-    plotQuadRationalBezierWidthSeg(img, x0, y0, x1, y1, x2, y2, w * w);
-}
-
-void lines::drawQuadBezier(image& img, int x0, int y0, int x1, int y1, int x2, int y2)
+// A corner neighbour only changes the shape when both edges beside it are walls.
+static uint8_t reduceMask(uint8_t mask)
 {
-    plotQuadRationalBezierWidth(img, x0, y0, x1, y1, x2, y2, 1.0);
+    auto keepCorner = [&](uint8_t corner, uint8_t first, uint8_t second) {
+        if ((mask & first) == 0 || (mask & second) == 0)
+            mask = static_cast<uint8_t>(mask & ~corner);
+    };
+    keepCorner(lines::NE, lines::N, lines::E);
+    keepCorner(lines::SE, lines::S, lines::E);
+    keepCorner(lines::SW, lines::S, lines::W);
+    keepCorner(lines::NW, lines::N, lines::W);
+    return mask;
 }
 
-void lines::plotLineWidth(image& img, int x0, int y0, int x1, int y1, float wd)
-{ 
-    // plot an anti-aliased line of width wd 
-    int dx = abs(x1-x0), sx = x0 < x1 ? 1 : -1;
-    int dy = abs(y1-y0), sy = y0 < y1 ? 1 : -1;
-    // error value e_xy
-    int err = dx - dy, e2, x2, y2;
-    float ed = (dx + dy) == 0 ? 1.0f : std::sqrt((float) dx * dx + (float) dy * dy);
-
-    for(wd = (wd + 1.0f) / 2.0f; ; ) { 
-        /* pixel loop */
-        img.plotPixel(x0, y0, m_color, std::abs(err - dx + dy) / ed - wd + 1.0f);
-        // fmt::print("Plotting pixel at ({}, {}) with alpha {}\n", x0, y0, std::abs(err - dx + dy) / ed - wd + 1.0f);
-        e2 = err;
-        x2 = x0;
-        if(2 * e2 >= -dx) { 
-            /* x step */
-            for(e2 += dy, y2 = y0; e2 < ed * wd && (y1 != y2 || dx > dy); e2 += dx) {
-                y2 += sy;
-                img.plotPixel(x0, y2, m_color, std::abs(e2) / ed - wd + 1.0f);
-                // fmt::print("Plotting pixel at ({}, {}) with alpha {}\n", x0, y2, std::abs(e2) / ed - wd + 1.0f);
-            }
-            if(x0 == x1) {
-                break;
-            }
-            e2 = err; 
-            err -= dy; 
-            x0 += sx;
-        }
-        if(2 * e2 <= dy) {
-            /* y step */
-            for(e2 = dx - e2; e2 < ed * wd && (x1 != x2 || dx < dy); e2 += dy) {
-                x2 += sx;
-                img.plotPixel(x2, y0, m_color, std::abs(e2) / ed - wd + 1.0f);
-                // fmt::print("Plotting pixel at ({}, {}) with alpha {}\n", x0, y2, std::abs(e2) / ed - wd + 1.0f);
-            }
-            if(y0 == y1) {
-                break;
-            }
-        }
-        err += dx; 
-        y0 += sy;
-    }
-}
-
-void lines::drawSingleLine(image& img, int x1, int y1, int x2, int y2)
+// The reduced masks in ascending order; position in this list is the sheet index.
+static const std::vector<uint8_t>& distinctMasks()
 {
-    if(x1 == x2) {
-        // vertical line
-        const int min_y = std::min(y1, y2);
-        const int max_y = std::max(y1, y2);
-
-        auto random_offsets = rng::generateRandomOffsets(
-            max_y - min_y + 1, 
-            m_perturbation_chance, 
-            -m_amplitude, 
-            m_amplitude
-        );
-        auto it = random_offsets.begin();
-
-        for (int y = min_y; y <= max_y && it != random_offsets.end(); ++y, ++it) {
-            if(core::are_equal(*it, 0.0f) || m_amplitude == 0) {
-                // no perturbation
-                img.plotPixel(x1, y, m_color);
-            } else {
-                // some perturbation
-                for(auto a = -m_amplitude - 1; a <= m_amplitude + 1; ++a) {
-                    const float err = std::abs((a - *it) / static_cast<float>(m_amplitude));
-                    const float alpha = (err < 1.0f) ? 1.0f - err : 0.0f;
-                    img.plotPixel(x1 + a, y, m_color, alpha);
-                }
-            }
+    static const std::vector<uint8_t> masks = [] {
+        std::vector<uint8_t> found;
+        for (int mask = 0; mask < 256; ++mask) {
+            if (reduceMask(static_cast<uint8_t>(mask)) == mask)
+                found.push_back(static_cast<uint8_t>(mask));
         }
-    } else if(y1 == y2) {
-        // horizontal line
-        const int min_x = std::min(x1, x2);
-        const int max_x = std::max(x1, x2);
-
-        auto random_offsets = rng::generateRandomOffsets(
-            max_x - min_x + 1, 
-            m_perturbation_chance, 
-            -m_amplitude, 
-            m_amplitude
-        );
-        auto it = random_offsets.begin();
-
-        for (int x = min_x; x <= max_x && it != random_offsets.end(); ++x, ++it) {
-            if(core::are_equal(*it, 0.0f) || m_amplitude == 0) {
-                // no perturbation
-                img.plotPixel(x, y1, m_color);
-            } else {
-                // some perturbation
-                for(auto a = -m_amplitude - 1; a <= m_amplitude + 1; ++a) {
-                    const float err = std::abs((a - *it) / static_cast<float>(m_amplitude));
-                    const float alpha = (err < 1.0f) ? 1.0f - err : 0.0f;
-                    img.plotPixel(x, y1 + a, m_color, alpha);
-                }
-            }
-        }
-    }
+        return found;
+    }();
+    return masks;
 }
 
-void lines::drawLine(image& img, int x1, int y1, int x2, int y2)
+int lines::tileIndex(uint8_t mask)
 {
-    const int dash_interval = 0;
-
-    int dx = x2 - x1;
-    if(dx == 0) {
-        const int ox1 = x1;
-
-        const int min_y = std::min(y1, y2);
-        const int max_y = std::max(y1, y2);
-
-        auto random_offsets = rng::generateRandomOffsets(
-            max_y - min_y + 1, 
-            m_perturbation_chance, 
-            -m_amplitude, 
-            m_amplitude
-        );
-        auto it = random_offsets.begin();
-
-        // vertical line
-        // feather edges if width is odd
-        for (int y = min_y; y <= max_y; ++y) {
-            if (it != random_offsets.end())
-                x1 += static_cast<int>(*it++);
-            for(int wd_offset = -m_thickness / 2; wd_offset <= m_thickness / 2; ++wd_offset) {
-                img.plotPixel(x1 + wd_offset, y, m_color);
-            }
-        }
-        for(int wd_offset = -m_thickness / 2; wd_offset <= m_thickness / 2; ++wd_offset) {
-            img.plotPixel(ox1 + wd_offset, y1, m_color);
-            img.plotPixel(x2 + wd_offset, y2, m_color);
-            // img.plot(ox1 + wd_offset, y1, 1.0f, m_color, false, 0);
-            // img.plot(x2 + wd_offset, y2, 1.0f, m_color, false, 0);
-        }
-        return;
-    }
-
-    int dy = y2 - y1;
-    const bool steep = std::abs(dy) > std::abs(dx);
-    if(steep) {
-        std::swap(x1, y1);
-        std::swap(x2, y2);
-        std::swap(dx, dy);
-    }
-    if(x2 < x1) {
-        std::swap(x1, x2);
-        std::swap(y1, y2);
-    }
-    const float gradient = float(dy) / float(dx);
-
-    // handle first endpoint
-    int xend = std::floor(x1);
-    int yend = y1 + gradient * (xend - x1);
-    float xgap = rfpart(x1 + 0.5);
-    // this will be used in the main loop
-    const int xpxl1 = xend;
-    const int ypxl1 = ipart<float, int>(yend);
-    img.plot(xpxl1, ypxl1, rfpart<float>(yend) * xgap, m_color, steep, dash_interval);
-    img.plot(xpxl1, ypxl1 + 1, fpart<float>(yend) * xgap, m_color, steep, dash_interval);
-    // first y-intersection for the main loop
-    float intery = yend + gradient;
-
-    // handle second endpoint
-    xend = std::ceil(x2);
-    yend = y2 + gradient * (xend - x2);
-    xgap = fpart(x2 + 0.5);
-    // this will be used in the main loop
-    const int xpxl2 = xend;
-    const int ypxl2 = ipart<float, int>(yend);
-    img.plot(xpxl2, ypxl2, rfpart<float>(yend) * xgap, m_color, steep, dash_interval);
-    img.plot(xpxl2, ypxl2 + 1, fpart<float>(yend) * xgap, m_color, steep, dash_interval);
-
-    // main loop
-    auto random_offsets = rng::generateRandomOffsets(
-        xpxl2 - xpxl1 + 1, 
-        m_perturbation_chance, 
-        -m_amplitude, 
-        m_amplitude
-    );
-    auto it = random_offsets.begin();
-
-    for(int x = xpxl1 + 1; x < xpxl2; ++x) {
-        img.plot(x, 
-            ipart<float, int>(intery - (m_thickness + 1.0f) / 2.0f), 
-            rfpart<float>(intery - m_thickness / 2.0f), 
-            m_color, 
-            steep, 
-            dash_interval
-        );
-
-        if(m_thickness > 1) {
-            for(int wd_offset = -m_thickness / 2; wd_offset <= m_thickness / 2; ++wd_offset) {
-                img.plot(x, ipart<float, int>(intery) + wd_offset, 1.0f, m_color, steep, dash_interval);
-                img.plot(x, ipart<float, int>(intery) + wd_offset + 1, 1.0f, m_color, steep, dash_interval);
-            }
-        } else {
-            img.plot(x, ipart<float, int>(intery), 1.0f, m_color, steep, dash_interval);
-            img.plot(x, ipart<float, int>(intery) + 1, 1.0f, m_color, steep, dash_interval);
-        }
-        img.plot(x, 
-            ipart<float, int>(intery + (m_thickness + 1.0f) / 2.0f) + 1, 
-            fpart<float>(intery + m_thickness / 2.0f), 
-            m_color, 
-            steep, 
-            dash_interval
-        );
-        intery += gradient + (it != random_offsets.end() ? *it++ : 0.0f);
-    }
+    const auto& masks = distinctMasks();
+    const auto it = std::lower_bound(masks.begin(), masks.end(), reduceMask(mask));
+    return static_cast<int>(it - masks.begin());
 }
 
 void lines::genTiles(image& img, int tile_w, int tile_h)
 {
-    img.setDimensions(tile_w * 16, tile_h * 16);
-    for(int y = 0; y != 16; ++y) {
-        for(int x = 0; x != 16; ++x) {
-            drawTile(img, x * tile_w, y * tile_h, tile_w, tile_h, x + y * 16);
-        }
+    m_rng.seed(m_seed);
+    img.setDimensions(tile_w * sheet_columns, tile_h * sheet_rows);
+    const auto& masks = distinctMasks();
+    for (int index = 0; index < wall_tiles; ++index) {
+        drawTile(img, (index % sheet_columns) * tile_w, (index / sheet_columns) * tile_h, tile_w, tile_h,
+            masks[static_cast<size_t>(index)]);
     }
+    drawFloor(img, (floor_tile % sheet_columns) * tile_w, (floor_tile / sheet_columns) * tile_h, tile_w, tile_h);
+    img.setClip(0, 0, img.getWidth(), img.getHeight());
+    img.compositeInk(m_color);
 }
 
-struct offsets
+void lines::drawFloor(image& img, int ox, int oy, int tile_w, int tile_h)
 {
-    int ox;
-    int oy;
-    int rx;
-    int by;
-    int lix;
-    int rix;
-    int tiy;
-    int biy;
-};
-
-void drawN(image& img, lines& line, const offsets& offs, border border_bits)
-{
-    if(((border_bits & (border::north | border::north_east)) == border::north)
-        || ((border_bits & (border::north | border::north_east)) == border::north_east)) {
-        // !NE && N  ||  NE && !N
-        line.drawLine(img, offs.rix,  offs.oy, offs.rix, offs.tiy);
-        // spdlog::info("Drawing N north-east line");
-    } 
-    if(((border_bits & (border::north | border::north_west)) == border::north)
-        || ((border_bits & (border::north | border::north_west)) == border::north_west)) {
-        // !NW && N  ||  NW && !N
-        line.drawLine(img, offs.lix,  offs.oy, offs.lix, offs.tiy);
-        // spdlog::info("Drawing N north-west line");
-    } 
-
-    if((border_bits & border::north) == border::north) {
-        int lx = offs.lix;
-        int rx = offs.rix;
-        if((border_bits & (border::north_east | border::east)) == border::north_east) {
-            rx = offs.rx;
-        }
-        if((border_bits & (border::north_west | border::west)) == border::north_west) {
-            lx = offs.ox;
-        }
-        line.drawLine(img, lx, offs.tiy, rx, offs.tiy);
-        // spdlog::info("Drawing N north line");
-    }
+    img.setClip(ox, oy, tile_w, tile_h);
+    img.fill(ox, oy, tile_w, tile_h, m_color_a);
+    const float inset = static_cast<float>(std::max(m_border[0], m_border[1]));
+    drawDetail(img, { ox + inset, oy + inset }, { ox + tile_w - inset, oy + tile_h - inset }, 3);
 }
 
-void drawE(image& img, lines& line, const offsets& offs, border border_bits)
+void lines::drawTile(image& img, int ox, int oy, int tile_w, int tile_h, uint8_t mask)
 {
-    if(((border_bits & (border::east | border::north_east)) == border::east)
-        || ((border_bits & (border::east | border::north_east)) == border::north_east)) {
-        // !NE && E  ||  NE && !E
-        line.drawLine(img, offs.rx, offs.tiy, offs.rix, offs.tiy);
-        // spdlog::info("Drawing E north-east line");
-    } 
-    if(((border_bits & (border::east | border::south_east)) == border::east)
-        || ((border_bits & (border::east | border::south_east)) == border::south_east)) {
-        // !SE && E  ||  SE && !E
-        line.drawLine(img, offs.rix, offs.biy, offs.rx, offs.biy);
-        // spdlog::info("Drawing E south-east line");
-    } 
+    img.setClip(ox, oy, tile_w, tile_h);
+    const float left = static_cast<float>(ox), top = static_cast<float>(oy);
+    const float right = static_cast<float>(ox + tile_w), bottom = static_cast<float>(oy + tile_h);
+    const float bx = static_cast<float>(m_border[0]), by = static_cast<float>(m_border[1]);
 
-    if((border_bits & border::east) == border::east) {
-        int ty = offs.tiy;
-        int by = offs.biy;
-        if((border_bits & (border::north_east | border::north)) == border::north_east) {
-            ty = offs.oy;
-        }
-        if((border_bits & (border::south_east | border::south)) == border::south_east) {
-            by = offs.by;
-        }
-        line.drawLine(img, offs.rix, ty, offs.rix, by);
-        // spdlog::info("Drawing E east line");
+    // The wall reaches the tile edge towards wall neighbours and stops a border short of floor.
+    const float wl = (mask & W) ? left : left + bx;
+    const float wr = (mask & E) ? right : right - bx;
+    const float wt = (mask & N) ? top : top + by;
+    const float wb = (mask & S) ? bottom : bottom - by;
+
+    img.fill(ox, oy, tile_w, tile_h, m_color_a);
+    img.fill(static_cast<int>(wl), static_cast<int>(wt), static_cast<int>(wr - wl), static_cast<int>(wb - wt), m_color_b);
+
+    // Inner corners: both edges are walls but the diagonal is floor, so a floor notch is cut out.
+    struct notch {
+        uint8_t edges;
+        uint8_t corner;
+        float x;
+        float y;
+    };
+    const notch notches[] = {
+        { N | E, NE, right - bx, top },
+        { S | E, SE, right - bx, bottom - by },
+        { S | W, SW, left, bottom - by },
+        { N | W, NW, left, top },
+    };
+    for (const auto& cut : notches) {
+        if ((mask & cut.edges) == cut.edges && !(mask & cut.corner))
+            img.fill(static_cast<int>(cut.x), static_cast<int>(cut.y), m_border[0], m_border[1], m_color_a);
     }
+
+    // Outlines along every wall edge that faces floor.
+    if (!(mask & N))
+        drawLine(img, { wl, wt }, { wr, wt });
+    if (!(mask & S))
+        drawLine(img, { wl, wb }, { wr, wb });
+    if (!(mask & W))
+        drawLine(img, { wl, wt }, { wl, wb });
+    if (!(mask & E))
+        drawLine(img, { wr, wt }, { wr, wb });
+    if ((mask & (N | E)) == (N | E) && !(mask & NE)) {
+        drawLine(img, { right - bx, top }, { right - bx, top + by });
+        drawLine(img, { right - bx, top + by }, { right, top + by });
+    }
+    if ((mask & (S | E)) == (S | E) && !(mask & SE)) {
+        drawLine(img, { right - bx, bottom }, { right - bx, bottom - by });
+        drawLine(img, { right - bx, bottom - by }, { right, bottom - by });
+    }
+    if ((mask & (S | W)) == (S | W) && !(mask & SW)) {
+        drawLine(img, { left + bx, bottom }, { left + bx, bottom - by });
+        drawLine(img, { left + bx, bottom - by }, { left, bottom - by });
+    }
+    if ((mask & (N | W)) == (N | W) && !(mask & NW)) {
+        drawLine(img, { left + bx, top }, { left + bx, top + by });
+        drawLine(img, { left + bx, top + by }, { left, top + by });
+    }
+
+    // Keep detail well away from the tile edges so it never has to line up with a neighbour.
+    const float margin = std::max(bx, by) + m_thickness + m_amplitude;
+    drawDetail(img, { left + margin, top + margin }, { right - margin, bottom - margin }, 2);
 }
 
-void drawS(image& img, lines& line, const offsets& offs, border border_bits)
+float lines::unit()
 {
-    if(((border_bits & (border::south | border::south_east)) == border::south)
-        || ((border_bits & (border::south | border::south_east)) == border::south_east)) {
-        // !SE && S  ||  SE && !S
-        line.drawLine(img, offs.rix, offs.biy, offs.rix, offs.by);
-        // spdlog::info("Drawing S south-east line");
-    } 
-    if(((border_bits & (border::south | border::south_west)) == border::south)
-        || ((border_bits & (border::south | border::south_west)) == border::south_west)) {
-        // !SW && S  ||  SW && !S
-        line.drawLine(img, offs.lix, offs.biy, offs.lix, offs.by);
-        // spdlog::info("Drawing S south-west line");
-    } 
-
-    if((border_bits & border::south) == border::south) {
-        int lx = offs.lix;
-        int rx = offs.rix;
-        if((border_bits & (border::south_east | border::east)) == border::south_east) {
-            rx = offs.rx;
-        }
-        if((border_bits & (border::south_west | border::west)) == border::south_west) {
-            lx = offs.ox;
-        }
-        line.drawLine(img, lx, offs.biy, rx, offs.biy);
-        // spdlog::info("Drawing S south line");
-    }
+    return static_cast<float>(m_rng() >> 8) * (1.0f / 16777216.0f);
 }
 
-void drawW(image& img, lines& line, const offsets& offs, border border_bits)
+void lines::drawDetail(image& img, glm::vec2 min, glm::vec2 max, int count)
 {
-    if(((border_bits & (border::west | border::north_west)) == border::west)
-        || ((border_bits & (border::west | border::north_west)) == border::north_west)) {
-        // !NW && W  ||  NW && !W
-        line.drawLine(img, offs.ox, offs.tiy, offs.lix, offs.tiy);
-        // spdlog::info("Drawing W north-west line");
-    } 
-    if(((border_bits & (border::west | border::south_west)) == border::west)
-        || ((border_bits & (border::west | border::south_west)) == border::south_west)) {
-        // !SW && W  ||  SW && !W
-        line.drawLine(img, offs.ox, offs.biy, offs.lix, offs.biy);
-        // spdlog::info("Drawing W south-west line");
-    } 
-
-    if((border_bits & border::west) == border::west) {
-        int ty = offs.tiy;
-        int by = offs.biy;
-        if((border_bits & (border::north_west | border::north)) == border::north_west) {
-            ty = offs.oy;
-        }
-        if((border_bits & (border::south_west | border::south)) == border::south_west) {
-            by = offs.by;
-        }
-        line.drawLine(img, offs.lix, ty, offs.lix, by);
-        // spdlog::info("Drawing W west line");
-    }
-}
-
-void lines::drawTile(image& img, int ox, int oy, int tile_w, int tile_h, int bits)
-{
-    if(bits == 0) {
-        // color with all A
-        for(int y = oy; y < oy + tile_h; ++y) {
-            for(int x = ox; x < ox + tile_w; ++x) {
-                img.plotPixel(x, y, m_color_a);
-            }
-        }
+    if (max.x <= min.x || max.y <= min.y)
         return;
-    } else if(bits == 255) {
-        // color with all B
-        for(int y = oy; y < oy + tile_h; ++y) {
-            for(int x = ox; x < ox + tile_w; ++x) {
-                img.plotPixel(x, y, m_color_b);
-            }
-        }
+    for (int mark = 0; mark < count; ++mark) {
+        const glm::vec2 start = min + (max - min) * glm::vec2(unit(), unit());
+        const float angle = unit() * 2.0f * std::numbers::pi_v<float>;
+        const float length = 3.0f + unit() * 6.0f;
+        const glm::vec2 end = glm::clamp(start + length * glm::vec2(std::cos(angle), std::sin(angle)), min, max);
+        drawLine(img, start, end, 0.35f);
+    }
+}
+
+void lines::drawLine(image& img, glm::vec2 from, glm::vec2 to, float strength)
+{
+    const glm::vec2 along = to - from;
+    const float length = glm::length(along);
+    if (length < 0.001f) {
+        stamp(img, from, strength);
         return;
     }
+    const glm::vec2 normal { -along.y / length, along.x / length };
 
-    const border border_bits = border(bits);
+    // Smooth 1D value noise: random heights at a fixed spacing, eased between.
+    const float spacing = 1.0f / std::max(m_frequency, 0.001f);
+    std::vector<float> lattice(static_cast<size_t>(length / spacing) + 2);
+    for (auto& value : lattice)
+        value = unit() * 2.0f - 1.0f;
 
-    offsets offs;
-    offs.ox = ox;
-    offs.oy = oy;
-    // left inset x
-    offs.lix = ox + m_border[0];
-    // right inset x
-    offs.rix = ox + tile_w - m_border[0] - 1;
-    // top inset y
-    offs.tiy = oy + m_border[1];
-    // bottom inset y
-    offs.biy = oy + tile_h - m_border[1] - 1;
+    // Straight near each end, so two strokes meeting at a point (such as across a tile seam)
+    // match pixel for pixel, then the wobble eases in.
+    const float straight = m_thickness + 1.0f;
+    const int steps = std::max(1, static_cast<int>(std::ceil(length * 2.0f))); // half-pixel spacing
+    for (int step = 0; step <= steps; ++step) {
+        const float t = static_cast<float>(step) / static_cast<float>(steps);
+        const float position = t * length / spacing;
+        const size_t cell = std::min(static_cast<size_t>(position), lattice.size() - 2);
+        const float blend = glm::smoothstep(0.0f, 1.0f, position - static_cast<float>(cell));
+        const float noise = glm::mix(lattice[cell], lattice[cell + 1], blend);
+        const float fromEnd = std::min(t, 1.0f - t) * length;
+        const float envelope = glm::smoothstep(straight, straight + 8.0f, fromEnd);
+        stamp(img, from + along * t + normal * (m_amplitude * envelope * noise), strength);
+    }
+}
 
-    // right edge
-    offs.rx = ox + tile_w - 1;
-    // bottom edge
-    offs.by = oy + tile_h - 1;
-
-    drawN(img, *this, offs, border_bits);
-    drawE(img, *this, offs, border_bits);
-    drawS(img, *this, offs, border_bits);
-    drawW(img, *this, offs, border_bits);
+void lines::stamp(image& img, glm::vec2 center, float strength)
+{
+    // An anti-aliased disc: full coverage inside the radius, fading over one pixel.
+    const float radius = m_thickness * 0.5f;
+    const int x0 = static_cast<int>(std::floor(center.x - radius - 1.0f));
+    const int x1 = static_cast<int>(std::ceil(center.x + radius + 1.0f));
+    const int y0 = static_cast<int>(std::floor(center.y - radius - 1.0f));
+    const int y1 = static_cast<int>(std::ceil(center.y + radius + 1.0f));
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            const float distance = glm::length(glm::vec2(x + 0.5f, y + 0.5f) - center);
+            img.ink(x, y, std::clamp(radius + 0.5f - distance, 0.0f, 1.0f) * strength);
+        }
+    }
 }

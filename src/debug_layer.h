@@ -25,13 +25,15 @@ public:
     void onRender();
 private:
     tr::texture_object_ptr m_tile_texture;
-    int m_thickness{ 1 };
-    float m_perturbation_chance{ 0.2f };
-    int m_amplitude{ 2 };
-    glm::vec4 m_color{ 0, 0, 0, 255 };
-    glm::vec4 m_color_a{ 0x47 / 255.0f, 0x44 / 255.0f, 0x41 / 255.0f, 0xff / 255.0f };  // #474441ff
-    glm::vec4 m_color_b{ 0x49 / 255.0f, 0x30 / 255.0f, 0x01 / 255.0f, 0xff / 255.0f };  // #493001ff
-    std::array<int, 2> m_border{ 3, 3 };
+    float m_thickness{ 2.5f };
+    float m_amplitude{ 1.5f };
+    float m_wobble_frequency{ 0.06f };
+    int m_seed{ 1 };
+    int m_tile_size{ 64 };
+    glm::vec4 m_color{ 0.17f, 0.17f, 0.17f, 1.0f };   // ink
+    glm::vec4 m_color_a{ 0.96f, 0.95f, 0.92f, 1.0f }; // floor paper
+    glm::vec4 m_color_b{ 0.87f, 0.85f, 0.80f, 1.0f }; // wall paper
+    std::array<int, 2> m_border{ 8, 8 };
 };
 
 class debug_layer final : public core::layer 

@@ -40,7 +40,7 @@ here, so nothing needs ticking twice.
   - Note: the C culling toggle now lives in the debug layer, so it's only available in Debug builds.
   - Done when: no message is silently dropped, and a release build runs without the debug UI or GL debug output.
 
-- [ ] **M7 – Scribble tile generator**
+- [x] **M7 – Scribble tile generator**
   - FIXES: all of "Tile generator" (T).
   - Goal: the Tile Editor (`src/lines.cpp`, "Tile Edit" in the debug layer) produces sheets in the style of
     Kenney's Scribble Dungeons: white paper tiles with smooth, slightly wobbly dark outlines that meet cleanly at
