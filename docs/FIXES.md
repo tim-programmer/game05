@@ -50,9 +50,10 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
       mob queues grow forever (`game_layer.cpp:1198-1203`).
 - [ ] **Fix or remove hot reload.** It watches `test.wren`, which doesn't exist, while a watcher thread scans
       all of `resources/`.
-- [ ] **Give loot and XP on kill.** The `lootable` component is set but never used.
-- [ ] **Add real player death:** a game-over screen or a restart.
-- [ ] **Bind hotbar slots to abilities.** Key `1` is hard-coded to Fireball and key `2` does nothing.
+- [x] **Give loot and XP on kill.** The killer takes the mob's experience, and its copper into a `purse`. Both show in the HUD.
+- [x] **Add real player death.** A game-over panel shows turns, XP and copper; Enter starts a fresh run (`game_layer::restart`).
+- [x] **Bind hotbar slots to abilities.** The spellbook lists the real abilities. Dragging one onto a slot binds it,
+      `hotbar` in `game.cfg` sets the defaults, and keys 1-0 send `UseAbility` to the game.
 - [ ] **Delete dead code.**
   - [ ] In `game_layer`: `loadComponents`, `drawable`, `collectible`, `regeneration`, `entity_signal`,
         `m_signal_queue`, `m_world_items` and the commented-out blocks.

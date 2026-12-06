@@ -631,3 +631,69 @@ TEST(Prefabs, PlayerIsBuiltFromConfigTags)
     EXPECT_FALSE(player.has<ai_controlled>());
     EXPECT_EQ(equipmentLightRadius(player.get<inventory>()), 4);
 }
+
+namespace {
+
+// The player at (3, 3) attacks a goblin at (4, 3) once and the turn resolves.
+struct loot_fixture {
+    dungeon_map map;
+    flecs::world world;
+    ability strike = meleeAttack();
+    flecs::entity player;
+    flecs::entity goblin;
+    std::vector<flecs::entity> entities;
+    std::vector<std::string> log;
+
+    loot_fixture(int goblinHp, bool goblinHasLoot, bool playerHasPurse)
+    {
+        map.generateArena(10, 10);
+        player = makeActor(world, "Hero", "Human", { 3, 3 }, 50, 2).add<player_controlled>();
+        if (playerHasPurse)
+            player.set<purse>({ .copper = 4 });
+        goblin = makeActor(world, "GoblinA", "Goblin", { 4, 3 }, goblinHp, 3).add<ai_controlled>();
+        if (goblinHasLoot)
+            goblin.set<lootable>({ .amount = 30, .experience = 12 });
+        entities = { player, goblin };
+        turn_hooks hooks;
+        hooks.log = [this](const std::string& message) { log.push_back(message); };
+        registerTurnSystems(world, map, player, strike, entities, hooks);
+
+        size_t turns = 0;
+        takePlayerTurn(map, player, { player_action::type::move, { 1, 0 } }, strike, entities, turns);
+        runFrames(world, 3);
+    }
+
+    bool logged(const std::string& line) const { return std::find(log.begin(), log.end(), line) != log.end(); }
+};
+
+}
+
+TEST(Loot, KillerTakesExperienceAndCopper)
+{
+    loot_fixture fixture(5, true, true);
+    EXPECT_FALSE(fixture.goblin.is_alive());
+    EXPECT_EQ(fixture.player.get<stats>().experience, 12);
+    EXPECT_EQ(fixture.player.get<purse>().copper, 34u);
+    EXPECT_TRUE(fixture.logged("Hero gains 12 experience and 30 copper."));
+}
+
+TEST(Loot, KillerWithoutAPurseOnlyGainsExperience)
+{
+    loot_fixture fixture(5, true, false);
+    EXPECT_EQ(fixture.player.get<stats>().experience, 12);
+    EXPECT_FALSE(fixture.player.has<purse>());
+    EXPECT_TRUE(fixture.logged("Hero gains 12 experience."));
+}
+
+TEST(Loot, NothingForASurvivorOrAMobWithoutLoot)
+{
+    loot_fixture survivor(10, true, true);
+    EXPECT_TRUE(survivor.goblin.is_alive());
+    EXPECT_EQ(survivor.player.get<stats>().experience, 0);
+    EXPECT_EQ(survivor.player.get<purse>().copper, 4u);
+
+    loot_fixture noLoot(5, false, true);
+    EXPECT_FALSE(noLoot.goblin.is_alive());
+    EXPECT_EQ(noLoot.player.get<stats>().experience, 0);
+    EXPECT_EQ(noLoot.player.get<purse>().copper, 4u);
+}

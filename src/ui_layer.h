@@ -5,6 +5,8 @@
 #include "layer.h"
 
 #include <RmlUi/Core.h>
+#include <nlohmann/json.hpp>
+#include <SDL3/SDL_scancode.h>
 
 class RenderInterface_GL3;
 
@@ -15,6 +17,8 @@ class RenderInterface_GL3;
 
 #include "ui_drag_listener.h"
 #include "ui_spellbook.h"
+
+struct GameOver;
 
 class HoverListener : public Rml::EventListener
 {
@@ -51,13 +55,16 @@ struct test_event_listener : public Rml::EventListener
 class ui_layer final : public core::layer 
 {
 public:
-    ui_layer(std::string_view name);
+    ui_layer(std::string_view name, const nlohmann::json& game_data);
     ~ui_layer();
     bool onEvent(const core::event& evt, bool swallowed) override;
     void onUpdate(double delta) override;
     void onRender() override;
     void onResize(int width, int height) override;
 private:
+    void fillHotbar(const nlohmann::json& game_data);
+    void showGameOver(const GameOver&);
+    bool handleHotbarKey(SDL_Scancode, bool repeat);
     glm::vec2 m_pointer_scale{ 1.0f };
     std::unique_ptr<RenderInterface_GL3> m_render_interface;
     Rml::Context* m_context{ nullptr };
@@ -70,6 +77,7 @@ private:
     harmable m_player_harmable;
     mana m_player_mana;
     stamina m_player_stamina;
+    uint64_t m_player_copper{ 0 };
     Rml::DataModelHandle m_player_data_model;
     
     std::vector<HoverListenerPtr> m_hover_listeners;
@@ -79,6 +87,7 @@ private:
 
     bool m_spellbook_open{ false };
     bool m_menu_open{ false };
+    bool m_game_over_shown{ false };
 
     // used for dragging UI items from one container to another
     ui_drag_listener_ptr m_sp_dragging;

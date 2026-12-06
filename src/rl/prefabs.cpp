@@ -102,6 +102,9 @@ void applyActorTags(flecs::entity actor, const std::string& name, const nlohmann
     if (auto groups = loadAllegiance(name, tags); !groups.reactions.empty())
         actor.set<allegiance>(groups);
 
+    if (tags.contains("purse"))
+        actor.set<purse>({ .copper = static_cast<uint64_t>(diceValue(tags["purse"])) });
+
     if (tags.contains("lootable")) {
         const auto& loot = tags["lootable"];
         // Roll experience before quantity, as the original loader did.

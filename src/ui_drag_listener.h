@@ -12,6 +12,7 @@ class drag_listener : public Rml::EventListener
 {
     std::string m_target_cls;
     std::string m_target_sprite;
+    std::string m_target_ability;
     bool m_move{ false };
 public:
     drag_listener() = default;
@@ -40,24 +41,31 @@ protected:
         if (event == Rml::EventId::Dragstart) {
             spdlog::debug("drag start.");
             m_target_sprite.clear();
+            m_target_ability.clear();
             m_move = false;
             Rml::Element* target_element = event.GetTargetElement();
             Rml::Element* current_element = event.GetCurrentElement();
 
-            if (target_element && target_element->HasAttribute("sprite")) {
+            const auto hasSprite = [](Rml::Element* element) {
+                return element && element->HasAttribute("sprite") && !element->GetAttribute("sprite")->Get<std::string>().empty();
+            };
+            if (hasSprite(target_element)) {
                 m_target_sprite = target_element->GetAttribute("sprite")->Get<std::string>();
                 // If we are dragging from hotbar then we want to actually move.
                 if (target_element->IsClassSet(m_target_cls))
                     m_move = true;
-            } else if (current_element && current_element->HasAttribute("sprite")) {
+            } else if (hasSprite(current_element)) {
                 m_target_sprite = current_element->GetAttribute("sprite")->Get<std::string>();
                 if (current_element->IsClassSet(m_target_cls))
                     m_move = true;
             } else {
                 spdlog::warn("Drag from element without sprite ignored.");
             }
+            Rml::Element* source = hasSprite(target_element) ? target_element : current_element;
+            if (source && source->HasAttribute("ability"))
+                m_target_ability = source->GetAttribute("ability")->Get<std::string>();
             if (!m_target_sprite.empty())
-                spdlog::debug("Dragging sprite {}", m_target_sprite);
+                spdlog::debug("Dragging sprite {} ({})", m_target_sprite, m_target_ability);
         } else if (event == Rml::EventId::Dragend) {
             spdlog::debug("drag end.");
             if (m_move) {
@@ -65,6 +73,7 @@ protected:
                 if (drag_element && drag_element->IsClassSet(m_target_cls)) {
                     spdlog::debug("Remove sprite&style from id {}", drag_element->GetId());
                     drag_element->RemoveAttribute("sprite");
+                    drag_element->RemoveAttribute("ability");
                     drag_element->SetAttribute("style", "decorator: none;");
                     m_target_sprite.clear();
                     m_move = false;
@@ -84,6 +93,7 @@ protected:
 
                 if (m_move && drag_element) {
                     drag_element->RemoveAttribute("sprite");
+                    drag_element->RemoveAttribute("ability");
                     drag_element->SetAttribute("style", "decorator: none;");
                 }
 
@@ -99,12 +109,18 @@ protected:
 
             if (m_move && drag_element) {
                 drag_element->RemoveAttribute("sprite");
+                drag_element->RemoveAttribute("ability");
                 drag_element->SetAttribute("style", "decorator: none;");
             }
 
             dest_element->SetAttribute("style", fmt::format("decorator: image({});", m_target_sprite));
             dest_element->SetAttribute("sprite", fmt::format("{}", m_target_sprite));
+            if (m_target_ability.empty())
+                dest_element->RemoveAttribute("ability");
+            else
+                dest_element->SetAttribute("ability", m_target_ability);
             m_target_sprite.clear();
+            m_target_ability.clear();
             m_move = false;
         }
     }

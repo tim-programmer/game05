@@ -56,6 +56,12 @@ private:
     glm::mat4 calcViewMatrix();
     void cancelTargeting();
     bool handleRangedTargeting(float mx, float my);
+    /// Create the map contents, player, mobs and systems for one run.
+    void startRun();
+    /// Throw away the current run and start a new one.
+    void restart();
+    /// Start using an ability, entering targeting mode if it needs a target.
+    void useAbility(const std::string& name);
 
     WrenVM* createWrenVM();
     static void wrenWriteFn(WrenVM* vm, const char* text);
@@ -111,7 +117,6 @@ private:
     std::deque<rl::player_action> m_player_actions;
     size_t m_turn_count{ 0 };
     bool m_ui_update{ true };
-    bool m_dead_message{ false };
 
     rl::abilities m_abilities;
     rl::items m_items;

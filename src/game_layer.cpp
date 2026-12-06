@@ -14,6 +14,7 @@
 #include "tr/tr_camera.h"
 #include "game_layer.h"
 #include "hud_snapshot.h"
+#include "messages.h"
 #include "wren_prefabs.h"
 #include "viewport_layout.h"
 #include "rng.h"
@@ -300,13 +301,6 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     m_file_notifier.watch(tr::resource::get_resource_path());
 
     m_animated_sprite_renderer.createSprite("player", game_data["player"]["render"]);
-    auto player_sprite_instance = m_animated_sprite_renderer.createSpriteInstance("player");
-    player_sprite_instance->setAnimation("idle-east");
-    
-    // Connect animation finished signal to switch back to idle
-    player_sprite_instance->onAnimationFinished.connect([player_sprite_instance](const std::string&) {
-        player_sprite_instance->setAnimation("idle-east");
-    });
 
     if(!game_data.contains("script")) {
         log_throw("Game data missing 'script' entry!");
@@ -346,6 +340,31 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     // Load items
     m_items.load(m_game_data);
 
+    if(!m_game_data.contains("mobs")) {
+        log_throw("No mobs defined in game data!");
+    }
+    for (const auto& [name, data] : m_game_data["mobs"].items()) {
+        if (!data.contains("render"))
+            log_throw("Mob {} has no render data!", name);
+        m_animated_sprite_renderer.createSprite(name, data["render"]);
+    }
+
+    startRun();
+
+    const auto window = app.getWindowSize();
+    onResize(window.x, window.y);
+}
+
+void game_layer::startRun()
+{
+    auto* player_sprite_instance = m_animated_sprite_renderer.createSpriteInstance("player");
+    player_sprite_instance->setAnimation("idle-east");
+    
+    // Connect animation finished signal to switch back to idle
+    player_sprite_instance->onAnimationFinished.connect([player_sprite_instance](const std::string&) {
+        player_sprite_instance->setAnimation("idle-east");
+    });
+
     // XXX The name should come from a character creation screen.
     std::string player_name { "Nameless Hero" };
     if (const auto names = m_game_data.value(nlohmann::json::json_pointer("/names/male/fixed"), nlohmann::json::array()); names.is_array() && !names.empty())
@@ -364,15 +383,7 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
 
     updatePlayerVisibility();
 
-    if(!m_game_data.contains("mobs")) {
-        log_throw("No mobs defined in game data!");
-    }
     m_prefabs = rl::loadMobPrefabs(m_world, m_game_data["mobs"], m_items);
-    for (const auto& [name, data] : m_game_data["mobs"].items()) {
-        if (!data.contains("render"))
-            log_throw("Mob {} has no render data!", name);
-        m_animated_sprite_renderer.createSprite(name, data["render"]);
-    }
 
     // Each spawn entry places `count` mobs of one prefab on free floor tiles, naming them in order.
     for (const auto& spawn : m_game_data.value("spawns", nlohmann::json::array())) {
@@ -398,20 +409,6 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
         }
     }
 
-    // auto orc_sprite_ref = m_animated_sprite_renderer.createSpriteInstance("Orc");
-    // orc_sprite_ref->setAnimation("idle-east");
-    // auto orc_spawn_point = rl::map_location{ 5, 5 }; // m_map1->getMobSpawnPoint();
-    // m_entities.emplace_back(m_world.entity()
-    //     .is_a(createEntityFromPrefab("Orc"))
-    //     .set_auto_override<location>({ orc_spawn_point, mapToScreenCoords(orc_spawn_point), orc_spawn_point })
-    //     .set<renderable>({ orc_sprite_ref })
-    // );
-
-    // m_world_items.emplace_back(m_world.entity("Wand")
-    //     .set<collectible>({ m_items.getItem("Wand") })
-    //     .set<glm::u8vec4>({ 128, 0, 128, 255 })
-    // );
-
     // Gameplay reports to the HUD and sprites through these hooks.
     rl::turn_hooks hooks;
     hooks.log = [this](const std::string& message) {
@@ -432,6 +429,13 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
             m_animated_sprite_renderer.destroyInstance(rend->sprite);
             rend->sprite = nullptr;
         }
+        if (entity != m_player)
+            return;
+        const auto* wallet = entity.try_get<purse>();
+        core::application::get().postMessage({ "ui_layer", GameOver {
+            .turns = m_turn_count,
+            .experience = entity.get<stats>().experience,
+            .copper = wallet ? wallet->copper : 0 } });
     };
     hooks.playerActed = [this] {
         m_mr->markDirty();
@@ -500,15 +504,34 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     // Update the UI.
     m_world.system("UpdateUI").kind(flecs::PostUpdate).run([this](flecs::iter&) {
         if(this->m_ui_update && this->m_player.is_alive()) {
-            core::application::get().postMessage({ "ui_layer", HudSnapshot{
-                m_player.get<stats>(), m_player.get<harmable>(), m_player.get<mana>(), m_player.get<stamina>()
-            } });
+            const auto* wallet = m_player.try_get<purse>();
+            core::application::get().postMessage({ "ui_layer", HudSnapshot {
+                m_player.get<stats>(), m_player.get<harmable>(), m_player.get<mana>(), m_player.get<stamina>(),
+                wallet ? wallet->copper : 0 } });
         }
         this->m_ui_update = false;
     });
+}
 
-    const auto window = app.getWindowSize();
-    onResize(window.x, window.y);
+void game_layer::restart()
+{
+    cancelTargeting();
+    for (auto entity : m_entities) {
+        if (!entity.is_alive())
+            continue;
+        if (auto* rend = entity.try_get_mut<renderable>(); rend && rend->sprite)
+            m_animated_sprite_renderer.destroyInstance(rend->sprite);
+    }
+    m_entities.clear();
+    m_prefabs.clear();
+    m_player_actions.clear();
+    m_turn_count = 0;
+
+    m_world.reset();
+    m_map1->generateArena(50, 50);
+    startRun();
+    m_ui_update = true;
+    core::application::get().postMessage({ "ui_layer", std::string("A new run begins.") });
 }
 
 game_layer::~game_layer()
@@ -599,6 +622,47 @@ bool game_layer::handleRangedTargeting(float mx, float my)
     return !previouslyHighlighted.empty() || !m_highlighted_tiles.empty();
 }
 
+void game_layer::useAbility(const std::string& name)
+{
+    if (!m_player.is_alive())
+        return;
+    // A new hotbar choice replaces any spell already waiting for a target.
+    if (m_need_mouse_target)
+        cancelTargeting();
+    auto& app = core::application::get();
+    const auto* ab = m_abilities.findAbility(name);
+    if (!ab) {
+        spdlog::warn("Hotbar asked for unknown ability '{}'.", name);
+        return;
+    }
+    // Melee abilities would land on the player's own tile; they're used by moving into an enemy.
+    if (ab->range <= 1 && ab->dmg_type != rl::damage_type::healing) {
+        app.postMessage({ "ui_layer", fmt::format("Use {} by moving into an enemy.", ab->name) });
+        return;
+    }
+    if (!rl::canPayAbilityCost(m_player, *ab)) {
+        app.postMessage({ "ui_layer", fmt::format("Not enough resources to use {}.", ab->name) });
+        return;
+    }
+
+    if (ab->range > 1) {
+        m_need_mouse_target = true;
+        m_selected_ability = ab;
+        if (!m_crosshair_cursor)
+            m_crosshair_cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
+        if (m_crosshair_cursor)
+            SDL_SetCursor(m_crosshair_cursor);
+        spdlog::debug("Targeting spell {}", m_selected_ability->name);
+        float mx, my;
+        app.getMouseState(mx, my);
+        handleRangedTargeting(mx, my);
+        return;
+    }
+
+    // Self-targeted, such as a heal.
+    m_player_actions.push_back({ rl::player_action::type::cast, rl::effectiveLocation(m_player.get<location>()), ab });
+}
+
 /// Handle input events, update player position and recalculate map view matrix if needed.
 /// @param evt The event to handle, must be an SDL_Event of type SDL_EVENT_KEY
 bool game_layer::onEvent(const core::event& evt, bool swallowed)
@@ -631,43 +695,6 @@ bool game_layer::onEvent(const core::event& evt, bool swallowed)
                 // XXX Pause game and display game menu.
                 // core::application::get().menu();
             }
-        } else if (e->key.scancode == SDL_SCANCODE_1) {
-            auto* ab = m_abilities.getAbility("Fireball");
-            if (!ab)
-                return false;
-
-            if (!rl::canPayAbilityCost(m_player, *ab)) {
-                core::application::get().postMessage({
-                    "ui_layer",
-                    fmt::format("Not enough resources to use {}.", ab->name)
-                });
-                return false;
-            }
-
-            if (ab->range > 1) {
-                m_need_mouse_target = true;
-                m_selected_ability = ab;
-                if (!m_crosshair_cursor)
-                    m_crosshair_cursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
-                if (m_crosshair_cursor)
-                    SDL_SetCursor(m_crosshair_cursor);
-
-                spdlog::debug("Targeting spell {}", m_selected_ability->name);
-                float mx, my;
-                core::application::get().getMouseState(mx, my);
-                handleRangedTargeting(mx, my);
-                return true;
-            }
-
-            if (const auto* loc = m_player.try_get<location>()) {
-                const auto targetTile = loc->move_queue.empty() ? loc->cur_loc : loc->move_queue.back();
-                m_player_actions.push_back({ rl::player_action::type::cast, targetTile, ab });
-                return true;
-            }
-            return false;
-        } else if (e->key.scancode == SDL_SCANCODE_2) {
-            // Use ability bound to '2'.
-            spdlog::debug("Using ability 2");
         } else if (e->key.scancode == SDL_SCANCODE_PERIOD || e->key.scancode == SDL_SCANCODE_KP_PERIOD) {
             if (m_need_mouse_target)
                 cancelTargeting();
@@ -721,9 +748,13 @@ bool game_layer::onEvent(const core::event& evt, bool swallowed)
 
 void game_layer::onUpdate(double delta)
 {
-    core::app_message msg;
-    if(core::application::get().pollMessage("game_layer", msg)) {
-        spdlog::debug("unprocessed message for game_layer");
+    for (auto& message : core::application::get().takeMessages("game_layer")) {
+        if (const auto* use = std::any_cast<UseAbility>(&message.m_message))
+            useAbility(use->name);
+        else if (std::any_cast<RestartRun>(&message.m_message))
+            restart();
+        else
+            spdlog::warn("game_layer: unknown message type {}", message.m_message.type().name());
     }
 
     // Process any signals generated.
@@ -813,15 +844,6 @@ void game_layer::onUpdate(double delta)
         return !enemy.is_alive();
     }), m_entities.end());
 
-    // Game Over if the player is dead.
-    if (!m_player.is_alive()) {
-        if (!m_dead_message) {
-            spdlog::info("You are dead! Game Over.");
-            m_dead_message = true;
-        }
-        // XXX should probably signal the application to exit or go to a game over screen.
-        // core::application::get().deathScreen();
-    }
 
     // Process animation signals (e.g., animation finished)
     if(m_player.is_alive() && m_player.has<renderable>()) {

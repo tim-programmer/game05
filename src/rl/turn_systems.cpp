@@ -94,6 +94,25 @@ static std::string attackVerb(const ability& attack)
     return {};
 }
 
+// The killer takes the fallen actor's experience, and its coins if it has a purse.
+static void awardLoot(flecs::entity winner, flecs::entity fallen, const turn_hooks& hooks)
+{
+    const auto* loot = fallen.try_get<lootable>();
+    auto* winnerStats = winner.try_get_mut<stats>();
+    if (!loot || !winnerStats)
+        return;
+    winnerStats->experience += static_cast<int>(loot->experience);
+    auto* wallet = winner.try_get_mut<purse>();
+    if (wallet)
+        wallet->copper += loot->amount;
+    if (!hooks.log)
+        return;
+    if (wallet)
+        hooks.log(fmt::format("{} gains {} experience and {} copper.", winnerStats->name, loot->experience, loot->amount));
+    else
+        hooks.log(fmt::format("{} gains {} experience.", winnerStats->name, loot->experience));
+}
+
 static void resolveCombat(flecs::entity target, harmable& health, const combat_intent& intent, const turn_hooks& hooks)
 {
     for (const auto& attack : intent.attacks) {
@@ -116,6 +135,9 @@ static void resolveCombat(flecs::entity target, harmable& health, const combat_i
         applyHealthChange(target, health, amount, fmt::format("{} {} on {} for {} {}.",
             nameOf(attack.attacker, "Attacker"), verb, nameOf(target, "Target"), attack.result.damage,
             healing ? "healing" : "damage"), hooks);
+        // destruct() is deferred inside a system, so the fallen entity and its components are still readable.
+        if (health.cur_hp <= 0)
+            awardLoot(attack.attacker, target, hooks);
     }
 
     if (target.is_alive())
@@ -133,6 +155,13 @@ static bool isDown(flecs::entity entity)
 void registerTurnSystems(flecs::world& world, dungeon_map& map, flecs::entity player, const ability& attack,
     const std::vector<flecs::entity>& entities, turn_hooks hooks)
 {
+    // Systems look these up on other entities. Flecs can't register a component type
+    // in the middle of an update, so register them now in case no entity has one yet.
+    world.component<stats>();
+    world.component<harmable>();
+    world.component<lootable>();
+    world.component<purse>();
+
     world.system<harmable, combat_intent>("CombatSystem").kind(flecs::OnUpdate).each(
         [hooks](flecs::entity entity, harmable& health, combat_intent& intent) {
             resolveCombat(entity, health, intent, hooks);

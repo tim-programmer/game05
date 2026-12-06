@@ -27,3 +27,8 @@ struct lootable {
     uint64_t amount;
     uint32_t experience;
 };
+
+/// Coins an actor carries, in copper.
+struct purse {
+    uint64_t copper { 0 };
+};

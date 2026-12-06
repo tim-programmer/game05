@@ -27,11 +27,11 @@ here, so nothing needs ticking twice.
     "Cut down config formats" (P2).
   - Done when: you can add a new mob type, or change the player's starting gear, without touching C++.
 
-- [ ] **M5 – Close the core loop**
+- [x] **M5 – Close the core loop**
   - FIXES: "Give loot and XP on kill", "Add real player death", "Bind hotbar slots to abilities" (P2).
   - Done when: you can kill mobs for loot and XP, die, see a game-over screen and restart.
-  - **Risk:** death throws away the whole run (map, gear, XP). Decide whether that permadeath is intended
-    before building on it.
+  - **Risk (accepted 2026-12-07):** death is permadeath. Restarting throws away the whole run: map, gear, XP
+    and copper. Anything that should survive a death (unlocks, meta-progression) needs a save system first (F6).
 
 - [ ] **M6 – Tidy engine core**
   - FIXES: "Type the layer messages", "Move debug keys out of the engine core" (P1), the animation-signal leak,
