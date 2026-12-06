@@ -33,10 +33,8 @@ FetchContent_MakeAvailable(zlib)
 
 # libdwarf skips find_package(ZLIB) when a ZLIB::ZLIB target already exists, so
 # point one at the zlib built above. It is an imported wrapper, not an ALIAS,
-# because libdwarf's install(EXPORT) rejects a dependency on zlibstatic. Both
-# include dirs are needed: zlib.h lives in the source dir, the generated
-# zconf.h in the build dir.
-target_include_directories(zlibstatic INTERFACE ${zlib_SOURCE_DIR} ${zlib_BINARY_DIR})
+# because libdwarf's install(EXPORT) rejects a dependency on zlibstatic.
+# zlibstatic already exports its include dirs.
 add_library(ZLIB::ZLIB INTERFACE IMPORTED)
 target_link_libraries(ZLIB::ZLIB INTERFACE zlibstatic)
 
