@@ -60,7 +60,9 @@ FetchContent_Declare(flecs
 )
 FetchContent_MakeAvailable(flecs)
 
-include(FetchContent)
+# cpptrace adds a C++20 module file set when the compiler supports it, which the
+# Makefiles generator CI uses on Linux rejects. Nothing here imports it.
+set(CPPTRACE_DISABLE_CXX_20_MODULES ON CACHE BOOL "" FORCE)
 FetchContent_Declare(
     cpptrace
     GIT_REPOSITORY https://github.com/jeremy-rifkin/cpptrace.git

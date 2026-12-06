@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <numbers>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -230,7 +231,7 @@ namespace tr::particles {
         }
 
         glm::vec3 getCirclePosition(float radius, float t, const glm::vec3& n) {
-            const float angle = t * M_PI * 2.0f; // Full circle
+            const float angle = t * std::numbers::pi_v<float> * 2.0f; // Full circle
 
             const glm::vec3 normal = glm::normalize(n);
 
@@ -266,8 +267,8 @@ namespace tr::particles {
 
         glm::vec3 getSpherePosition(float t) {
             // XXX if we have a direction vector should we use that to make the radius vary?
-            float theta = t * M_PI; // polar angle
-            float phi = t * 2.0f * M_PI; // azimuthal angle
+            float theta = t * std::numbers::pi_v<float>; // polar angle
+            float phi = t * 2.0f * std::numbers::pi_v<float>; // azimuthal angle
             float x = m_circle_center.x + m_circle_radius * std::sin(theta) * std::cos(phi);
             float y = m_circle_center.y + m_circle_radius * std::sin(theta) * std::sin(phi);
             float z = m_circle_center.z + m_circle_radius * std::cos(theta);

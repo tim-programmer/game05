@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <cstdint>
+#include <numbers>
 #include <regex>
 #include <stdexcept>
 #include <string>
@@ -26,7 +27,7 @@ namespace core {
     requires std::floating_point<T>
     static T deg_to_rad(T angle)
     {
-        return static_cast<T>(static_cast<double>(angle) * M_PI /180.0);
+        return static_cast<T>(static_cast<double>(angle) * std::numbers::pi / 180.0);
     }
 
     template<typename T>

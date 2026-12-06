@@ -71,7 +71,7 @@ add_library(tr STATIC
 
     ${CMAKE_CURRENT_LIST_DIR}/external/include/FastNoiseLite.h
     ${CMAKE_CURRENT_LIST_DIR}/external/include/glob.hpp
-    ${CMAKE_CURRENT_LIST_DIR}/external/include/json.hpp
+    ${CMAKE_CURRENT_LIST_DIR}/external/include/nlohmann/json.hpp
     ${CMAKE_CURRENT_LIST_DIR}/external/include/toml.hpp
  )
 
