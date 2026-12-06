@@ -173,8 +173,9 @@ int main(int argc, char* argv[])
                         const auto over = figure.getPixel(x, y);
                         const int ox = (index % 8) * size + x, oy = (index / 8) * size + y;
                         const auto under = out.getPixel(ox, oy);
-                        const float alpha = over.a / 255.0f;
-                        out.setPixel(ox, oy, glm::u8vec4(glm::mix(glm::vec4(under), glm::vec4(over), alpha)));
+                        // Blend the colour only: the paper stays opaque.
+                        const glm::vec3 mixed = glm::round(glm::mix(glm::vec3(under), glm::vec3(over), over.a / 255.0f));
+                        out.setPixel(ox, oy, glm::u8vec4(glm::u8vec3(mixed), 255));
                     }
                 }
             }

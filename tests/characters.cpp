@@ -36,6 +36,13 @@ TEST(Characters, EveryFeatureHasNamedOptions)
         for (const char* option : featureOptions(which))
             EXPECT_NE(option, nullptr);
     }
+    // The name table follows the enum's order, so the editor's labels match.
+    EXPECT_STREQ(featureName(feature::sex), "Sex");
+    EXPECT_STREQ(featureName(feature::hair_colour), "Hair colour");
+    EXPECT_STREQ(featureName(feature::weapon), "Weapon");
+    EXPECT_STREQ(featureName(feature::shield), "Shield");
+    EXPECT_STREQ(featureOptions(feature::weapon)[3], "Spear");
+
     // Out-of-range choices wrap around the feature's list.
     character_spec spec;
     spec.set(feature::sex, 3);
