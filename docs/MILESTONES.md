@@ -15,7 +15,7 @@ here, so nothing needs ticking twice.
   - Done when: a gameplay test runs a full turn (player action → combat and over-time effects → AI → movement)
     without SDL or OpenGL, and `game_layer.cpp` only handles input, rendering and glue code.
 
-- [ ] **M3 – Mobs that behave**
+- [x] **M3 – Mobs that behave**
   - FIXES: "Improve the mob AI" (P1).
   - Done when: the tests cover chasing, losing sight, a blocked mob that can't make progress, and an adjacent
     mob attacking.

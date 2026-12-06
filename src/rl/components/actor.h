@@ -8,10 +8,13 @@ struct player_controlled { };
 /// AI controlled tag component.
 struct ai_controlled { };
 
-/// Direction an AI actor wants to step this turn.
+/// Where an AI actor wants to step this turn. The alternate step is tried when
+/// the first is blocked; a zero step means none.
 struct direction_intent {
     int x;
     int y;
+    int alt_x { 0 };
+    int alt_y { 0 };
 };
 
 struct perceptive {

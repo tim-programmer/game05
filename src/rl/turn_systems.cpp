@@ -162,26 +162,27 @@ void registerTurnSystems(flecs::world& world, dungeon_map& map, flecs::entity pl
         });
 
     world.system<const perceptive>("ActionSystem").with<action_intent>().with<ai_controlled>().kind(flecs::OnUpdate).each(
-        [player](flecs::entity entity, const perceptive& senses) {
+        [&map, player](flecs::entity entity, const perceptive& senses) {
             entity.remove<action_intent>();
             if (isDown(player))
                 return;
-            const auto& from = entity.get<location>().cur_loc;
-            const auto& to = player.get<location>().cur_loc;
-            const int dx = to.x - from.x;
-            const int dy = to.y - from.y;
-            if (std::abs(dx) + std::abs(dy) > senses.sight_radius)
+            const auto from = effectiveLocation(entity.get<location>());
+            const auto to = effectiveLocation(player.get<location>());
+            if (!map.isWithinRange(from, to, senses.sight_radius) || !map.visibleFrom(from, to))
                 return;
-            // Step towards the player along the longer axis; no diagonals.
-            if (std::abs(dx) > std::abs(dy))
-                entity.set<direction_intent>({ dx > 0 ? 1 : -1, 0 });
-            else if (dy != 0)
-                entity.set<direction_intent>({ 0, dy > 0 ? 1 : -1 });
+            // Step along the longer axis first, falling back to the other one; no diagonals.
+            const int sx = (to.x > from.x) - (to.x < from.x);
+            const int sy = (to.y > from.y) - (to.y < from.y);
+            if (std::abs(to.x - from.x) > std::abs(to.y - from.y))
+                entity.set<direction_intent>({ sx, 0, 0, sy });
+            else
+                entity.set<direction_intent>({ 0, sy, sx, 0 });
         });
 
     world.system<location, const direction_intent>("MovementSystem").kind(flecs::OnUpdate).each(
         [&map, &attack, &entities](flecs::entity entity, location&, const direction_intent& intent) {
-            tryMove(map, entity, { intent.x, intent.y }, attack, entities);
+            if (!tryMove(map, entity, { intent.x, intent.y }, attack, entities) && (intent.alt_x || intent.alt_y))
+                tryMove(map, entity, { intent.alt_x, intent.alt_y }, attack, entities);
             entity.remove<direction_intent>();
         });
 }

@@ -27,10 +27,11 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
   - [x] Mob prefab loading and spawning live in `src/rl/prefabs.*` and are tested.
   - [x] `rl::registerTurnSystems(...)` in `src/rl/turn_systems.*` owns combat, over-time effects, waking the AI,
         AI choice and movement. It reports back through `rl::turn_hooks`, and a test covers a full turn.
-- [ ] **Improve the mob AI** (the `ActionSystem` in `src/rl/turn_systems.cpp`).
-  - [ ] Check line of sight instead of Manhattan distance only, so mobs stop noticing the player through walls.
-  - [ ] When the main direction is blocked, try the other axis so mobs don't get stuck.
-  - [ ] Add tests for the stop conditions and the no-progress case.
+- [x] **Improve the mob AI** (the `ActionSystem` in `src/rl/turn_systems.cpp`).
+  - [x] Mobs need the player within their sight radius (Euclidean, like the player's) and a clear line of sight.
+  - [x] When the main step is blocked by a wall or an ally, movement tries the other axis.
+  - [x] Tests cover chasing around a wall, both steps blocked, no line of sight, out of range, an adjacent
+        attack, and a downed player.
 - [ ] **Move hard-coded spawning and player setup into config.** That covers `"Goblin Warrior"`, the enemy
       count of 10, the goblin name list (`:655-709`) and the player's stats (`:504-515`).
 - [ ] **Fill components by field name.** Use designated initializers (`.str = …`) for `stats` and other
