@@ -47,13 +47,10 @@ public:
     void onResize(int width, int height) override;
 
 private:
-    flecs::entity createEntityFromPrefab(const std::string& prefab_name);
     // void combatSystem(flecs::iter& it);
-    void combatSystem3(flecs::entity e, harmable& harm, combat_intent& intent);
     // void movementSystem(flecs::iter& it);
     void loadComponents(const nlohmann::json& j);
     void updatePlayerVisibility();
-    void applyHealthChange(flecs::entity, harmable&, int, const std::string&);
     bool screenToMapCoords(float mouse_x, float mouse_y, rl::map_location& loc);
     glm::vec3 mapToScreenCoords(const rl::map_location& loc);
     glm::mat4 calcViewMatrix();

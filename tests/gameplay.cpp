@@ -1,11 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include "actions.h"
+#include "components/actor.h"
 #include "components/combat_intent.h"
 #include "components/harmable.h"
 #include "components/mana.h"
 #include "components/stats.h"
 #include "dice.h"
+#include "prefabs.h"
+#include "turn_systems.h"
 #include "rng.h"
 #include "signal_queue.h"
 #include "viewport_layout.h"
@@ -349,4 +354,155 @@ TEST(CombatAndSignals, QueuesMultipleAttackersAndRejectsFriendlyBump)
     }
     queue.process();
     EXPECT_EQ(calls, 1);
+}
+
+namespace {
+
+flecs::entity makeActor(flecs::world& world, const char* name, const char* race, map_location at, int hp, int sight)
+{
+    return world.entity()
+        .set<location>({ at, {} })
+        .set<harmable>({ hp, hp })
+        .set<perceptive>({ sight, sight + 2, 3 })
+        .set<inventory>({})
+        .set<stats>({ name, 20.0f, 10, 10, 10, 10, 10, 10, 0, 1.0f, race });
+}
+
+ability meleeAttack()
+{
+    ability strike;
+    strike.name = "Attack";
+    strike.damage = "5";
+    strike.dmg_type = damage_type::physical;
+    return strike;
+}
+
+void runFrames(flecs::world& world, int frames)
+{
+    for (int frame = 0; frame < frames; ++frame)
+        world.progress();
+}
+
+}
+
+TEST(Turns, FullTurnResolvesCombatThenWakesAndMovesTheAi)
+{
+    dungeon_map map;
+    map.generateArena(10, 10);
+    flecs::world world;
+    const auto strike = meleeAttack();
+
+    auto player = makeActor(world, "Hero", "Human", { 3, 3 }, 50, 2).add<player_controlled>();
+    auto adjacent = makeActor(world, "GoblinA", "Goblin", { 4, 3 }, 5, 3).add<ai_controlled>();
+    auto chaser = makeActor(world, "GoblinB", "Goblin", { 6, 3 }, 10, 3).add<ai_controlled>();
+    auto faraway = makeActor(world, "GoblinC", "Goblin", { 9, 9 }, 10, 3).add<ai_controlled>();
+    const std::vector<flecs::entity> entities{ player, adjacent, chaser, faraway };
+
+    std::vector<std::string> log;
+    std::vector<std::string> died;
+    int playerActed = 0;
+    turn_hooks hooks;
+    hooks.log = [&](const std::string& message) { log.push_back(message); };
+    hooks.died = [&](flecs::entity entity) { died.push_back(entity.get<stats>().name); };
+    hooks.playerActed = [&] { ++playerActed; };
+    registerTurnSystems(world, map, player, strike, entities, hooks);
+
+    size_t turns = 0;
+    ASSERT_EQ(takePlayerTurn(map, player, { player_action::type::move, { 1, 0 } }, strike, entities, turns),
+        action_result::spent_turn);
+    runFrames(world, 3);
+
+    // Combat resolves first, so the struck goblin dies before it can act.
+    EXPECT_FALSE(adjacent.is_alive());
+    EXPECT_EQ(died, std::vector<std::string>{ "GoblinA" });
+    EXPECT_NE(std::find(log.begin(), log.end(), "Hero hits on GoblinA for 5 damage."), log.end());
+    EXPECT_NE(std::find(log.begin(), log.end(), "GoblinA is killed."), log.end());
+
+    // The player's action is consumed once and visibility follows the player.
+    EXPECT_EQ(playerActed, 1);
+    EXPECT_FALSE(player.has<action_intent>());
+    EXPECT_TRUE(map.isVisible({ 3, 3 }));
+
+    // A goblin in sight steps towards the player; one out of sight stays put.
+    ASSERT_EQ(chaser.get<location>().move_queue.size(), 1u);
+    EXPECT_EQ(chaser.get<location>().move_queue.back(), (map_location{ 5, 3 }));
+    EXPECT_FALSE(chaser.has<action_intent>());
+    EXPECT_TRUE(faraway.get<location>().move_queue.empty());
+    EXPECT_FALSE(player.has<combat_intent>());
+}
+
+TEST(Turns, AiStaysPutWhenBlockedOrThePlayerIsDown)
+{
+    dungeon_map map;
+    map.generateArena(10, 10);
+    auto& tiles = const_cast<std::vector<int>&>(map.getMapData());
+    tiles[5 + 3 * map.getWidth()] = static_cast<int>(tile_type::wall);
+    flecs::world world;
+    const auto strike = meleeAttack();
+
+    auto player = makeActor(world, "Hero", "Human", { 3, 3 }, 50, 2).add<player_controlled>();
+    auto blocked = makeActor(world, "GoblinB", "Goblin", { 6, 3 }, 10, 3).add<ai_controlled>();
+    const std::vector<flecs::entity> entities{ player, blocked };
+    int playerActed = 0;
+    turn_hooks hooks;
+    hooks.playerActed = [&] { ++playerActed; };
+    registerTurnSystems(world, map, player, strike, entities, hooks);
+
+    // No progress: the only step towards the player is a wall, so the goblin doesn't move.
+    player.add<action_intent>();
+    runFrames(world, 3);
+    EXPECT_EQ(playerActed, 1);
+    EXPECT_TRUE(blocked.get<location>().move_queue.empty());
+    EXPECT_FALSE(blocked.has<direction_intent>());
+    EXPECT_FALSE(blocked.has<action_intent>());
+
+    // Stop condition: a downed player doesn't wake the AI.
+    tiles[5 + 3 * map.getWidth()] = static_cast<int>(tile_type::floor);
+    player.set<harmable>({ 0, 50 }).add<action_intent>();
+    runFrames(world, 3);
+    EXPECT_EQ(playerActed, 2);
+    EXPECT_FALSE(blocked.has<action_intent>());
+    EXPECT_TRUE(blocked.get<location>().move_queue.empty());
+}
+
+TEST(Prefabs, LoadsMobTagsAndSpawnsIndependentInstances)
+{
+    const auto data = nlohmann::json::parse(R"({
+        "items": { "Club": { "type": "weapon" } },
+        "mobs": {
+            "Goblin": { "tags": {
+                "harmable": "2d1+1",
+                "mana": 4,
+                "stats": { "strength": 12, "race": "Goblin" },
+                "perceptive": { "sight_range": 4 },
+                "inventory": [ { "item": "Club", "equipped": true } ],
+                "friendly": [ "Goblin" ],
+                "lootable": { "type": "silver", "quantity": 3, "experience": "5" }
+            } }
+        }
+    })");
+    items catalog;
+    catalog.load(data);
+    flecs::world world;
+    const auto prefabs = loadMobPrefabs(world, data["mobs"], catalog);
+
+    auto goblin = spawnFromPrefab(world, prefabs, "Goblin");
+    EXPECT_EQ(goblin.get<harmable>().cur_hp, 3);
+    EXPECT_EQ(goblin.get<mana>().max_mana, 4);
+    EXPECT_EQ(goblin.get<stats>().str, 12);
+    EXPECT_EQ(goblin.get<stats>().race, "Goblin");
+    EXPECT_EQ(goblin.get<perceptive>().sight_radius, 4);
+    EXPECT_TRUE(goblin.has<ai_controlled>());
+    ASSERT_EQ(goblin.get<inventory>().item_list.size(), 1u);
+    EXPECT_TRUE(goblin.get<inventory>().item_list.front().equipped);
+    EXPECT_EQ(goblin.get<lootable>().amount, 30u);
+    EXPECT_EQ(goblin.get<lootable>().experience, 5u);
+    EXPECT_EQ(goblin.get<allegiance>().reactions.at("Goblin"), allegiance::reaction::friendly);
+
+    // Damage to one instance must not leak into the prefab or other instances.
+    auto second = spawnFromPrefab(world, prefabs, "Goblin");
+    goblin.get_mut<harmable>().cur_hp = 1;
+    EXPECT_EQ(second.get<harmable>().cur_hp, 3);
+
+    EXPECT_THROW(spawnFromPrefab(world, prefabs, "Dragon"), std::runtime_error);
 }
