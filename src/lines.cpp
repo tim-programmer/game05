@@ -184,7 +184,7 @@ glm::vec2 lines::edgeBorder() const
 image lines::assembleMap(const image& sheet, int tile_w, int tile_h, const std::vector<std::string>& layout) const
 {
     // A sheet made with other settings would put tiles at other positions.
-    if (sheet.getWidth() < sheet_columns * tile_w || sheet.getHeight() < sheetRows() * tile_h)
+    if (sheet.getWidth() != sheet_columns * tile_w || sheet.getHeight() != sheetRows() * tile_h)
         return {};
     const int rows = static_cast<int>(layout.size());
     const int columns = rows ? static_cast<int>(layout[0].size()) : 0;
@@ -245,7 +245,7 @@ void lines::drawFloor(image& img, int ox, int oy, int tile_w, int tile_h, int va
         drawScuffs(img, min, max, 3);
         break;
     case 1: { // a crack
-        std::vector<glm::vec2> crack { min + (max - min) * glm::vec2(unit(), unit()) };
+        std::vector<glm::vec2> crack { min + (max - min) * unit2() };
         for (int step = 0; step < 4; ++step) {
             const float angle = unit() * 2.0f * std::numbers::pi_v<float>;
             crack.push_back(glm::clamp(crack.back() + 6.0f * glm::vec2(std::cos(angle), std::sin(angle)), min, max));
@@ -258,12 +258,12 @@ void lines::drawFloor(image& img, int ox, int oy, int tile_w, int tile_h, int va
             const glm::vec2 room = (max - min) * 0.5f;
             const float radius = std::min(1.5f + unit() * 1.5f, std::min(room.x / 1.3f, room.y));
             const glm::vec2 extent { radius * 1.3f, radius };
-            drawEllipse(img, glm::mix(min + extent, max - extent, glm::vec2(unit(), unit())), extent, 0.4f);
+            drawEllipse(img, glm::mix(min + extent, max - extent, unit2()), extent, 0.4f);
         }
         break;
     default: // specks
         for (int speck = 0; speck < 10; ++speck)
-            stamp(img, min + (max - min) * glm::vec2(unit(), unit()), 0.5f + unit() * 0.6f, 0.45f);
+            stamp(img, min + (max - min) * unit2(), 0.5f + unit() * 0.6f, 0.45f);
         break;
     }
 }
@@ -382,7 +382,8 @@ void lines::drawProp(image& img, int ox, int oy, int tile_w, int tile_h, prop fe
         break;
     case prop::rubble:
         for (int stone = 0; stone < 5; ++stone) {
-            const glm::vec2 center = at(0.25f + 0.5f * unit(), 0.25f + 0.5f * unit());
+            const glm::vec2 spot = unit2();
+            const glm::vec2 center = at(0.25f + 0.5f * spot.x, 0.25f + 0.5f * spot.y);
             const float radius = size.x * (0.04f + 0.05f * unit());
             std::vector<glm::vec2> outline;
             for (int point = 0; point < 5; ++point) {
@@ -416,6 +417,13 @@ float lines::unit()
     return static_cast<float>(m_rng() >> 8) * (1.0f / 16777216.0f);
 }
 
+glm::vec2 lines::unit2()
+{
+    const float x = unit();
+    const float y = unit();
+    return { x, y };
+}
+
 std::vector<float> lines::lattice(size_t count)
 {
     std::vector<float> heights(count);
@@ -429,7 +437,7 @@ void lines::drawScuffs(image& img, glm::vec2 min, glm::vec2 max, int count)
     if (max.x <= min.x || max.y <= min.y)
         return;
     for (int mark = 0; mark < count; ++mark) {
-        const glm::vec2 start = min + (max - min) * glm::vec2(unit(), unit());
+        const glm::vec2 start = min + (max - min) * unit2();
         const float angle = unit() * 2.0f * std::numbers::pi_v<float>;
         const float length = 3.0f + unit() * 6.0f;
         const glm::vec2 end = glm::clamp(start + length * glm::vec2(std::cos(angle), std::sin(angle)), min, max);

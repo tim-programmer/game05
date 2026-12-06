@@ -165,11 +165,20 @@ TEST(TileSheet, OutlinesLineUpAcrossTileSeams)
 
 TEST(TileSheet, FloorsAndPropsKeepInkOffTheirEdges)
 {
-    for (int size : { 8, 16, 32, 64 }) {
-        for (float thickness : { 2.5f, 6.0f }) {
-            SCOPED_TRACE(::testing::Message() << "size " << size << ", thickness " << thickness);
+    struct style {
+        float thickness;
+        float amplitude;
+        float pressure;
+    };
+    // Defaults, thick lines, and the editor's heaviest wobble and pressure.
+    const style styles[] = { { 2.5f, 1.5f, 0.25f }, { 6.0f, 1.5f, 0.25f }, { 8.0f, 6.0f, 0.6f } };
+    for (int size : { 8, 16, 32, 64, 128 }) {
+        for (const auto& look : styles) {
+            for (uint32_t seed : { 9u, 10u }) {
+            SCOPED_TRACE(::testing::Message() << "size " << size << ", thickness " << look.thickness << ", seed " << seed);
             lines gen;
-            gen.setSeed(9).setBorder(size / 8, size / 8).setThickness(thickness).setColorA({ 1.0f, 1.0f, 1.0f, 1.0f });
+            gen.setSeed(seed).setBorder(size / 8, size / 8).setThickness(look.thickness).setAmplitude(look.amplitude)
+                .setPressure(look.pressure).setColorA({ 1.0f, 1.0f, 1.0f, 1.0f });
             if (!gen.fitsTile(size, size))
                 continue;
             image sheet;
@@ -190,6 +199,7 @@ TEST(TileSheet, FloorsAndPropsKeepInkOffTheirEdges)
                     ASSERT_EQ(sheet.getPixel(ox, oy + step), paper) << "tile " << index << " left";
                     ASSERT_EQ(sheet.getPixel(ox + size - 1, oy + step), paper) << "tile " << index << " right";
                 }
+            }
             }
         }
     }
