@@ -108,7 +108,7 @@ target_link_libraries(rl PUBLIC flecs::flecs_static spdlog cpptrace::cpptrace)
 game05_target_defaults(rl)
 
 # The scribble tile generator; it needs only glm, so it builds and is tested without the desktop parts.
-add_library(tilegen STATIC src/lines.cpp)
+add_library(tilegen STATIC src/ink.cpp src/lines.cpp)
 target_include_directories(tilegen PUBLIC src)
 target_link_libraries(tilegen PUBLIC glm::glm)
 game05_target_defaults(tilegen)
