@@ -93,31 +93,13 @@ namespace core {
         return size;
     }
 
-    void application::postMessage(const app_message& msg) 
+    void application::postMessage(const app_message& msg)
     {
-        std::lock_guard lock{ m_message_queue_mutex };
         m_message_queue.emplace_back(msg);
-    }
-
-    bool application::pollMessage(const std::string& layer, app_message& msg)
-    {
-        std::lock_guard lock{ m_message_queue_mutex };
-        // if(!m_message_queue.empty()) {
-        //     spdlog::debug("application::pollMessage({}): {} messages in queue", layer, m_message_queue.size());
-        // }
-        for(auto it = m_message_queue.begin(); it != m_message_queue.end(); ++it) {
-            if(it->m_layer == layer) {
-                msg = *it;
-                m_message_queue.erase(it);
-                return true;
-            }
-        }
-        return false;
     }
 
     std::vector<app_message> application::takeMessages(const std::string& layer)
     {
-        std::lock_guard lock{ m_message_queue_mutex };
         const auto first = std::stable_partition(m_message_queue.begin(), m_message_queue.end(),
             [&](const app_message& message) { return message.m_layer != layer; });
         std::vector<app_message> messages(std::make_move_iterator(first), std::make_move_iterator(m_message_queue.end()));
@@ -160,14 +142,6 @@ namespace core {
                     resize = true;
                 } else if(e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(m_main_window.getWindow())) {
                     stop();
-                } else if(e.type == SDL_EVENT_KEY_UP) {
-                    if(e.key.scancode == SDL_SCANCODE_R) {
-                    } else if (e.key.scancode == SDL_SCANCODE_C) {
-                        static bool cull{ false };
-                        cull = !cull;
-                        m_graphics.enableCulling(cull);
-                        spdlog::info("Culling was {}.", cull ? "enabled" : "disabled");
-                    }
                 }
 
                 evt.setEvent(&e);

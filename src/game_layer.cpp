@@ -412,7 +412,7 @@ void game_layer::startRun()
     // Gameplay reports to the HUD and sprites through these hooks.
     rl::turn_hooks hooks;
     hooks.log = [this](const std::string& message) {
-        core::application::get().postMessage({ "ui_layer", message });
+        postToUi(message);
         m_ui_update = true;
     };
     hooks.hurt = [](flecs::entity entity) {
@@ -432,10 +432,10 @@ void game_layer::startRun()
         if (entity != m_player)
             return;
         const auto* wallet = entity.try_get<purse>();
-        core::application::get().postMessage({ "ui_layer", GameOver {
+        postToUi(GameOver {
             .turns = m_turn_count,
             .experience = entity.get<stats>().experience,
-            .copper = wallet ? wallet->copper : 0 } });
+            .copper = wallet ? wallet->copper : 0 });
     };
     hooks.playerActed = [this] {
         m_mr->markDirty();
@@ -505,9 +505,9 @@ void game_layer::startRun()
     m_world.system("UpdateUI").kind(flecs::PostUpdate).run([this](flecs::iter&) {
         if(this->m_ui_update && this->m_player.is_alive()) {
             const auto* wallet = m_player.try_get<purse>();
-            core::application::get().postMessage({ "ui_layer", HudSnapshot {
+            postToUi(HudSnapshot {
                 m_player.get<stats>(), m_player.get<harmable>(), m_player.get<mana>(), m_player.get<stamina>(),
-                wallet ? wallet->copper : 0 } });
+                wallet ? wallet->copper : 0 });
         }
         this->m_ui_update = false;
     });
@@ -531,7 +531,7 @@ void game_layer::restart()
     m_map1->generateArena(50, 50);
     startRun();
     m_ui_update = true;
-    core::application::get().postMessage({ "ui_layer", std::string("A new run begins.") });
+    postToUi(std::string("A new run begins."));
 }
 
 game_layer::~game_layer()
@@ -637,11 +637,11 @@ void game_layer::useAbility(const std::string& name)
     }
     // Melee abilities would land on the player's own tile; they're used by moving into an enemy.
     if (ab->range <= 1 && ab->dmg_type != rl::damage_type::healing) {
-        app.postMessage({ "ui_layer", fmt::format("Use {} by moving into an enemy.", ab->name) });
+        postToUi(fmt::format("Use {} by moving into an enemy.", ab->name));
         return;
     }
     if (!rl::canPayAbilityCost(m_player, *ab)) {
-        app.postMessage({ "ui_layer", fmt::format("Not enough resources to use {}.", ab->name) });
+        postToUi(fmt::format("Not enough resources to use {}.", ab->name));
         return;
     }
 
@@ -748,13 +748,16 @@ bool game_layer::onEvent(const core::event& evt, bool swallowed)
 
 void game_layer::onUpdate(double delta)
 {
-    for (auto& message : core::application::get().takeMessages("game_layer")) {
-        if (const auto* use = std::any_cast<UseAbility>(&message.m_message))
-            useAbility(use->name);
-        else if (std::any_cast<RestartRun>(&message.m_message))
-            restart();
-        else
-            spdlog::warn("game_layer: unknown message type {}", message.m_message.type().name());
+    for (auto& msg : core::application::get().takeMessages("game_layer")) {
+        const auto* message = std::any_cast<game_message>(&msg.m_message);
+        if (!message) {
+            spdlog::warn("game_layer: message of type {} is not a game_message", msg.m_message.type().name());
+            continue;
+        }
+        std::visit(overloaded {
+            [&](const UseAbility& use) { useAbility(use.name); },
+            [&](const RestartRun&) { restart(); },
+        }, *message);
     }
 
     // Process any signals generated.
@@ -766,10 +769,9 @@ void game_layer::onUpdate(double delta)
         const auto result = rl::takePlayerTurn(*m_map1, m_player, action, *m_abilities.getAbility("Attack"),
             m_entities, m_turn_count);
         if (result == rl::action_result::insufficient_resources) {
-            core::application::get().postMessage({ "ui_layer",
-                fmt::format("Not enough resources to use {}.", action.spell->name) });
+            postToUi(fmt::format("Not enough resources to use {}.", action.spell->name));
         } else if (result == rl::action_result::spent_turn && action.kind == rl::player_action::type::wait) {
-            core::application::get().postMessage({ "ui_layer", fmt::format("{} waits this turn.", m_player.get<stats>().name) });
+            postToUi(fmt::format("{} waits this turn.", m_player.get<stats>().name));
         }
     }
 

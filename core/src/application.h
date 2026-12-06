@@ -5,7 +5,6 @@
 #include <string>
 #include <concepts>
 #include <memory>
-#include <mutex>
 #include <type_traits>
 #include <vector>
 
@@ -80,8 +79,9 @@ namespace core {
         tr::window_object& getWindow() noexcept { return m_main_window; }
         tr::graphics_api& getGraphics() noexcept { return m_graphics; }
 
+        /// Queue a message for a layer. Single-threaded: call from the main loop only.
         void postMessage(const app_message& msg);
-        bool pollMessage(const std::string& layer, app_message& msg);
+        /// Remove and return every queued message for a layer, oldest first.
         std::vector<app_message> takeMessages(const std::string& layer);
 
     private:
@@ -93,7 +93,6 @@ namespace core {
         tr::window_object m_main_window;
         tr::graphics_api m_graphics;
         std::deque<app_message> m_message_queue;
-        std::mutex m_message_queue_mutex;
         static inline application* m_instance{ nullptr };
     };
 
