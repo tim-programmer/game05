@@ -109,7 +109,6 @@ namespace debug {
         float m_playback_speed{ 5.0 };
         /// Whether the animation plays over and over in a loop.
         bool m_looped_animation{ false };
-        std::array<int, 2> m_animation_origin{ 0, 0 };
 
         /// Set based on which tab (cluster/animations) is currently active
         bool m_animation_editor_active{ false };

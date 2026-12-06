@@ -701,7 +701,7 @@ namespace tr {
             }
         }
 
-        int getAttributeLocation(std::string_view name) const
+        int getAttributeLocation(std::string_view name) const override
         {
             const std::string key(name);
             return glGetAttribLocation(m_program, key.c_str());

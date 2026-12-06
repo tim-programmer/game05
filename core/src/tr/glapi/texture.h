@@ -232,7 +232,7 @@ namespace tr::gl {
             return true;
         }
 
-        bool create(const toml::value& cfg, size_t width, size_t height, size_t channels, void* img_data)
+        bool create(const toml::value& cfg, size_t width, size_t height, size_t channels, void* img_data) override
         {
             if(!cfg.is_table()) {
                 log_throw("Invalid texture configuration format.");

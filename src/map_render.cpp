@@ -150,7 +150,8 @@ namespace {
             }
         })";
 
-    const uint8_t wang_4x12_tile_bits[47] = {
+    // The 47 distinct blob-tile neighbour masks; milestone M7 needs this lookup.
+    [[maybe_unused]] const uint8_t wang_4x12_tile_bits[47] = {
         0b00010000, 0b00010100, 0b01010100, 0b01010000, 0b10010100, 0b01011100, 0b01110100,
         0b01010010, 0b00011100, 0b01111101, 0b01111100, 0b01110000, 0b00010001, 0b00010101, 
         0b01010101, 0b01010001, 0b00011101, 0b01111111, 0b11111101, 0b01110001, 0b00011111, 

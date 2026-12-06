@@ -457,7 +457,7 @@ namespace debug {
             }
             auto str{ fmt::format("{}", stem) };
             is_selected = ImGui::Selectable(str.c_str(), is_selected);
-            ImGui::SetItemTooltip(file.c_str());
+            ImGui::SetItemTooltip("%s", file.c_str());
             if(is_selected) {
                 m_texture_selected = index;
                 if(m_filter_text.empty()) {
