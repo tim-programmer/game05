@@ -152,6 +152,23 @@ FetchContent_Declare(lunasvg
 )
 FetchContent_MakeAvailable(lunasvg)
 
+# RmlUi's font engine needs FreeType. Build it from source so CI runners and
+# Windows need no system package. RmlUi's find_package(Freetype) leaves an
+# existing Freetype::Freetype target alone; it is an imported wrapper rather
+# than an ALIAS so RmlUi's install(EXPORT) doesn't reject it.
+foreach(feature ZLIB BZIP2 PNG HARFBUZZ BROTLI)
+    set(FT_DISABLE_${feature} ON CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_Declare(freetype
+    GIT_REPOSITORY  https://gitlab.freedesktop.org/freetype/freetype.git
+    GIT_TAG         VER-2-13-3
+    GIT_SHALLOW     TRUE
+    GIT_PROGRESS    TRUE
+)
+FetchContent_MakeAvailable(freetype)
+add_library(Freetype::Freetype INTERFACE IMPORTED)
+target_link_libraries(Freetype::Freetype INTERFACE freetype)
+
 set(RMLUI_SVG_PLUGIN ON)
 FetchContent_Declare(RmlUi
     GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
