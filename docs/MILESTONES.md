@@ -10,7 +10,7 @@ here, so nothing needs ticking twice.
   - FIXES: all P0 items, plus "Remove unused dependencies" (P3).
   - Done when: a fresh clone builds and passes CI on `main`, and a clean build is measurably faster without assimp.
 
-- [ ] **M2 – Gameplay logic is testable**
+- [x] **M2 – Gameplay logic is testable**
   - FIXES: "Split up `game_layer`" (P1).
   - Done when: a gameplay test runs a full turn (player action → combat and over-time effects → AI → movement)
     without SDL or OpenGL, and `game_layer.cpp` only handles input, rendering and glue code.
@@ -65,3 +65,14 @@ here, so nothing needs ticking twice.
 
 ### F7 – Release packaging
 - [ ] A `VERSION` set in `project(game05)`, and a packaged build per platform.
+
+### F8 – NVRHI rendering backend
+- [ ] Decide what problem it solves first. A 2D tile game runs fine on GL 3.3, so the case would be
+      D3D12/Vulkan support, modern debugging tools, or learning.
+- [ ] Hide the remaining direct GL calls behind `tr` (`graphics_api` already has an `api` enum for
+      opengl/vulkan/dx12).
+- [ ] Have SDL create a Vulkan or D3D surface instead of a GL context, and bring up an NVRHI device.
+- [ ] Compile shaders to SPIR-V/DXIL (for example with ShaderMake) instead of loading GLSL at runtime.
+- [ ] Port the map, sprite and particle renderers, and add an NVRHI render interface for RmlUi and a backend
+      for ImGui.
+  - **Note:** M1 removed RmlUi's Vulkan renderer from the build. A Vulkan path could reuse it as a reference.

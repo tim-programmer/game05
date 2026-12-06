@@ -111,8 +111,10 @@ prefab_map loadMobPrefabs(flecs::world& world, const nlohmann::json& mobs, const
 
         if (tags.contains("lootable")) {
             const auto& loot = tags["lootable"];
+            // Roll experience before quantity, as the original loader did.
+            const auto experience = static_cast<uint32_t>(diceValue(loot["experience"]));
             const auto coins = static_cast<uint64_t>(diceValue(loot["quantity"])) * coinMultiplier(loot["type"]);
-            prefab.set<lootable>({ coins, static_cast<uint32_t>(diceValue(loot["experience"])) });
+            prefab.set<lootable>({ coins, experience });
         }
 
         prefabs.emplace(name, prefab);
