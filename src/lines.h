@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <random>
 #include <string>
@@ -82,6 +83,13 @@ public:
     int floorTile(int variant = 0) const;
     int propTile(prop) const;
 
+    /// Whether tiles this size can hold the current line weight: a wall needs its ink reach on both
+    /// sides plus some interior. Smaller tiles still generate, but outlines may break at seams.
+    bool fitsTile(int tile_w, int tile_h) const
+    {
+        return std::min(tile_w, tile_h) >= 2 * static_cast<int>(std::ceil(inkReach())) + 2;
+    }
+
     /// Generate the sheet. The same settings and seed always produce the same sheet.
     void genTiles(image& img, int tile_w, int tile_h);
 
@@ -107,11 +115,19 @@ private:
     /// One wobbly stroke. It is straight with normal weight near both ends, so strokes meet exactly.
     void drawLine(image& img, glm::vec2 from, glm::vec2 to, float strength = 1.0f);
     void stamp(image& img, glm::vec2 center, float radius, float strength);
+    /// How far ink can spread from a stroke's centre line: half the widest pen stroke, the wobble, the
+    /// 0.6px soft edge, and half a pixel so the edge pixel's centre stays clear.
+    float inkReach() const { return m_thickness * 0.5f * (1.0f + m_pressure) + m_amplitude + 1.5f; }
+    /// The border actually drawn: at least inkReach(), so wall outlines never touch the tile edge.
+    glm::vec2 edgeBorder() const;
     /// Smooth 1D value noise for one stroke: `count` random heights in [-1, 1].
     std::vector<float> lattice(size_t count);
-    /// A float in [0, 1) built from the raw mt19937 output, so a seed gives the same sheet with
-    /// any standard library (std::uniform_real_distribution's algorithm isn't specified).
+    /// A float in [0, 1) built from the raw mt19937 output, so a seed gives the same random numbers
+    /// with any standard library (std::uniform_real_distribution's algorithm isn't specified).
+    /// Sheets can still differ slightly between compilers through floating-point rounding.
     float unit();
+    /// Two draws in a fixed order (function arguments are evaluated in an unspecified order).
+    glm::vec2 unit2();
 
     float m_thickness { 2.5f };
     float m_amplitude { 1.5f };
