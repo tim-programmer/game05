@@ -25,7 +25,6 @@ std::unique_ptr<tr::particles::particle_system> CreateSpellParticleSystem(
         .setEmitterLifeTime(0.0f);
     
     emitter->setParticleInitialSpeed(1.0f)
-        .setParticleInitialSpeed(1.0f)
         .setParticleSize(glm::vec2(0.05f, 0.05f))
         .setParticleLifeTime(0.75f)
         .setParticleDirection(glm::vec3(1.0f, 0.0f, 0.0f))

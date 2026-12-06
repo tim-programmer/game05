@@ -61,7 +61,7 @@ namespace renderer {
                 }
                 
                 drawable.frame_duration = anim.value("frame_duration", 1.0f);
-                spdlog::warn("frame duration for animation '{}' is {}", name, drawable.frame_duration);
+                spdlog::debug("frame duration for animation '{}' is {}", name, drawable.frame_duration);
                 if(anim.contains("rect") && anim["rect"].is_array()) {
                     for(const auto& frame : anim["rect"]) {
                         const float x = frame[0].get<float>();
@@ -118,22 +118,21 @@ namespace renderer {
             log_throw("Sprite instance has no associated sprite info to set animation on.");
         }
         auto anim = m_info->m_animations.find(name);
-        if(anim != m_info->m_animations.end()) {
+        if (anim != m_info->m_animations.end()) {
             m_current_animation_it = anim;
             m_current_frame = 0;
-            m_time_acc = 0.0f;
+            m_anim_start_time = m_info->m_shared_time_acc;
             m_playing = true;
         }
     }
 
     void sprite_instance::resetAnimation()
     {
-        if(m_info == nullptr) {
+        if (m_info == nullptr)
             log_throw("Sprite instance has no associated sprite info to reset animation on.");
-        }
         m_current_animation_it = m_info->m_animations.cbegin();
         m_current_frame = 0;
-        m_time_acc = 0.0f;
+        m_anim_start_time = m_info->m_shared_time_acc;
         m_playing = false;
     }
 
@@ -147,18 +146,22 @@ namespace renderer {
             return;
         }
         
-        // Calculate current frame from shared time accumulator for perfect sync
+        // Advance each instance against the shared clock, but relative to when its
+        // own animation was started. Instances started together stay in lockstep,
+        // while late-started animations play from their own beginning.
         auto duration = m_current_animation_it->second.frame_duration;
         const auto& texcoords = m_current_animation_it->second.texcoords;
+        if (texcoords.empty())
+            return;
         
         if(duration > 0.0f) {
-            // Calculate which frame we should be on based on shared time
-            std::size_t calculated_frame = static_cast<std::size_t>(m_info->m_shared_time_acc / duration) % texcoords.size();
+            const float elapsed = m_info->m_shared_time_acc - m_anim_start_time;
+            std::size_t calculated_frame = static_cast<std::size_t>(elapsed / duration) % texcoords.size();
             
             // For non-looping animations, check if we've finished
             if(m_current_animation_it->second.m_loop == false) {
                 float total_duration = duration * texcoords.size();
-                if(m_info->m_shared_time_acc >= total_duration) {
+                if(elapsed >= total_duration) {
                     m_playing = false;
                     m_current_frame = texcoords.size() - 1; // Stay on last frame
                     // Emit signal that animation finished
@@ -264,7 +267,7 @@ namespace renderer {
     }
 
     /// @brief Build the vertex data for the animated sprites.
-    void sprite_info::build_verticies()
+    void sprite_info::build_vertices()
     {
         // Build vertex data for each sprite
         std::vector<vertex_data> vertices;
@@ -314,7 +317,7 @@ namespace renderer {
     void sprite_info::onUpdate(float delta)
     {
         if(m_data_dirty) {
-            build_verticies();
+            build_vertices();
             m_data_dirty = false;
         }
         
@@ -329,7 +332,8 @@ namespace renderer {
 
     sprite_instance* sprite_info::createInstance()
     {
-        m_data_dirty = true;
+        // Instance data is drawn via uniforms, not the vertex buffer, so no
+        // vertex rebuild is required when an instance is created.
         m_instances.emplace_back(std::make_unique<sprite_instance>(*this));
         return m_instances.back().get();
     }
@@ -354,17 +358,8 @@ namespace renderer {
 
     void animated_sprites::onUpdate(float delta)
     {
-        for(auto& [_, info] : m_sprites) {
+        for (auto& [_, info] : m_sprites)
             info->onUpdate(delta);
-        }
-
-        if(m_update_matrix) {
-            // Update combined matrix in shader
-            m_update_matrix = false;
-            m_shader->apply();
-            m_shader->setUniform(m_shader->getUniformId("uProjection"), m_projection, sizeof(glm::mat4));
-            m_shader->setUniform(m_shader->getUniformId("uView"), m_view, sizeof(glm::mat4));
-        }
     }
 
     sprite_instance* animated_sprites::createSpriteInstance(std::string_view name)
@@ -378,7 +373,7 @@ namespace renderer {
 
     void sprite_instance::onRender() const
     {
-        m_info->m_vto.draw(1, 4, m_info->m_vto_offset + m_current_animation_it->second.start_vertex_index + m_current_frame * 4);
+        m_info->m_vto.draw(0, 4, m_info->m_vto_offset + m_current_animation_it->second.start_vertex_index + m_current_frame * 4);
     }
 
     void sprite_info::onRender(tr::shader_ptr m_shader) const
@@ -390,7 +385,9 @@ namespace renderer {
         m_vto.bind();
         m_texture->bind();
         m_shader->setUniform(m_texture_id, m_texture);
-        for(auto& instance : m_instances) {
+        for (const auto& instance : m_instances) {
+            if (!instance->m_visible)
+                continue;
             m_shader->setUniform(m_pos_offset_id, instance->getPosition(), sizeof(glm::vec2));
             glm::vec4 color_f = glm::vec4(instance->getColor()) / 255.0f;
             m_shader->setUniform(m_color_id, color_f, sizeof(glm::vec4));
@@ -402,9 +399,13 @@ namespace renderer {
     void animated_sprites::onRender() const
     {
         m_shader->apply();
-        for(auto& [_, info] : m_sprites) {
-            info->onRender(m_shader);
+        if (m_update_matrix) {
+            m_update_matrix = false;
+            m_shader->setUniform(m_shader->getUniformId("uProjection"), m_projection, sizeof(glm::mat4));
+            m_shader->setUniform(m_shader->getUniformId("uView"), m_view, sizeof(glm::mat4));
         }
+        for (auto& [_, info] : m_sprites)
+            info->onRender(m_shader);
     }
 
 }

@@ -69,9 +69,10 @@ namespace rl {
                 if(value.contains("area_of_effect") && value["area_of_effect"].is_number_integer()) {
                     ab.area_of_effect = value["area_of_effect"].get<int>();
                 }
-                if(value.contains("level_requirement") && value["level_requirement"].is_number_integer()) {
+                if (value.contains("level_requirement") && value["level_requirement"].is_number_integer())
                     ab.level_requirement = value["level_requirement"].get<int>();
-                }
+                else if (value.contains("level_required") && value["level_required"].is_number_integer())
+                    ab.level_requirement = value["level_required"].get<int>();
                 if(value.contains("damage")) {
                     if(value["damage"].is_string()) {
                         ab.damage = value["damage"].get<std::string>();
@@ -85,7 +86,9 @@ namespace rl {
                 }
                 if(value.contains("cost_type") && value["cost_type"].is_string()) {
                     std::string ct = value["cost_type"].get<std::string>();
-                    if(ct == "mana") {
+                    if(ct == "none") {
+                        ab.cst_type = cost_type::none;
+                    } else if(ct == "mana") {
                         ab.cst_type = cost_type::mana;
                     } else if(ct == "stamina") {
                         ab.cst_type = cost_type::stamina;

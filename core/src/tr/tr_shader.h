@@ -48,6 +48,8 @@ public:
     void setColorTarget(const color_target_ptr& ct);
     
     std::any getUniformId(std::string_view name);
+    std::any getTextureUniform();
+    void setTextureUniformName(std::string_view name);
     int getAttributeLocation(std::string_view name) const { return m_pimpl->getAttributeLocation(name); }
     void setUniform(std::any id, const std::any& uniform, size_t length);
     void setUniform(std::any id, const texture_object_ptr& tex);
@@ -62,6 +64,7 @@ private:
     impl_ptr m_pimpl{ };
     std::string m_name{ };
     color_target_ptr m_color_target;
+    std::any m_texture_uniform_id;  // Cached texture uniform ID
 };
 
 }

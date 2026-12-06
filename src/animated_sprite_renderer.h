@@ -51,9 +51,10 @@ namespace renderer {
         explicit sprite_info(std::size_t ox, std::size_t oy, const glm::vec2& scale, const glm::vec2& advance, tr::texture_object_ptr texture, const nlohmann::json& j);
         ~sprite_info() = default;
 
-        void addAnimation(const std::string& name, const sprite_drawable& drawable) { 
+        void addAnimation(const std::string& name, const sprite_drawable& drawable)
+        {
             m_animations[name] = drawable;
-            // XXX Need to invalidate any iterators to animations here.
+            m_data_dirty = true;
         }
 
         glm::vec2 getAdvance() const { return m_advance * m_scale; }
@@ -67,7 +68,7 @@ namespace renderer {
         friend class animated_sprites;
 
         void build_vto();
-        void build_verticies();
+        void build_vertices();
 
         // Internal data and methods for sprite info
         /// @brief Vertex object for rendering the sprites.
@@ -111,6 +112,7 @@ namespace renderer {
         const glm::vec2& getPosition() const { return m_position; }
         void setColor(const glm::u8vec4& color) { m_color = color; m_instance_updated = true; }
         const glm::u8vec4& getColor() const { return m_color; }
+        void setVisible(bool visible) { m_visible = visible; }
         void setAnimation(const std::string& name);
         void resetAnimation();
         void onRender() const;
@@ -131,12 +133,13 @@ namespace renderer {
         std::map<std::string, sprite_info::sprite_drawable>::const_iterator m_current_animation_it;
         /// @brief Flag to indicate if instance data needs updating.
         bool m_instance_updated{ false };
+        bool m_visible{ true };
         /// @brief Current frame in the animation.
         std::size_t m_current_frame{ 0 };
         /// @brief Whether the animation is playing.
         bool m_playing{ false };
-        /// @brief Time accumulator for frame switching.
-        float m_time_acc{ 0.0f };
+        /// @brief Shared-clock time at which the current animation was started.
+        float m_anim_start_time{ 0.0f };
     };
 
     class animated_sprites
@@ -147,6 +150,7 @@ namespace renderer {
 
         /// @brief Create a new sprite based on the provided JSON configuration.
         void createSprite(std::string_view name, const nlohmann::json& j);
+        bool hasSprite(std::string_view name) const { return m_sprites.contains(std::string(name)); }
         /// @brief Create an instance of a sprite given a sprite index.
         // @param name Name of the sprite to create an instance of.
         /// @return A non-owning pointer to the created sprite instance.
@@ -157,8 +161,20 @@ namespace renderer {
         /// @brief Render all animated sprites.
         void onRender() const;
 
-        void setProjection(const glm::mat4& proj) { m_projection = proj; m_update_matrix = true; }
-        void setView(const glm::mat4& view) { m_view = view; m_update_matrix = true; }
+        void setProjection(const glm::mat4& proj)
+        {
+            if (m_projection != proj) {
+                m_projection = proj;
+                m_update_matrix = true;
+            }
+        }
+        void setView(const glm::mat4& view)
+        {
+            if (m_view != view) {
+                m_view = view;
+                m_update_matrix = true;
+            }
+        }
     private:
         /// @brief Map of sprite information by name.
         std::map<std::string, std::unique_ptr<sprite_info>> m_sprites;
@@ -169,7 +185,7 @@ namespace renderer {
         /// @brief Shader program for rendering animated sprites.
         tr::shader_ptr m_shader;
         /// @brief Flag to indicate if the combined matrix needs updating.
-        bool m_update_matrix{ true };
+        mutable bool m_update_matrix{ true };
     };
 
 }

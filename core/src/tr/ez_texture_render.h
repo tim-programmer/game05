@@ -53,7 +53,7 @@ namespace tr {
                 shader_list.emplace_back(fs);
                 m_shader = graphics_engine.createShader("ez_texture_shader", shader_list);
             } 
-            m_tex_uniform_id = m_shader->getUniformId("texture1");
+            m_tex_uniform_id = m_shader->getUniformId("uTexture");
         }
 
         ~ez_texture_renderer() = default;
@@ -76,7 +76,7 @@ namespace tr {
         static inline tr::shader_ptr m_shader;
         std::any m_tex_uniform_id;
         inline static const std::string vert_shader{ "#version 330 core\nlayout (location = 0) in vec3 a_pos;\nlayout (location = 1) in vec2 a_tex_coord;\nout vec2 TexCoord;\nvoid main(){gl_Position = vec4(a_pos, 1.0);\nTexCoord = a_tex_coord;}" };
-        inline static const std::string frag_shader{ "#version 330 core\nin vec2 TexCoord;\nout vec4 FragColor;\nuniform sampler2D texture1;\nvoid main(){FragColor = texture(texture1, TexCoord);}" };
+        inline static const std::string frag_shader{ "#version 330 core\nin vec2 TexCoord;\nout vec4 FragColor;\nuniform sampler2D uTexture;\nvoid main(){FragColor = texture(uTexture, TexCoord);}" };
 
         ez_texture_renderer() = delete;
     };

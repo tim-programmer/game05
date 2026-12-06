@@ -2,5 +2,5 @@
 
 struct resolved_ability
 {
-    int damage;
+    int damage{ 0 };
 };

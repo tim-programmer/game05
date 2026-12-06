@@ -13,9 +13,7 @@ namespace tr {
         , m_width{ width }
         , m_height{ height }
         , m_vto{ std::move(vto) }
-    {   
-        unbind();
-
+    {
         tr::vertex_format_list_t vertex_fmt{
             // attribute 0 is the position
             tr::vertex_format{ "framebuffer:basic_vt:pos", 0, 3, tr::data_format::FLOAT32, offsetof(basic_vt, pos) },
@@ -43,11 +41,6 @@ namespace tr {
         m_vto.update(vertex_object::update_type::vertex, 0, vertex_data, 6, sizeof(basic_vt));
     }
 
-    void framebuffer::unbind()
-    {
-        m_pimpl->unbind();
-    }
-
     void framebuffer::apply() const 
     {
         m_pimpl->apply();
@@ -60,10 +53,11 @@ namespace tr {
 
     void framebuffer::resize(size_t width, size_t height)
     {
+        if (width == 0 || height == 0)
+            return;
         m_width = width;
         m_height = height;
         m_pimpl->resize(m_width, m_height);
-        updateVertexBuffer();
     }
 
     framebuffer::~framebuffer()
@@ -110,16 +104,33 @@ namespace tr {
         m_pimpl->enableDepthTest(en);
     }
 
+    void framebuffer::setUniformForRender(const std::string& name, std::any value, size_t length)
+    {
+        auto& uniform = m_uniforms[name];
+        uniform.value = value;
+        uniform.length = length;
+    }
+
     void framebuffer::render(shader_object& shader) const
     {
         shader.apply();
-        /// XXX remove the lookup here. i.e. cache the uniform id or make the shader more intelligent about
-        // handling texture bind points.
-        shader.setUniform("texture1", 0, sizeof(int));
+        shader.setUniform(shader.getTextureUniform(), 0, sizeof(int));
+
+        if (m_cached_shader != &shader) {
+            m_cached_shader = &shader;
+            for (auto& [_, u_value] : m_uniforms)
+                u_value.id.reset();
+        }
+
+        for (auto& [u_name, u_value] : m_uniforms) {
+            if (!u_value.id.has_value())
+                u_value.id = shader.getUniformId(u_name);
+            shader.setUniform(u_value.id, u_value.value, u_value.length);
+        }
 
         m_vto.bind();
         m_pimpl->bindTexture();
-        m_vto.draw();
+        m_vto.draw(0, 6);
     }
 
     void framebuffer::render(const shader_ptr& shader) const

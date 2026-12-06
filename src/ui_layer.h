@@ -1,9 +1,12 @@
 #pragma once 
 
+#include <memory>
+
 #include "layer.h"
-#include "ez_texture_render.h"
 
 #include <RmlUi/Core.h>
+
+class RenderInterface_GL3;
 
 #include "components/stats.h"
 #include "components/harmable.h"
@@ -55,9 +58,12 @@ public:
     void onRender() override;
     void onResize(int width, int height) override;
 private:
+    glm::vec2 m_pointer_scale{ 1.0f };
+    std::unique_ptr<RenderInterface_GL3> m_render_interface;
     Rml::Context* m_context{ nullptr };
     /// Core UI document.
     Rml::ElementDocument* m_document{ nullptr };
+    bool m_rml_initialized{ false };
 
     stats m_player_stats;
     derived_stats m_player_derived_stats;

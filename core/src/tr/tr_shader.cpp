@@ -23,8 +23,6 @@ namespace tr {
     };
     
     namespace {
-        unsigned last_active_shader_id = 0;
-
         void gl_clear_errors()
         {
             while(glGetError() != GL_NO_ERROR)
@@ -163,13 +161,15 @@ namespace tr {
 
                 GLint success = 0;
                 glGetShaderiv(index_, GL_COMPILE_STATUS, &success);
-                if(!success) {
-                    GLint log_length;
+                if (!success) {
+                    GLint log_length = 0;
                     glGetShaderiv(index_, GL_INFO_LOG_LENGTH, &log_length);
-                    std::vector<char> log;
-                    log.resize(log_length);
-                    glGetShaderInfoLog(index_, log_length, NULL, log.data());
-                    log_throw("Shader compilation of \"{}\"failed.\n{}", shader_name,  std::string{ log.begin(), log.end() });
+                    std::vector<char> log(static_cast<size_t>(std::max(log_length, 0)));
+                    if (log_length > 0)
+                        glGetShaderInfoLog(index_, log_length, NULL, log.data());
+                    glDeleteShader(index_);
+                    index_ = 0;
+                    log_throw("Shader compilation of \"{}\" failed.\n{}", shader_name, std::string{ log.begin(), log.end() });
                 }
             }
 
@@ -181,15 +181,17 @@ namespace tr {
                 index_ = glCreateShader(type);
                 glShaderBinary(1, &index_, GL_SHADER_BINARY_FORMAT_SPIR_V_ARB, shader.data(), static_cast<GLsizei>(shader.size()));
                 glSpecializeShaderARB(index_, entry_point_.c_str(), 0, nullptr, nullptr);
-                
+
                 GLint success = 0;
                 glGetShaderiv(index_, GL_COMPILE_STATUS, &success);
-                if(!success) {
-                    GLint log_length;
+                if (!success) {
+                    GLint log_length = 0;
                     glGetShaderiv(index_, GL_INFO_LOG_LENGTH, &log_length);
-                    std::vector<char> log;
-                    log.resize(log_length);
-                    glGetShaderInfoLog(index_, log_length, NULL, log.data());
+                    std::vector<char> log(static_cast<size_t>(std::max(log_length, 0)));
+                    if (log_length > 0)
+                        glGetShaderInfoLog(index_, log_length, NULL, log.data());
+                    glDeleteShader(index_);
+                    index_ = 0;
                     log_throw("Shader compilation of \"{}\" failed.\n{}", shader_name, std::string{ log.begin(), log.end() });
                 }
             }
@@ -343,13 +345,16 @@ namespace tr {
             glLinkProgram(m_program);
             GLint success = 0;
             glGetProgramiv(m_program, GL_LINK_STATUS, &success);
-            if(!success) {
-                GLint log_length;
+            if (!success) {
+                GLint log_length = 0;
                 glGetProgramiv(m_program, GL_INFO_LOG_LENGTH, &log_length);
-                std::vector<char> log;
-                log.resize(log_length);
-                glGetProgramInfoLog(m_program, log_length, NULL, log.data());
-                log_throw("Shader program linking of \"{}\" failed.\n{}", name, std::string{ log.begin(), log.end() });
+                std::string log_str;
+                if (log_length > 0) {
+                    std::vector<char> log(static_cast<size_t>(log_length));
+                    glGetProgramInfoLog(m_program, log_length, nullptr, log.data());
+                    log_str.assign(log.data());
+                }
+                log_throw("Shader program linking of \"{}\" failed.\n{}", name, log_str);
             }
 
             glValidateProgram(m_program);
@@ -390,14 +395,19 @@ namespace tr {
         void apply() const override
         {
             glUseProgram(m_program);
-            last_active_shader_id = m_program;
+        }
+
+        void ensureActive(const char* action) const
+        {
+            GLint activeProgram = 0;
+            glGetIntegerv(GL_CURRENT_PROGRAM, &activeProgram);
+            if (static_cast<unsigned>(activeProgram) != m_program)
+                log_throw("Attempt to {} on inactive shader. active: {}, expected: {}", action, activeProgram, m_program);
         }
 
         void bindTexture(const std::vector<std::string>& bindnames, texture_object_ptr texobj) const override
         {
-            if(last_active_shader_id != m_program) {
-                log_throw("Attempt to bind texture to inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
-            }
+            ensureActive("bind texture");
 
             auto any_bp = texobj->bindpoint();
             if(any_bp.has_value()) {
@@ -429,9 +439,7 @@ namespace tr {
 
         void setUniform(std::any id, const texture_object_ptr& tex) const override 
         {
-            if(last_active_shader_id != m_program) {
-                log_throw("Attempt to set uniform on inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
-            }
+            ensureActive("set uniform");
 
             gl_uniform_info info;
             if(id.type() == typeid(std::string) || id.type() == typeid(const char*)) {
@@ -465,9 +473,7 @@ namespace tr {
 
         void setUniform(std::any id, const std::any& uniform, size_t length) const override
         {
-            if(last_active_shader_id != m_program) {
-                log_throw("Attempt to set uniform on inactive shader. active: {}, expected: {}", last_active_shader_id, m_program);
-            }
+            ensureActive("set uniform");
 
             gl_uniform_info info;
             if(id.type() == typeid(std::string) || id.type() == typeid(const char*)) {
@@ -697,7 +703,8 @@ namespace tr {
 
         int getAttributeLocation(std::string_view name) const
         {
-            return glGetAttribLocation(m_program, name.data());
+            const std::string key(name);
+            return glGetAttribLocation(m_program, key.c_str());
         }
 
         struct gl_uniform_info 
@@ -708,7 +715,7 @@ namespace tr {
             GLenum type;
         };
 
-        unsigned m_program;
+        unsigned m_program{ 0 };
         std::map<std::string, gl_uniform_info> m_uniform_info;
     };
 
@@ -718,6 +725,10 @@ namespace tr {
     {
         auto shaders = m_pimpl->parse(m_name, cfg);
         m_pimpl->link(m_name, shaders);
+
+        if(cfg.contains("texture_uniform")) {
+            setTextureUniformName(cfg["texture_uniform"].get<std::string>());
+        }
     }
 
     shader_object::shader_object(impl_ptr impl, const std::string& name, const std::vector<std::map<std::string, std::string>>& shader_list)
@@ -754,6 +765,20 @@ namespace tr {
     std::any shader_object::getUniformId(std::string_view name)
     {
         return m_pimpl->getUniformId(name);
+    }
+
+    void shader_object::setTextureUniformName(std::string_view name)
+    {
+        m_texture_uniform_id = m_pimpl->getUniformId(name);
+    }
+
+    std::any shader_object::getTextureUniform()
+    {
+        // Cache the texture uniform ID on first call
+        if(!m_texture_uniform_id.has_value()) {
+            m_texture_uniform_id = m_pimpl->getUniformId("uTexture");
+        }
+        return m_texture_uniform_id;
     }
 
     void shader_object::setUniform(std::any id, const texture_object_ptr& tex)

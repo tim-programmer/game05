@@ -194,18 +194,13 @@ namespace tr::particles {
         void setMaxParticles(size_t max_particles) { m_max_particles = max_particles; }
         void clearColorStops() { m_color_stops.clear(); }
         auto getColorStops() const { return m_color_stops; }
-        void updateColorStop(size_t ndx, const glm::vec4& color, float time) {
-            if(ndx < m_color_stops.size()) {
-                m_color_stops[ndx].color = color;
-                m_color_stops[ndx].time = time;
-            }
-        }
+        void updateColorStop(size_t ndx, const glm::vec4& color, float time);
         void addColorStop(const glm::vec4& color, float time);
         void setLifeTime(float life_time) { m_life_time = life_time; }
         constexpr float getLifeTime() const { return m_life_time; }
         constexpr size_t getParticleCount() const { return m_particles.size(); }
-        void setProjection(const glm::mat4& proj) noexcept;
-        void setView(const glm::mat4& view) noexcept;
+        void setProjection(const glm::mat4& proj);
+        void setView(const glm::mat4& view);
 
         glm::vec4 getColor(float ratio) const;
 

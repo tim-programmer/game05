@@ -121,8 +121,10 @@ namespace tr::gl {
                 log_throw("Failed to create empty opengl texture.");
             }
 
-            unsigned int texture;
+            unsigned int texture = 0;
             glGenTextures(1, &texture);
+            m_id_list.emplace_back(texture);
+            m_bindpoints.emplace_back(0);
             glBindTexture(GL_TEXTURE_2D, texture);
 
             if(cfg.contains("wrap-s") && cfg["wrap-s"].is_string()) {
@@ -216,13 +218,11 @@ namespace tr::gl {
                 setSwizzle(m_swizzles[0], m_swizzles[1], m_swizzles[2], m_swizzles[3]);
             }
 
-            m_id_list.emplace_back(texture);
-            m_bindpoints.emplace_back(0);
-
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             // N.B. We might want to consider using a different internal image format based on platform.
             // GL_COMPRESSED_RGBA etrc
             glTexImage2D(GL_TEXTURE_2D, 0, m_format, static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0, m_format, GL_UNSIGNED_BYTE, img_data);
+            m_force_update = false;
 
             if(cfg.value("generate_mipmaps", false)) {
                 glGenerateMipmap(GL_TEXTURE_2D);
@@ -244,8 +244,10 @@ namespace tr::gl {
                 log_throw("Failed to create empty opengl texture.");
             }
 
-            unsigned int texture;
+            unsigned int texture = 0;
             glGenTextures(1, &texture);
+            m_id_list.emplace_back(texture);
+            m_bindpoints.emplace_back(0);
             glBindTexture(GL_TEXTURE_2D, texture);
 
             if(cfg.contains("wrap-s") && cfg.at("wrap-s").is_string()) {
@@ -334,13 +336,11 @@ namespace tr::gl {
                 setSwizzle(m_swizzles[0], m_swizzles[1], m_swizzles[2], m_swizzles[3]);
             }
 
-            m_id_list.emplace_back(texture);
-            m_bindpoints.emplace_back(0);
-
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             // N.B. We might want to consider using a different internal image format based on platform.
             // GL_COMPRESSED_RGBA etrc
             glTexImage2D(GL_TEXTURE_2D, 0, m_format, static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0, m_format, GL_UNSIGNED_BYTE, img_data);
+            m_force_update = false;
 
             if(cfg.contains("generate_mipmaps") && cfg.at("generate_mipmaps").as_boolean()) {
                 glGenerateMipmap(GL_TEXTURE_2D);
@@ -437,20 +437,16 @@ namespace tr::gl {
                 log_throw("Failed to create empty opengl texture.");
             }
 
-            unsigned int texture;
+            unsigned int texture = 0;
             glGenTextures(1, &texture);
+            m_id_list.emplace_back(texture);
+            m_bindpoints.emplace_back(0);
             glBindTexture(GL_TEXTURE_2D, texture);
             // set the texture wrapping/filtering options (on the currently bound texture object)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);	
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            // glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            // glGenerateMipmap(GL_TEXTURE_2D);
-
-            m_id_list.emplace_back(texture);
-            m_bindpoints.emplace_back(0);
 
             if(dfmt == tr::data_format::ARGB) {
                 setSwizzle(texture::swizzles::blue, 
@@ -473,15 +469,18 @@ namespace tr::gl {
                 return false;
             }
 
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             glTexImage2D(GL_TEXTURE_2D, 0, m_format, static_cast<GLsizei>(width), static_cast<GLsizei>(height), 0, m_format, GL_UNSIGNED_BYTE, img_data);
+            m_force_update = false;
 
             return true;
         }
 
         void update(int width, int height, const void* img_data) override
         {
-            bind();
-            if(width != m_width || height != m_height || m_force_update) {
+            bind(0);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            if (width != m_width || height != m_height || m_force_update) {
                 m_width = width;
                 m_height = height;
                 glTexImage2D(GL_TEXTURE_2D, 0, m_format, static_cast<GLsizei>(m_width), static_cast<GLsizei>(m_height), 0, m_format, GL_UNSIGNED_BYTE, img_data);
@@ -491,35 +490,31 @@ namespace tr::gl {
             }
         }
 
-        /// @brief Updates a portion of the texture. If the texture was marked for forced update, the entire texture is reallocated first.
-        /// @param xoffs Offset in the x direction to start updating.
-        /// @param yoffs Offset in the y direction to start updating.
-        /// @param width Width of the region to update.
-        /// @param height Height of the region to update.
-        /// @param img_data Pointer to the image data.
         void update(int xoffs, int yoffs, int width, int height, const void* img_data) override
         {
-            if(xoffs >= m_width || yoffs >= m_height || xoffs < 0 || yoffs < 0) {
-                log_throw("Invalid texture offset: ({}, {}), texture size: ({}, {})", xoffs, yoffs, m_width, m_height);
+            if (xoffs < 0 || yoffs < 0 || width <= 0 || height <= 0
+                || xoffs + width > m_width || yoffs + height > m_height) {
+                log_throw("Invalid texture sub-region: ({}, {}, {}x{}), texture size: ({}, {})",
+                    xoffs, yoffs, width, height, m_width, m_height);
             }
 
-            if(m_format == GL_INVALID_ENUM) {
+            if (m_format == GL_INVALID_ENUM)
                 log_throw("Unsupported texture format 0x{:04x}", m_format);
-            }
 
-            bind();
-            if(m_force_update) {
+            bind(0);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            if (m_force_update) {
                 glTexImage2D(GL_TEXTURE_2D, 0, m_format, static_cast<GLsizei>(m_width), static_cast<GLsizei>(m_height), 0, m_format, GL_UNSIGNED_BYTE, nullptr);
                 m_force_update = false;
             }
             glTexSubImage2D(GL_TEXTURE_2D, 0, xoffs, yoffs, width, height, m_format, GL_UNSIGNED_BYTE, img_data);
         }
 
-        void bind() override
+        void bind(int bindoffset) override
         { 
             size_t n = 0;
             for(auto id : m_id_list) {
-                glActiveTexture(GL_TEXTURE0 + n);
+                glActiveTexture(GL_TEXTURE0 + n + bindoffset);
                 glBindTexture(GL_TEXTURE_2D, id);
                 ++n;
             }
@@ -529,11 +524,12 @@ namespace tr::gl {
 
         void destroy() override
         {
-            for(auto id : m_id_list) {
+            for (auto id : m_id_list) {
                 glDeleteTextures(1, &id);
                 spdlog::debug("Deleted texture id {}", id);
             }
             m_id_list.clear();
+            m_bindpoints.clear();
         }
 
         std::any bindpoint() override 
@@ -547,13 +543,16 @@ namespace tr::gl {
             m_swizzles[1] = green;
             m_swizzles[2] = blue;
             m_swizzles[3] = alpha;
-            for(auto id : m_id_list) {
+            GLint prevTexture = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTexture);
+            for (auto id : m_id_list) {
                 glBindTexture(GL_TEXTURE_2D, id);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, gl_transform_swizzle(red));
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, gl_transform_swizzle(green));
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, gl_transform_swizzle(blue));
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, gl_transform_swizzle(alpha));
             }
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTexture));
         }
 
         void swizzle(texture::swizzles& red, texture::swizzles& green, texture::swizzles& blue, texture::swizzles& alpha) const override
@@ -572,69 +571,84 @@ namespace tr::gl {
             return m_id_list[0];
         }
 
-        void setLodBias(float lodb) override 
+        void setLodBias(float lodb) override
         {
             m_lod_bias = lodb;
-            for(auto id : m_id_list) {
+            GLint prev = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+            for (auto id : m_id_list) {
                 glBindTexture(GL_TEXTURE_2D, id);
                 glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, m_lod_bias);
             }
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev));
         }
 
-        float lodBias() const override 
+        float lodBias() const override
         {
             return m_lod_bias;
         }
 
-        void setMinFilter(texture::minmag_param minf) override 
+        void setMinFilter(texture::minmag_param minf) override
         {
             m_min_filter = minf;
-            for(auto id : m_id_list) {
+            GLint prev = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+            for (auto id : m_id_list) {
                 glBindTexture(GL_TEXTURE_2D, id);
-                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_transform_minmag_filter(minf));
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(gl_transform_minmag_filter(minf)));
             }
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev));
         }
 
-        texture::minmag_param minFilter() const override 
+        texture::minmag_param minFilter() const override
         {
             return m_min_filter;
         }
-        
-        void setMagFilter(texture::minmag_param magf) override 
+
+        void setMagFilter(texture::minmag_param magf) override
         {
             m_mag_filter = magf;
-            for(auto id : m_id_list) {
+            GLint prev = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+            for (auto id : m_id_list) {
                 glBindTexture(GL_TEXTURE_2D, id);
-                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_transform_minmag_filter(m_mag_filter));
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(gl_transform_minmag_filter(m_mag_filter)));
             }
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev));
         }
-        
-        texture::minmag_param magFilter() const override 
+
+        texture::minmag_param magFilter() const override
         {
             return m_mag_filter;
         }
-        
-        void setSWrap(texture::wrap_param wrap) override 
+
+        void setSWrap(texture::wrap_param wrap) override
         {
             m_s_wrap = wrap;
-            for(auto id : m_id_list) {
+            GLint prev = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+            for (auto id : m_id_list) {
                 glBindTexture(GL_TEXTURE_2D, id);
-                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_transform_wrap(m_s_wrap));
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, static_cast<GLint>(gl_transform_wrap(m_s_wrap)));
             }
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev));
         }
-        
-        texture::wrap_param sWrap() const override 
+
+        texture::wrap_param sWrap() const override
         {
             return m_s_wrap;
         }
-        
-        void setTWrap(texture::wrap_param wrap) override 
+
+        void setTWrap(texture::wrap_param wrap) override
         {
             m_t_wrap = wrap;
-            for(auto id : m_id_list) {
+            GLint prev = 0;
+            glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
+            for (auto id : m_id_list) {
                 glBindTexture(GL_TEXTURE_2D, id);
-                glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_transform_wrap(m_t_wrap));
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, static_cast<GLint>(gl_transform_wrap(m_t_wrap)));
             }
+            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev));
         }
         
         texture::wrap_param tWrap() const override 

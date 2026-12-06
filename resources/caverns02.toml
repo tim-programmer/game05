@@ -1,0 +1,10 @@
+region_size = [16, 16]
+
+[clusters]
+floor = [144, 16, 16, 16]
+wall = [64, 128, 16, 16]
+
+[texture]
+inverted = false
+file = "textures/RA_Caverns.png"
+

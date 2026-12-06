@@ -35,27 +35,29 @@ namespace debug {
             { "load", R"(<svg xmlns="http://www.w3.org/2000/svg" class="icon" viewBox="0 0 1024 1024"><path style="fill: white" d="M854.6 288.7c6 6 9.4 14.1 9.4 22.6V928c0 17.7-14.3 32-32 32H192c-17.7 0-32-14.3-32-32V96c0-17.7 14.3-32 32-32h424.7c8.5 0 16.7 3.4 22.7 9.4l215.2 215.3zM790.2 326L602 137.8V326h188.2z"/></svg>)" },
             // { "", R"()" },
         };
+        tr::texture_atlas_ptr g_icon_atlas;
     }
 
     tr::texture_atlas_ptr GetDebugIconTextureAtlas()
     {
-        static tr::texture_atlas_ptr icon_atlas;
-
-        if(!icon_atlas) {
+        if (!g_icon_atlas) {
             auto& gfx = core::application::get().getGraphics();
             // max size width, height and format
-            icon_atlas = gfx.createTextureAtlas("icons");
-            if(!icon_atlas) {
+            g_icon_atlas = gfx.createTextureAtlas("icons");
+            if (!g_icon_atlas)
                 log_throw("Failed to create icon texture atlas");
-            }
 
-            for(auto& [name, svgdata] : icons) {
-                icon_atlas->addSvgFromString(name, svgdata, icon_width, icon_height);
-            }
-            icon_atlas->generateAtlas(gfx, 1024, 1024, tr::data_format::RGBA);
+            for (auto& [name, svgdata] : icons)
+                g_icon_atlas->addSvgFromString(name, svgdata, icon_width, icon_height);
+            g_icon_atlas->generateAtlas(gfx, 1024, 1024, tr::data_format::RGBA);
         }
 
-        return icon_atlas;
+        return g_icon_atlas;
+    }
+
+    void ResetDebugIconTextureAtlas()
+    {
+        g_icon_atlas.reset();
     }
 
 } // namespace debug

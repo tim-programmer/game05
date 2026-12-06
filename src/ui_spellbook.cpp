@@ -80,41 +80,60 @@ namespace ui {
 
     void spellbook::updateVisible()
     {
-        if(!m_spellbook_element) {
+        if (!m_spellbook_element)
             log_throw("spellbook element is null");
-        }
 
-        const int width = m_spellbook_element->GetClientWidth();
-        const int height = m_spellbook_element->GetClientHeight();
+        const int width = static_cast<int>(m_spellbook_element->GetClientWidth());
+        const int height = static_cast<int>(m_spellbook_element->GetClientHeight());
 
-        if(width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0)
             return;
-            //log_throw("spellbook element has invalid dimensions: {}x{}", width, height);
-        }
+
+        if (width == m_last_width && height == m_last_height
+            && m_page_index == m_last_page_index && m_spells.size() == m_last_spell_count)
+            return;
+
+        m_last_width = width;
+        m_last_height = height;
+        m_last_spell_count = m_spells.size();
 
         const int spells_per_row = (width - 2 * spellbook_padding) / (spell_icon_width + spell_icon_gap);
         const int spells_per_column = (height - 2 * spellbook_padding) / (spell_icon_height + spell_icon_gap);
-        m_page_size = spells_per_row * spells_per_column;
+        if (spells_per_row <= 0 || spells_per_column <= 0 || m_spells.empty()) {
+            m_page_size = 0;
+            m_total_pages = 0;
+            m_page_index = 0;
+            m_last_page_index = 0;
+            m_visible.clear();
+            m_data_model_handle.DirtyAllVariables();
+            return;
+        }
 
-        const int start = m_page_index * m_page_size;
-        const int end = std::min(start + m_page_size, static_cast<int>(m_spells.size()));
-        
-        m_total_pages = (int)((m_spells.size() + m_page_size - 1) / m_page_size);
-        m_visible.assign(m_spells.begin() + start, m_spells.begin() + end);
+        m_page_size = spells_per_row * spells_per_column;
+        m_total_pages = static_cast<int>((m_spells.size() + static_cast<size_t>(m_page_size) - 1) / static_cast<size_t>(m_page_size));
+        m_page_index = std::clamp(m_page_index, 0, std::max(0, m_total_pages - 1));
+        m_last_page_index = m_page_index;
+
+        const size_t start = static_cast<size_t>(m_page_index) * static_cast<size_t>(m_page_size);
+        const size_t end = std::min(start + static_cast<size_t>(m_page_size), m_spells.size());
+        m_visible.assign(m_spells.begin() + static_cast<std::ptrdiff_t>(start),
+            m_spells.begin() + static_cast<std::ptrdiff_t>(end));
         m_data_model_handle.DirtyAllVariables();
     }
 
-    void spellbook::nextPage() {
+    void spellbook::nextPage()
+    {
         spdlog::warn("nextPage()");
-        if((m_page_index + 1) * m_page_size < static_cast<int>(m_spells.size())) {
+        if (m_page_size > 0 && (m_page_index + 1) * m_page_size < static_cast<int>(m_spells.size())) {
             m_page_index++;
             updateVisible();
         }
     }
 
-    void spellbook::prevPage() {
+    void spellbook::prevPage()
+    {
         spdlog::warn("prevPage()");
-        if(m_page_index > 0) {
+        if (m_page_index > 0) {
             m_page_index--;
             updateVisible();
         }

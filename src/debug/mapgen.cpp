@@ -187,13 +187,8 @@ namespace debug {
         if(cfg["techniques"].is_array() && !cfg["techniques"].empty()) {
             try {
                 m_map->generate(cfg);
-            } catch(std::exception& e) {
-                // error already logged to spdlog.
-                if(ImGui::BeginPopupModal("GenerateException")) {
-                    ImGui::TextColored(ImVec4(1.0f, 0.0f, 0.0f, 1.0f), "Encountered an error generating map");
-                    ImGui::Text(e.what());
-                    ImGui::EndPopup();
-                }
+            } catch (const std::exception& e) {
+                spdlog::error("Encountered an error generating map: {}", e.what());
             }
             m_mr->build();
         }
@@ -205,7 +200,7 @@ namespace debug {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
 
-        ImGui::Text(label.c_str());
+        ImGui::Text("%s", label.c_str());
         ImGui::TableNextColumn();
 
         std::string sliderx_label{ fmt::format("##{}", label) };
@@ -232,7 +227,7 @@ namespace debug {
     {
         m_scene_buffer->setClearColor(0.3f, 0.3f, 0.3f, 1.0f);
         m_scene_buffer->setBufferClear(tr::buffer_bits::color | tr::buffer_bits::depth);
-        m_scene_buffer->enableDepthTest(true);
+        m_scene_buffer->enableDepthTest(false);
     }
 
     void mapgen::init() 
@@ -244,9 +239,10 @@ namespace debug {
             { "tile_width", 16 },
             { "tile_height", 16 },
             { "scale", 1.0 },
+            { "reveal_map", true },
             { "layers", { { { "texture", "textures/RA_Caverns.png" }, { "region_size", { 16, 16 } }, { "clusters", { { "wall", { 64, 128 } }, { "floor", { 144, 16 } } } } } } },
         };
-        m_mr = std::make_unique<map_render2>(m_map, mr_config);
+        m_mr = std::make_unique<map_render>(m_map, mr_config, 512, 512);
 
         ed::Config config;
         m_context = ed::CreateEditor(&config);
@@ -480,29 +476,25 @@ namespace debug {
                 ed::EndNode();
             }
 
-            // Render links
-            for(auto const& l : m_links) {
-                ed::Link(l.id, l.input_id, l.output_id);
-            }
+            // Render links (start=output, end=input)
+            for (const auto& l : m_links)
+                ed::Link(l.id, l.output_id, l.input_id);
 
             // Handle creation of links
-            if(ed::BeginCreate()) {
+            if (ed::BeginCreate()) {
                 ax::NodeEditor::PinId pinA, pinB;
-                if(ed::QueryNewLink(&pinA, &pinB)) {
-                    if(pinA && pinB && pinA != pinB) {
-                        // Normalize: pinA is input
+                if (ed::QueryNewLink(&pinA, &pinB)) {
+                    if (pinA && pinB && pinA != pinB) {
                         mapgen::Node* a = findNodeByPin(pinA);
                         mapgen::Node* b = findNodeByPin(pinB);
-                        if(a && b) {
-                            bool aIsOut = (a->outPin == pinA);
-                            (void)b; // used via pinB below
-                            ax::NodeEditor::PinId in = aIsOut ? pinB : pinA;
-                            ax::NodeEditor::PinId out = aIsOut ? pinA : pinB;
-                            // Disallow output->output or input->input
-                            if(in && out) {
-                                if(ed::AcceptNewItem()) {
+                        if (a && b && a != b) {
+                            const bool aOutToBIn = (a->outPin == pinA && b->inPin == pinB);
+                            const bool aInToBOut = (a->inPin == pinA && b->outPin == pinB);
+                            if (aOutToBIn || aInToBOut) {
+                                const ax::NodeEditor::PinId in = aOutToBIn ? pinB : pinA;
+                                const ax::NodeEditor::PinId out = aOutToBIn ? pinA : pinB;
+                                if (in && out && ed::AcceptNewItem())
                                     m_links.push_back({ ed::LinkId(m_next_unique_id++), in, out });
-                                }
                             }
                         }
                     }
@@ -520,24 +512,21 @@ namespace debug {
                 }
                 
                 ax::NodeEditor::NodeId nodeId;
-                while(ed::QueryDeletedNode(&nodeId)) {
-                    if(ed::AcceptDeletedItem()) {
-                        // Don't allow deletion of Start or Output nodes
-                        Node* node = findNode(nodeId);
-                        if(node && node->type == NodeType::Technique) {
-                            // Remove any links connected to this node
-                            m_links.erase(std::remove_if(m_links.begin(), m_links.end(), 
-                                [&](auto const& L){ 
-                                    return L.input_id == node->inPin || L.output_id == node->outPin; 
-                                }), m_links.end());
-                            // Remove the node
-                            m_nodes.erase(std::remove_if(m_nodes.begin(), m_nodes.end(), 
-                                [&](auto const& N){ return N.id == nodeId; }), m_nodes.end());
-                            // Clear selection if this was selected
-                            if(m_selected_node == nodeId) {
-                                m_selected_node = ax::NodeEditor::NodeId();
-                            }
-                        }
+                while (ed::QueryDeletedNode(&nodeId)) {
+                    // Don't allow deletion of Start or Output nodes
+                    Node* node = findNode(nodeId);
+                    if (node && node->type == NodeType::Technique && ed::AcceptDeletedItem()) {
+                        // Remove any links connected to this node
+                        m_links.erase(std::remove_if(m_links.begin(), m_links.end(),
+                            [&](auto const& L) {
+                                return L.input_id == node->inPin || L.output_id == node->outPin;
+                            }), m_links.end());
+                        // Remove the node
+                        m_nodes.erase(std::remove_if(m_nodes.begin(), m_nodes.end(),
+                            [&](auto const& N) { return N.id == nodeId; }), m_nodes.end());
+                        // Clear selection if this was selected
+                        if (m_selected_node == nodeId)
+                            m_selected_node = ax::NodeEditor::NodeId();
                     }
                 }
             }
@@ -584,25 +573,20 @@ namespace debug {
 
         if(ImGui::Begin("Map Settings", &m_shown)) {
             auto uvs_save = m_icons->getUVs("save");
-            if(ImGui::ImageButton("##Save", 
-                m_icons->id(), 
-                ImVec2{ static_cast<float>(uvs_save.size.x), static_cast<float>(uvs_save.size.y) }, 
-                ImVec2{ uvs_save.u0, uvs_save.v0 }, 
-                ImVec2{ uvs_save.u1, uvs_save.v1 })
-            ) {
-                if(ImGui::Begin("##OpenDialogCommand")) {
-                    // Save tile data and texture parameters to file here.
-                    IGFD::FileDialogConfig config;
-                    config.countSelectionMax = 1;
-                    config.path = tr::resource::get_resource_path();
-                    config.flags = ImGuiFileDialogFlags_Modal;
-                    ImGuiFileDialog::Instance()->OpenDialog("ChooseFileDlgKey", "Choose File", "TOML Files{.toml},Json Files{.json}", config);
-                }
-                ImGui::End();
+            if (ImGui::ImageButton("##Save",
+                m_icons->id(),
+                ImVec2{ static_cast<float>(uvs_save.size.x), static_cast<float>(uvs_save.size.y) },
+                ImVec2{ uvs_save.u0, uvs_save.v0 },
+                ImVec2{ uvs_save.u1, uvs_save.v1 })) {
+                IGFD::FileDialogConfig config;
+                config.countSelectionMax = 1;
+                config.path = tr::resource::get_resource_path();
+                config.flags = ImGuiFileDialogFlags_Modal;
+                ImGuiFileDialog::Instance()->OpenDialog("MapgenFileDlgKey", "Choose File", "TOML Files{.toml},Json Files{.json}", config);
             }
 
             // display file dialog
-            if(ImGuiFileDialog::Instance()->Display("ChooseFileDlgKey")) {
+            if (ImGuiFileDialog::Instance()->Display("MapgenFileDlgKey")) {
                 if(ImGuiFileDialog::Instance()->IsOk()) { // action if OK
                     std::string filepathname = ImGuiFileDialog::Instance()->GetFilePathName();
                     saveToFile(filepathname);
@@ -622,13 +606,8 @@ namespace debug {
                 m_nodes.push_back(std::move(n));
             }
 
-            if(ImGui::Button("Generate")) {
-                auto cfg = buildFromGraph();
-                cfg["width"] = m_width;
-                cfg["height"] = m_height;
-                m_map->generate(cfg);
-                m_mr->build();
-            }
+            if (ImGui::Button("Generate"))
+                buildFromGraph();
 
             if(ImGui::BeginTable("##GridLines", 2)) {
 
@@ -663,21 +642,19 @@ namespace debug {
         ImGui::End();
 
         if(ImGui::Begin("Map Preview", &m_shown)) {
-            // Resize the framebuffer if needed.
             auto content_size = ImGui::GetContentRegionAvail();
-            if(content_size.x != m_scene_buffer->width<float>() || content_size.y != m_scene_buffer->height<float>()) {
-                // enforce a minimum size
-                m_scene_buffer->resize(
-                    static_cast<size_t>(content_size.x < 16 ? 16 : content_size.x), 
-                    static_cast<size_t>(content_size.y < 16 ? 16 : content_size.y)
-                );
+            const int width = static_cast<int>(std::max(content_size.x, 16.0f));
+            const int height = static_cast<int>(std::max(content_size.y, 16.0f));
+            if (width != m_scene_buffer->width<int>() || height != m_scene_buffer->height<int>()) {
+                m_scene_buffer->resize(width, height);
+                m_mr->onResize(width, height);
             }
 
             {
                 tr::scope_guard<tr::framebuffer> scope(*m_scene_buffer);
                 // Visible world extents depend on zoom
-                const float vis_w = content_size.x / (m_zoom <= 0.0001f ? 0.0001f : m_zoom);
-                const float vis_h = content_size.y / (m_zoom <= 0.0001f ? 0.0001f : m_zoom);
+                const float vis_w = width / (m_zoom <= 0.0001f ? 0.0001f : m_zoom);
+                const float vis_h = height / (m_zoom <= 0.0001f ? 0.0001f : m_zoom);
                 auto camera = tr::CameraCreateOrtho(
                     0,
                     0,
@@ -688,6 +665,7 @@ namespace debug {
                 auto view = calcViewMatrix({ 0, 0, vis_w, vis_h });
                 m_mr->setProjection(camera);
                 m_mr->setView(view);
+                m_mr->onUpdate(0.0f);
                 m_mr->onRender();
             }
 

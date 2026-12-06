@@ -15,7 +15,7 @@ namespace debug {
 
     struct cluster { int x; int y; int w; int h; };
     static inline bool operator==(const cluster& lhs, const cluster& rhs) {
-        return lhs.x == rhs.x && lhs.y == rhs.y && lhs.w == rhs.w && lhs.x == rhs.y;
+        return lhs.x == rhs.x && lhs.y == rhs.y && lhs.w == rhs.w && lhs.h == rhs.h;
     }
     static inline int area(const cluster& c) {
         return c.w * c.h;
@@ -72,8 +72,8 @@ namespace debug {
         std::string m_selected_file;
         on_select_fn m_select_fn;
 
-        std::array<int, 2> m_margins;
-        std::array<int, 2> m_seperation;
+        std::array<int, 2> m_margins{ 0, 0 };
+        std::array<int, 2> m_seperation{ 0, 0 };
         std::array<int, 2> m_region_size{ 0, 0 };
         // Stores the top-left texture-space coordinates (pixels) of the
         // currently selected region when a valid region size is set.
@@ -109,7 +109,7 @@ namespace debug {
         float m_playback_speed{ 5.0 };
         /// Whether the animation plays over and over in a loop.
         bool m_looped_animation{ false };
-        std::array<int, 2> m_animation_origin;
+        std::array<int, 2> m_animation_origin{ 0, 0 };
 
         /// Set based on which tab (cluster/animations) is currently active
         bool m_animation_editor_active{ false };

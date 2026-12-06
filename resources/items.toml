@@ -1,0 +1,69 @@
+[items."Rusty Axe"]
+type = "weapon"
+rarity = "common"
+subtype = "melee"
+weight = 5
+durability = 100
+value = 15
+description = "An old and worn axe. Not very effective, but better than nothing."
+[[items."Rusty Axe".use_effects]]
+[items."Rusty Axe".use_effects.damage]
+damage_type = "slashing"
+value = "1d8+3"
+
+[items."Iron Sword"]
+type = "weapon"
+rarity = "common"
+subtype = "melee"
+weight = 5
+durability = 150
+value = 20
+description = "An unremarkable looking sword. "
+[[items."Iron Sword".use_effects]]
+[items."Iron Sword".use_effects.damage]
+damage_type = "slashing"
+value = "1d8+8"
+
+[items."Wand of Fire"]
+type = "weapon"
+rarity = "uncommon"
+subtype = "ranged"
+weight = 2
+durability = 10
+description = "A wooden wand imbued with fire magic. Can cast Fireball a limited number of times."
+[[items."Wand of Fire".use_effects]]
+[items."Wand of Fire".use_effects.damage]
+damage_type = "fire"
+value = "2d6+4"
+[items."Wand of Fire".use_effects.burn]
+damage_type = "fire"
+period = 1
+duration = 3
+value = "1d4"
+chance = 0.5
+
+[items."Health Potion"]
+type = "consumable"
+rarity = "common"
+subtype = "potion"
+weight = 0.5
+cooldown = 1
+stackable = true
+stack_size = 5
+value = 25
+description = "A small vial containing a red liquid that restores health when consumed."
+[[items."Health Potion".use_effects]]
+restore_health = "2d10+10"
+
+[items."Mana Potion"]
+type = "consumable"
+rarity = "common"
+subtype = "potion"
+weight = 0.5
+cooldown = 1
+stackable = true
+stack_size = 5
+value = 30
+description = "A small vial containing a blue liquid that restores mana when consumed."
+[[items."Mana Potion".use_effects]]
+restore_mana = "2d8+8"

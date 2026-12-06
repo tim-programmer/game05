@@ -54,6 +54,8 @@ private:
     size_t m_max_shown{ 128 };
     bool m_scroll_to_bottom{ true };
     std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> m_ringbuffer_sink;
+    std::string m_debug_font_data;
+    std::string m_console_font_data;
     ImFont* m_console_font{ nullptr };
     ImFont* m_debug_font{ nullptr };
     

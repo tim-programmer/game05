@@ -48,12 +48,13 @@ namespace core {
         void run();
         void stop() noexcept;
         double getTime() const;
-        glm::vec2 getFramebufferSize();
+        glm::ivec2 getWindowSize() const;
+        glm::ivec2 getFramebufferSize() const;
 
         enum MouseButtonFlags {
             mbLeft = 1,
             mbMiddle = 2,
-            mbRight = 3
+            mbRight = 4
         };
         MouseButtonFlags getMouseState(float& x, float& y) const;
 
@@ -81,6 +82,7 @@ namespace core {
 
         void postMessage(const app_message& msg);
         bool pollMessage(const std::string& layer, app_message& msg);
+        std::vector<app_message> takeMessages(const std::string& layer);
 
     private:
         void initialize(const application_info& info);

@@ -5,15 +5,15 @@
 struct stats
 {
     std::string name;
-    float age;
-    int str;
-    int dex;
-    int con;
-    int intel;
-    int wis;
-    int cha;
-    int experience;
-    float movement_speed;
+    float age{ 0.0f };
+    int str{ 0 };
+    int dex{ 0 };
+    int con{ 0 };
+    int intel{ 0 };
+    int wis{ 0 };
+    int cha{ 0 };
+    int experience{ 0 };
+    float movement_speed{ 1.0f };
     std::string race;
 };
 

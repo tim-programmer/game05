@@ -1,0 +1,17 @@
+height = 60
+width = 60
+
+[[techniques]]
+shape_chance = 0.0
+max_leaf = 23
+loop_chance = 0.15
+connection_mode = "none"
+border = 1
+room_inset = 1
+min_leaf = 11
+algorithm = "bsp"
+
+[[techniques]]
+border = 4
+algorithm = "connect_areas"
+

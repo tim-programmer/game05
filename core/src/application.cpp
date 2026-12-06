@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <iterator>
+
 #include <glm/glm.hpp>
 #include <SDL3/SDL.h>
 #include "core_util.h"
@@ -8,11 +11,15 @@ namespace core {
     application::application(const application_info& info)
         : m_graphics(info.m_graphics_resources)
     {
-        if(application::m_instance != nullptr) {
-            log_throw("Attempt to crrate multiple application instances.");
-        }
+        if (application::m_instance != nullptr)
+            log_throw("Attempt to create multiple application instances.");
         application::m_instance = this;
-        initialize(info);
+        try {
+            initialize(info);
+        } catch (...) {
+            terminate();
+            throw;
+        }
     }
 
     application::~application()
@@ -43,31 +50,26 @@ namespace core {
             }
         }
 
-        m_graphics.setViewport(glm::ivec2(0, 0), glm::ivec2(info.m_width, info.m_height));
+        const auto drawable = getFramebufferSize();
+        m_graphics.setWindowSize(drawable.x, drawable.y);
+        m_graphics.setViewport(glm::ivec2(0), drawable);
     }
 
     void application::terminate()
     {
         m_layers.clear();
-        
         m_graphics.destroy();
 
         // Clean up window
         m_main_window.destroy();
         m_main_window.quit();
+        if (application::m_instance == this)
+            application::m_instance = nullptr;
     }
 
     double application::getTime() const
     {
-        // time in nanoseconds
-        SDL_Time ticks;
-        if(SDL_GetCurrentTime(&ticks)) {
-            double flt_time{ ticks / 1000000000.0 };
-            return flt_time;
-        } else {
-            log_throw("Call to SDL_GetCurrentTime failed with error {}", SDL_GetError());
-        }
-        return 0;
+        return static_cast<double>(SDL_GetTicksNS()) / 1000000000.0;
     }
 
     application::MouseButtonFlags application::getMouseState(float& x, float& y) const
@@ -75,14 +77,20 @@ namespace core {
         return static_cast<MouseButtonFlags>(SDL_GetMouseState(&x, &y));
     }
 
-    glm::vec2 application::getFramebufferSize()
+    glm::ivec2 application::getWindowSize() const
     {
-        int width = 0;
-        int height = 0;
-        if(!SDL_GetWindowSize(m_main_window.getWindow(), &width, &height)) {
-            log_throw("Call to SDL_GetWindowSize() failed '{}'", SDL_GetError());
-        }
-        return glm::vec2(static_cast<float>(width), static_cast<float>(height));
+        glm::ivec2 size;
+        if (!SDL_GetWindowSize(m_main_window.getWindow(), &size.x, &size.y))
+            log_throw("SDL_GetWindowSize failed: {}", SDL_GetError());
+        return size;
+    }
+
+    glm::ivec2 application::getFramebufferSize() const
+    {
+        glm::ivec2 size;
+        if (!SDL_GetWindowSizeInPixels(m_main_window.getWindow(), &size.x, &size.y))
+            log_throw("SDL_GetWindowSizeInPixels failed: {}", SDL_GetError());
+        return size;
     }
 
     void application::postMessage(const app_message& msg) 
@@ -105,6 +113,16 @@ namespace core {
             }
         }
         return false;
+    }
+
+    std::vector<app_message> application::takeMessages(const std::string& layer)
+    {
+        std::lock_guard lock{ m_message_queue_mutex };
+        const auto first = std::stable_partition(m_message_queue.begin(), m_message_queue.end(),
+            [&](const app_message& message) { return message.m_layer != layer; });
+        std::vector<app_message> messages(std::make_move_iterator(first), std::make_move_iterator(m_message_queue.end()));
+        m_message_queue.erase(first, m_message_queue.end());
+        return messages;
     }
 
     void application::stop() noexcept
@@ -137,20 +155,18 @@ namespace core {
                 if(e.type == SDL_EVENT_QUIT) {
                     // End the main loop
                     stop();
-                } else if(e.type == SDL_EVENT_WINDOW_RESIZED) {
-                    // auto width = e.window.data1;
-                    // auto height = e.window.data2;
+                } else if ((e.type == SDL_EVENT_WINDOW_RESIZED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
+                    || e.type == SDL_EVENT_WINDOW_RESTORED) && e.window.windowID == SDL_GetWindowID(m_main_window.getWindow())) {
                     resize = true;
-                    // XXX evt.setType(event::type::resize).setWidth(width).setHeight(height);
                 } else if(e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(m_main_window.getWindow())) {
                     stop();
                 } else if(e.type == SDL_EVENT_KEY_UP) {
                     if(e.key.scancode == SDL_SCANCODE_R) {
-                    } else if(e.key.scancode == SDL_SCANCODE_C) {
+                    } else if (e.key.scancode == SDL_SCANCODE_C) {
                         static bool cull{ false };
                         cull = !cull;
                         m_graphics.enableCulling(cull);
-                        spdlog::info("Culling was {}.", cull ? "disabled" : "enabled");
+                        spdlog::info("Culling was {}.", cull ? "enabled" : "disabled");
                     }
                 }
 
@@ -169,26 +185,29 @@ namespace core {
 			const auto delta_time = glm::clamp(current_time - last_time, 0.001, 0.1);
 			last_time = current_time;
 
-            if(SDL_GetWindowFlags(m_main_window.getWindow()) & SDL_WINDOW_MINIMIZED) {
+            if (SDL_GetWindowFlags(m_main_window.getWindow()) & SDL_WINDOW_MINIMIZED) {
                 SDL_Delay(10);
                 continue;
             }
 
-            if(resize) {
-                auto size = getFramebufferSize();
-                m_graphics.setWindowSize(static_cast<int>(size.x), static_cast<int>(size.y));
-                //m_graphics.setViewport(glm::ivec2(0, 0), glm::ivec2(size.x, size.y));
-                for(const auto& layer : m_layers) {
-                    layer->onResize(static_cast<int>(size.x), static_cast<int>(size.y));
-                }
+            const auto drawable = getFramebufferSize();
+            const auto window = getWindowSize();
+            if (drawable.x <= 0 || drawable.y <= 0 || window.x <= 0 || window.y <= 0) {
+                SDL_Delay(10);
+                continue;
+            }
+
+            if (resize) {
+                m_graphics.setWindowSize(drawable.x, drawable.y);
+                for (const auto& layer : m_layers)
+                    layer->onResize(window.x, window.y);
             }
 
             // Update layers
-            for(const auto& layer : m_layers) {
+            for (const auto& layer : m_layers)
                 layer->onUpdate(delta_time);
-            }
 
-            m_graphics.setViewport(glm::ivec2(0, 0), getFramebufferSize());
+            m_graphics.setViewport(glm::ivec2(0, 0), drawable);
             // XXX we should cache the clear color and just set once.
             m_graphics.clear(glm::vec4{ 0.0f, 0.0f, 0.0f, 1.0f }, tr::graphics_api::clear_mask::all);
 

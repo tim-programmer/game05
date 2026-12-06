@@ -18,6 +18,7 @@
 #include "core_util.h"
 
 #include "application.h"
+#include "debug/debug_icons.h"
 #include "debug_layer.h"
 
 #include "lines.h"
@@ -63,17 +64,15 @@ debug_layer::debug_layer(std::string_view name, size_t max_messages, size_t max_
     ImFontConfig font_cfg = ImFontConfig();
     font_cfg.FontDataOwnedByAtlas = false;
 
-    auto font_data = tr::resource::load("fonts/roboto/Roboto-VariableFont_wdth,wght.ttf");
-    m_debug_font = io.Fonts->AddFontFromMemoryTTF(font_data.data(), font_data.size(), 16.0f, &font_cfg);
-    if(m_debug_font == nullptr) {
+    m_debug_font_data = tr::resource::load("fonts/roboto/Roboto-VariableFont_wdth,wght.ttf");
+    m_debug_font = io.Fonts->AddFontFromMemoryTTF(m_debug_font_data.data(), static_cast<int>(m_debug_font_data.size()), 16.0f, &font_cfg);
+    if (m_debug_font == nullptr)
         log_throw("Invalid ImGui font");
-    }
 
-    font_data = tr::resource::load("fonts/0xProto/0xProtoNerdFont-Regular.ttf");
-    m_console_font = io.Fonts->AddFontFromMemoryTTF(font_data.data(), font_data.size(), 12.0f, &font_cfg);
-    if(m_console_font == nullptr) {
+    m_console_font_data = tr::resource::load("fonts/0xProto/0xProtoNerdFont-Regular.ttf");
+    m_console_font = io.Fonts->AddFontFromMemoryTTF(m_console_font_data.data(), static_cast<int>(m_console_font_data.size()), 12.0f, &font_cfg);
+    if (m_console_font == nullptr)
         log_throw("Invalid ImGui font");
-    }
 
     // Setup Platform/Renderer backends
     //auto size = core::application::get().getFramebufferSize();
@@ -292,10 +291,10 @@ void debug_layer::onRender()
 
 debug_layer::~debug_layer()
 {
-    // //Clean up imgui
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
+    debug::ResetDebugIconTextureAtlas();
 }
 
 void tile_edit::onRender()

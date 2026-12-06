@@ -75,16 +75,11 @@ namespace tr {
 
         void GLAPIENTRY glDebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam)
         {
-            (void)length; // Unused parameter
-            (void)userParam; // Unused parameter
+            (void)length;
+            (void)userParam;
 
-            std::string str_id{ gl_error_to_string(id) };
-
-            if(type == GL_DEBUG_TYPE_ERROR) {
-                log_throw("** GL ERROR ** source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
-            } else {
-                // spdlog::debug("source = 0x{:x}, id = {}, severity = 0x{:x}, message = {}", source, str_id, severity, message);
-            }
+            if (type == GL_DEBUG_TYPE_ERROR)
+                spdlog::error("** GL ERROR ** source = 0x{:x}, id = 0x{:x}, severity = 0x{:x}, message = {}", source, id, severity, message);
         }
 
         GLenum convert_blend_factor(blend_factor bf)
@@ -93,7 +88,7 @@ namespace tr {
                 case blend_factor::zero:                        return GL_ZERO;
                 case blend_factor::one:                         return GL_ONE;
                 case blend_factor::src_color:                   return GL_SRC_COLOR;
-                case blend_factor::one_minus_src_color:         return GL_ONE_MINUS_SRC_ALPHA;
+                case blend_factor::one_minus_src_color:         return GL_ONE_MINUS_SRC_COLOR;
                 case blend_factor::dst_color:                   return GL_DST_COLOR;
                 case blend_factor::one_minus_dst_color:         return GL_ONE_MINUS_DST_COLOR;
                 case blend_factor::src_alpha:                   return GL_SRC_ALPHA;
@@ -218,6 +213,8 @@ namespace tr {
 
     void graphics_api::load()
     {
+        m_shaders.clear();
+        m_resource_shaders_loaded = false;
         m_resources = resource::load_json(m_resource_file);
         m_api_string = m_resources["api"].get<std::string>();
         if(m_api_string == "vulkan") {
@@ -232,6 +229,7 @@ namespace tr {
     void graphics_api::destroy()
     {
         m_shaders.clear();
+        m_resource_shaders_loaded = false;
     }
 
     window_object graphics_api::createWindow(std::string_view caption, bool fullscreen)
@@ -341,25 +339,28 @@ namespace tr {
 
     shader_ptr graphics_api::createShader(const std::string& name, const std::vector<std::map<std::string, std::string>>& shader_list)
     {
-        auto it = m_shaders.find(std::string(name));
-        if(it != m_shaders.end()) {
+        auto it = m_shaders.find(name);
+        if (it != m_shaders.end())
             return it->second;
-        }
-        return shader_object::create(*this, name, shader_list);
+        auto shader = shader_object::create(*this, name, shader_list);
+        m_shaders.emplace(name, shader);
+        return shader;
     }
 
     shader_ptr graphics_api::getShader(std::string_view name)
     {
-        if(m_shaders.empty()) {
-            m_shaders = createShaders(m_resources["shaders"]);
+        if (!m_resource_shaders_loaded) {
+            if (m_resources.is_object() && m_resources.contains("shaders")) {
+                for (auto& [shader_name, shader] : createShaders(m_resources["shaders"]))
+                    m_shaders.try_emplace(shader_name, std::move(shader));
+            }
+            m_resource_shaders_loaded = true;
         }
-        
+
         auto it = m_shaders.find(std::string(name));
-        if(it != m_shaders.end()) {
+        if (it != m_shaders.end())
             return it->second;
-        } else {
-            log_throw("Shader with name '{}' was not found.", name);
-        }
+        log_throw("Shader with name '{}' was not found.", name);
     }
 
     color_target_ptr graphics_api::createColorTarget(const color_target_description& desc)
@@ -442,13 +443,13 @@ namespace tr {
 
     void graphics_api::enableDebugging(bool en) const
     {
-        if(m_api == api::opengl && GLAD_GL_KHR_debug) {
-            if(en) {
+        if (m_api == api::opengl && GLAD_GL_KHR_debug) {
+            if (en) {
                 glEnable(GL_DEBUG_OUTPUT);
-                glDebugMessageCallback(gl::glDebugCallback, 0);
+                glDebugMessageCallback(gl::glDebugCallback, nullptr);
             } else {
                 glDisable(GL_DEBUG_OUTPUT);
-                glDebugMessageCallback(gl::glDebugCallback, 0);
+                glDebugMessageCallback(nullptr, nullptr);
             }
         }
     }
