@@ -1,1 +1,52 @@
-# Working on a graphics extraction, starting with OpenGL
+# game05
+
+A C++ roguelike prototype with an OpenGL renderer, RmlUi HUD, and ImGui debug tools.
+
+## Build and run
+
+Install a C++23 compiler, CMake 3.25 or newer for the presets, Ninja, Git, and your platform's OpenGL development files. CMake fetches the project dependencies on the first configure.
+
+From the repository root:
+
+```sh
+cmake --preset debug
+cmake --build --preset debug
+./build-Debug/game05 --windowed
+ctest --test-dir build-Debug --output-on-failure
+```
+
+Use the `release` preset for an optimized build. The game resolves assets from `resources/` relative to the working directory by default. Pass `--resources /path/to/resources` when launching from elsewhere.
+
+The third-party art packs in `resources/textures/` are not in git because their licences vary. Copy them in locally before running the game. You don't need them to build or to run the tests.
+
+## Gameplay-only build
+
+```sh
+cmake -S . -B build-gameplay -G Ninja -DGAME05_BUILD_DESKTOP=OFF
+cmake --build build-gameplay
+ctest --test-dir build-gameplay --output-on-failure
+```
+
+The gameplay build needs no window system or OpenGL. The desktop build registers a separate renderer integration test, which CTest reports as skipped when SDL cannot create a GL context. On Linux with Mesa, use `SDL_VIDEODRIVER=offscreen` to run it without a desktop session.
+
+## Source layout
+
+- `src/rl/` contains gameplay actions, map generation, terrain, and visibility.
+- `src/` contains the game layer, HUD, and game-specific rendering. `src/debug/` contains the editors and visualizers.
+- `core/` contains the SDL application and reusable graphics code.
+- `resources/` contains runtime assets and configuration. `tests/` contains gameplay and OpenGL regression tests.
+
+## Wren mob prefabs
+
+The startup script selected by `script` in `resources/game.cfg` can call
+`World.prefab(name, definition)`. Import `World` from `"world"`. A definition
+contains a `tags` map with the same native mob fields as `game.cfg`, such as
+`harmable`, `mana`, `stamina`, `stats`, `perceptive`, `inventory`, and
+`lootable`. An optional `render` map defines the sprite. Omit it to reuse the
+configured appearance for the same name. A script definition replaces that
+prefab’s configured tags.
+
+[The Goblin Warrior example](resources/init.wren) registers the prefab used
+by the arena. Registration runs during startup. Flecs creates instances with
+the usual C++ components. Script-defined component types, entity creation,
+and entity behavior callbacks are future extensions.
