@@ -411,7 +411,7 @@ bool ui_layer::onEvent(const core::event& evt, bool swallowed)
                     if (auto* panel = m_document->GetElementById("game-over"))
                         panel->SetAttribute("style", "display: none;");
                     m_game_over_shown = false;
-                    core::application::get().postMessage({ "game_layer", RestartRun {} });
+                    postToGame(RestartRun {});
                 }
                 swallowed = true;
                 break;
@@ -479,26 +479,28 @@ void ui_layer::onUpdate(double delta)
     bool may_need_scroll{ false };
 
     for (auto& msg : core::application::get().takeMessages("ui_layer")) {
-        if (auto* text = std::any_cast<std::string>(&msg.m_message)) {
-            m_log_entries.push_back(std::move(*text));
-            may_need_scroll = true;
-        } else if (auto* text = std::any_cast<const char*>(&msg.m_message)) {
-            m_log_entries.emplace_back(*text);
-            may_need_scroll = true;
-        } else if (const auto* over = std::any_cast<GameOver>(&msg.m_message)) {
-            showGameOver(*over);
-        } else if (const auto* snapshot = std::any_cast<HudSnapshot>(&msg.m_message)) {
-            m_player_stats = snapshot->attributes;
-            m_player_derived_stats = compute_derived_stats(m_player_stats);
-            m_player_harmable = snapshot->health;
-            m_player_mana = snapshot->magic;
-            m_player_stamina = snapshot->energy;
-            m_player_copper = snapshot->copper;
-            if (m_player_data_model)
-                m_player_data_model.DirtyAllVariables();
-        } else {
-            spdlog::warn("ui_layer: unknown message type {}", msg.m_message.type().name());
+        auto* message = std::any_cast<ui_message>(&msg.m_message);
+        if (!message) {
+            spdlog::warn("ui_layer: message of type {} is not a ui_message", msg.m_message.type().name());
+            continue;
         }
+        std::visit(overloaded {
+            [&](std::string& text) {
+                m_log_entries.push_back(std::move(text));
+                may_need_scroll = true;
+            },
+            [&](const GameOver& over) { showGameOver(over); },
+            [&](const HudSnapshot& snapshot) {
+                m_player_stats = snapshot.attributes;
+                m_player_derived_stats = compute_derived_stats(m_player_stats);
+                m_player_harmable = snapshot.health;
+                m_player_mana = snapshot.magic;
+                m_player_stamina = snapshot.energy;
+                m_player_copper = snapshot.copper;
+                if (m_player_data_model)
+                    m_player_data_model.DirtyAllVariables();
+            },
+        }, *message);
     }
     if (may_need_scroll && m_log_data_model)
         m_log_data_model.DirtyVariable("entries");
@@ -563,7 +565,7 @@ bool ui_layer::handleHotbarKey(SDL_Scancode scancode, bool repeat)
         return true;
     const auto abilityName = slot->GetAttribute("ability")->Get<std::string>();
     if (!abilityName.empty())
-        core::application::get().postMessage({ "game_layer", UseAbility { abilityName } });
+        postToGame(UseAbility { abilityName });
     return true;
 }
 

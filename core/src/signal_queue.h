@@ -49,6 +49,8 @@ namespace core {
             std::queue<EventType> localQueue;
             {
                 std::lock_guard<std::mutex> lock(mtx);
+                if (eventQueue.empty())
+                    return; // Called every frame for every sprite; skip the work when idle.
                 localQueue.swap(eventQueue); // Efficiently grab all queued events
             }
 

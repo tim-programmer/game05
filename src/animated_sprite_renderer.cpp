@@ -358,8 +358,13 @@ namespace renderer {
 
     void animated_sprites::onUpdate(float delta)
     {
-        for (auto& [_, info] : m_sprites)
+        for (auto& [_, info] : m_sprites) {
             info->onUpdate(delta);
+            // Deliver finished-animation signals for every instance, so queues don't grow for sprites nobody listens to.
+            // Slots must not create or destroy sprite instances: that would invalidate this loop.
+            for (auto& instance : info->m_instances)
+                instance->onAnimationFinished.process();
+        }
     }
 
     sprite_instance* animated_sprites::createSpriteInstance(std::string_view name)

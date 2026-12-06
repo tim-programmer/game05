@@ -126,6 +126,11 @@ bool debug_layer::onEvent(const core::event& evt, bool swallowed)
     if(e->type == SDL_EVENT_KEY_UP) {
         if(e->key.scancode == SDL_SCANCODE_GRAVE) {
             m_show = !m_show;
+        } else if (e->key.scancode == SDL_SCANCODE_C) {
+            static bool cull { false };
+            cull = !cull;
+            core::application::get().getGraphics().enableCulling(cull);
+            spdlog::info("Culling was {}.", cull ? "enabled" : "disabled");
         }
     // } else if(e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_UP) {
     //     // If the animation debug window is shown and not paused, we want to capture mouse clicks for camera control.
@@ -172,11 +177,6 @@ bool debug_layer::onEvent(const core::event& evt, bool swallowed)
 
 void debug_layer::onUpdate(double delta)
 {
-    core::app_message msg;
-    if(core::application::get().pollMessage("debug_layer", msg)) {
-        spdlog::debug("Unprocessed message for debug_layer");
-    }
-
     if(m_show && m_ps_editor.shown()) {
         m_ps_editor.onUpdate(static_cast<float>(delta));
     }

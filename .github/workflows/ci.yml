@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  # The full game with the release preset. Windows (MSVC) is left out until it builds; see docs/FIXES.md.
+  desktop:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cc: gcc
+            cxx: g++
+          - cc: clang
+            cxx: clang++
+    name: desktop (${{ matrix.cc }})
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Ninja and OpenGL/X11 headers
+      # The renderer test skips itself (exit 77) when no GL context is available, so no display is needed.
+      run: sudo apt-get update && sudo apt-get install -y ninja-build libgl-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev
+
+    - name: Configure
+      run: cmake --preset release
+
+    - name: Build
+      run: cmake --build --preset release
+
+    - name: Test
+      run: ctest --test-dir build-Release --output-on-failure --no-tests=error
+
+  # Gameplay rules only: no window system or OpenGL, so it fetches and builds far less.
+  gameplay:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Ninja
+      run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+    - name: Configure
+      run: cmake -S . -B build-gameplay -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAME05_BUILD_DESKTOP=OFF
+
+    - name: Build
+      run: cmake --build build-gameplay
+
+    - name: Test
+      run: ctest --test-dir build-gameplay --output-on-failure --no-tests=error

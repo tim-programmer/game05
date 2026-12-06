@@ -135,7 +135,10 @@ int main(int argc, char* argv[])
 
     app.pushLayer<game_layer>("game_layer", game_data);
     app.pushLayer<ui_layer>("ui_layer", game_data);
+#ifndef NDEBUG
+    // The ImGui editors and log console are developer tools; release builds leave them out.
     app.pushLayer<debug_layer>("debug_layer", 1024, 128);
+#endif
 
 #ifdef NDEBUG
     try {

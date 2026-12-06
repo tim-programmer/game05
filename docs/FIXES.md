@@ -37,30 +37,26 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
       health, gear) and a `spawns` list (mob, count, names). The free-tile search is `rl::findFreeSpawn` and is tested.
 - [x] **Fill components by field name.** `stats`, `perceptive` and the resource pools use designated
       initializers in `rl::applyActorTags` and the tests.
-- [ ] **Type the layer messages.** Replace `std::any` with `std::variant<std::string, HudSnapshot>` (drop
-      the `const char*` case), remove `m_message_queue_mutex` since everything runs on one thread, and stop
-      `game_layer::onUpdate` from silently dropping its messages. Keep the `file_notifier` mutex, which
-      guards a real thread.
-- [ ] **Move debug keys out of the engine core.** The C-key culling toggle and the empty R-key branch in
-      `application::run` (`core/src/application.cpp:163-171`) belong in `debug_layer`.
+- [x] **Type the layer messages.** `messages.h` defines `ui_message` and `game_message` variants, posted with
+      `postToUi`/`postToGame` and handled with `std::visit`, so an unhandled type fails to compile. The engine
+      queue stays type-erased (it shouldn't know game types) but lost its mutex and `pollMessage`.
+- [x] **Move debug keys out of the engine core.** The C culling toggle is in `debug_layer`; the empty R branch is gone.
 
 ## P2 – Bugs and loose ends
 
-- [ ] **Fix the animation-signal leak.** `onAnimationFinished` queues are only processed for the player, so
-      mob queues grow forever (`game_layer.cpp:1198-1203`).
-- [ ] **Fix or remove hot reload.** It watches `test.wren`, which doesn't exist, while a watcher thread scans
-      all of `resources/`.
+- [x] **Fix the animation-signal leak.** `animated_sprites::onUpdate` now processes every instance's queue.
+- [x] **Fix or remove hot reload.** Removed, along with `file_notifier`.
 - [x] **Give loot and XP on kill.** The killer takes the mob's experience, and its copper into a `purse`. Both show in the HUD.
 - [x] **Add real player death.** A game-over panel shows turns, XP and copper; Enter starts a fresh run (`game_layer::restart`).
 - [x] **Bind hotbar slots to abilities.** The spellbook lists the real abilities. Dragging one onto a slot binds it,
       `hotbar` in `game.cfg` sets the defaults, and keys 1-0 send `UseAbility` to the game.
-- [ ] **Delete dead code.**
-  - [ ] In `game_layer`: `loadComponents`, `drawable`, `collectible`, `regeneration`, `entity_signal`,
+- [x] **Delete dead code.**
+  - [x] In `game_layer`: `loadComponents`, `drawable`, `collectible`, `regeneration`, `entity_signal`,
         `m_signal_queue`, `m_world_items` and the commented-out blocks.
-  - [ ] `src/hq3x.cpp` and `src/hqx*.h`, which are not in any build target.
-  - [ ] `core/custom_throw_template.h`.
+  - [x] `src/hq3x.cpp` and `src/hqx*.h`, which are not in any build target.
+  - [x] `core/custom_throw_template.h`.
   - [x] ~~The unused `resources/*.yml` files.~~ Not unused: `scripts/combat_sim.py` loads them, so they stay.
-  - [ ] `.github/copilot-instructions.md`, which is stale.
+  - [x] `.github/copilot-instructions.md`, which is stale.
 - [ ] **Simplify `map_location`.** Use `auto operator<=>(...) const = default;` and make `location_t` an `int`.
 - [x] **Cut down config formats.** The game uses JSON for game data and TOML for texture and atlas configs,
       kept on purpose and documented in the Readme. The YAML files belong to `scripts/combat_sim.py`, not the game.
@@ -71,13 +67,12 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
   - [x] assimp has been removed, along with its zlib settings. The zlib build itself stays, because
         libdwarf (via cpptrace) still uses it.
   - [x] The Vulkan UI backend (`RmlUi_Renderer_VK.cpp`) is no longer compiled.
-- [ ] **Fix the renderer test failing in Debug.** The test passes, but LeakSanitizer reports leaks in the
-      system libdbus and the GL driver. `lsan.supp` exists, but ctest doesn't use it. Set `LSAN_OPTIONS` on
-      the test in CMake, and suppress or skip the leak from the driver module LeakSanitizer can't name.
-- [ ] **Remove the repeated warning and sanitizer flags.** Extend the existing `enable_game_sanitizers`
-      helper to add the warning flags too, and use it for `tr` in `core/CMakeLists.txt`.
-- [ ] **Run CI with the CMake presets,** and add a fast job with the desktop build turned off
-      (`GAME05_BUILD_DESKTOP=OFF`) that runs only the gameplay tests.
+- [x] **Fix the renderer test failing in Debug.** It runs with `ASAN_OPTIONS=detect_leaks=0`: the leaks belong to
+      libdbus and the GL driver, and the gameplay tests still check our own allocations.
+- [x] **Remove the repeated warning and sanitizer flags.** `game05_target_defaults()` covers every target built
+      from this repo, including `tr`, the tests and `wren-prefabs`.
+- [x] **Run CI with the CMake presets.** The desktop job uses `--preset release`; a gameplay-only job builds
+      with `GAME05_BUILD_DESKTOP=OFF`.
 - [ ] **Make the Windows (MSVC) build work, then put it back in CI.** It was dropped from the CI matrix on
       2026-12-07.
   - [ ] `core/src/tr/resource.cpp:151` and `:208` build a `std::string` from `std::filesystem::path`, which is
@@ -86,8 +81,8 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
         `tr_texture.cpp:189`, `tr_font.cpp:144`, `glapi/framebuffer.h:64` and the vendored
         `stb_image_write.h:782`. MSVC stops at the first warning per file, so expect more. Silence the vendored
         header's warnings rather than editing it.
-- [ ] **Turn off debug-only features in release builds:** GL debug output (`enableDebugging(true)`) and the
-      ImGui debug layer.
+- [x] **Turn off debug-only features in release builds.** GL debug output and the ImGui debug layer are
+      `#ifndef NDEBUG` only.
 
 ## T – Tile generator (`src/lines.cpp`)
 

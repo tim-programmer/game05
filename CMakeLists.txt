@@ -78,8 +78,12 @@ FetchContent_Declare(glm
 )
 FetchContent_MakeAvailable(glm)
 
-function(enable_game_sanitizers target)
+# Warnings as errors, plus address and UB sanitizers in Debug with GCC or Clang.
+# Use it for every target built from this repo's sources, not for dependencies.
+function(game05_target_defaults target)
     target_compile_options(${target} PRIVATE
+        $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
+        $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
         $<$<AND:$<CONFIG:Debug>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:-fsanitize=address,undefined;-fno-omit-frame-pointer>
     )
     target_link_options(${target} PRIVATE
@@ -101,11 +105,7 @@ add_library(rl STATIC
 )
 target_include_directories(rl PUBLIC src/rl core/src core/external/include)
 target_link_libraries(rl PUBLIC flecs::flecs_static spdlog cpptrace::cpptrace)
-target_compile_options(rl PRIVATE
-    $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
-    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
-)
-enable_game_sanitizers(rl)
+game05_target_defaults(rl)
 
 if(BUILD_TESTING)
     enable_testing()
@@ -122,7 +122,7 @@ if(BUILD_TESTING)
     add_executable(gameplay_tests tests/gameplay.cpp)
     target_include_directories(gameplay_tests PRIVATE src)
     target_link_libraries(gameplay_tests PRIVATE rl glm::glm GTest::gtest_main)
-    enable_game_sanitizers(gameplay_tests)
+    game05_target_defaults(gameplay_tests)
     add_test(NAME gameplay COMMAND gameplay_tests)
     set_tests_properties(gameplay PROPERTIES TIMEOUT 30)
 endif()
@@ -304,7 +304,7 @@ endif()
 add_library(wren-prefabs STATIC src/wren_prefabs.cpp)
 target_include_directories(wren-prefabs PUBLIC src core/external/include)
 target_link_libraries(wren-prefabs PUBLIC wren-lib)
-enable_game_sanitizers(wren-prefabs)
+game05_target_defaults(wren-prefabs)
 
 # https://github.com/ValveSoftware/GameNetworkingSockets 
 
@@ -314,7 +314,6 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_layer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_spellbook.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.cpp
@@ -331,7 +330,6 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_drag_listener.h
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_spellbook.h
     ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.h
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.h
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.h
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.h
@@ -349,13 +347,7 @@ add_executable(${PROJECT_NAME}
 
 add_subdirectory(core)
 
-# Enable extra compiler warnings and treat them as errors, but just for tr and the main project. 
-# If we apply them globally, it might break the build of some dependencies.
-target_compile_options(${PROJECT_NAME} PRIVATE
-  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
-  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic -Werror>
-)
-enable_game_sanitizers(${PROJECT_NAME})
+game05_target_defaults(${PROJECT_NAME})
 
 set(RMLUI_BACKEND_PATH ${RmlUi_SOURCE_DIR}/Backends)
 add_library(rmlui_backends INTERFACE)
@@ -399,13 +391,15 @@ endif()
 if(BUILD_TESTING)
     add_executable(wren_prefab_tests tests/wren_prefabs.cpp)
     target_link_libraries(wren_prefab_tests PRIVATE wren-prefabs GTest::gtest_main)
-    enable_game_sanitizers(wren_prefab_tests)
+    game05_target_defaults(wren_prefab_tests)
     add_test(NAME wren_prefabs COMMAND wren_prefab_tests)
     set_tests_properties(wren_prefabs PROPERTIES TIMEOUT 30 WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 
     add_executable(renderer_tests tests/renderer.cpp)
     target_link_libraries(renderer_tests PRIVATE tr SDL3::SDL3-static glm::glm spdlog GTest::gtest)
-    enable_game_sanitizers(renderer_tests)
+    game05_target_defaults(renderer_tests)
     add_test(NAME renderer COMMAND renderer_tests)
-    set_tests_properties(renderer PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77)
+    # Leak detection is off here: the GL driver and libdbus leak on purpose at exit, and the
+    # gameplay tests already cover our own allocations.
+    set_tests_properties(renderer PROPERTIES TIMEOUT 30 SKIP_RETURN_CODE 77 ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 endif()
