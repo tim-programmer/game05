@@ -1,0 +1,67 @@
+# Milestones
+
+[FIXES.md](FIXES.md) is the source of truth for the work. A "Now" milestone groups FIXES items and is done
+when all of them are ticked and its "Done when" check passes. Only the milestone itself gets a checkbox
+here, so nothing needs ticking twice.
+
+## Now – can be done with the current code
+
+- [ ] **M1 – Clean, reproducible repo**
+  - FIXES: all P0 items, plus "Remove unused dependencies" (P3).
+  - Done when: a fresh clone builds and passes CI on `main`, and a clean build is measurably faster without assimp.
+
+- [ ] **M2 – Gameplay logic is testable**
+  - FIXES: "Split up `game_layer`" (P1).
+  - Done when: a gameplay test runs a full turn (player action → combat and over-time effects → AI → movement)
+    without SDL or OpenGL, and `game_layer.cpp` only handles input, rendering and glue code.
+
+- [ ] **M3 – Mobs that behave**
+  - FIXES: "Improve the mob AI" (P1).
+  - Done when: the tests cover chasing, losing sight, a blocked mob that can't make progress, and an adjacent
+    mob attacking.
+
+- [ ] **M4 – Data-driven content**
+  - FIXES: "Move hard-coded spawning and player setup into config", "Fill components by field name" (P1),
+    "Cut down config formats" (P2).
+  - Done when: you can add a new mob type, or change the player's starting gear, without touching C++.
+
+- [ ] **M5 – Close the core loop**
+  - FIXES: "Give loot and XP on kill", "Add real player death", "Bind hotbar slots to abilities" (P2).
+  - Done when: you can kill mobs for loot and XP, die, see a game-over screen and restart.
+  - **Risk:** death throws away the whole run (map, gear, XP). Decide whether that permadeath is intended
+    before building on it.
+
+- [ ] **M6 – Tidy engine core**
+  - FIXES: "Type the layer messages", "Move debug keys out of the engine core" (P1), the animation-signal leak,
+    hot reload and "Delete dead code" (P2), and the remaining P3 items.
+  - Done when: no message is silently dropped, and a release build runs without the debug UI or GL debug output.
+
+## Future – needs design work first
+
+### F1 – Multiple levels
+- [ ] Use `generate()` (BSP/caverns) instead of the 50×50 arena.
+- [ ] Stairs, using the map's existing exit points (`getExitPoints()`), lead to a new level.
+  - **Risk:** if old levels aren't kept, mobs and items left behind are lost. Decide whether levels persist.
+
+### F2 – Items and inventory
+- [ ] Items on the ground can be picked up.
+- [ ] An inventory UI lets the player equip and unequip items.
+- [ ] Every new ability is reachable by the player (background, shop, scroll or loot).
+
+### F3 – Smarter AI
+- [ ] A* pathfinding, with tests for no path and for blocked paths.
+- [ ] Allegiance-driven behaviour: neutral mobs and fights between factions.
+
+### F4 – Wren behaviour scripting
+- [ ] Scripts can define components and entity callbacks (listed as future work in the Readme).
+
+### F5 – Debugging and playtesting
+- [ ] A `--seed` flag makes runs reproducible.
+- [ ] A one-line state log entry each turn (turn, HP, mob count, errors) allows automated playtest checks.
+
+### F6 – Save and load
+- [ ] Serialize the map and entities between sessions.
+  - **Risk:** a format change can corrupt or invalidate old saves, losing player progress. Version the save format.
+
+### F7 – Release packaging
+- [ ] A `VERSION` set in `project(game05)`, and a packaged build per platform.
