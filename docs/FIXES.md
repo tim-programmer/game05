@@ -77,6 +77,14 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
       helper to add the warning flags too, and use it for `tr` in `core/CMakeLists.txt`.
 - [ ] **Run CI with the CMake presets,** and add a fast job with the desktop build turned off
       (`GAME05_BUILD_DESKTOP=OFF`) that runs only the gameplay tests.
+- [ ] **Make the Windows (MSVC) build work, then put it back in CI.** It was dropped from the CI matrix on
+      2026-12-07.
+  - [ ] `core/src/tr/resource.cpp:151` and `:208` build a `std::string` from `std::filesystem::path`, which is
+        wide on Windows; use `path.string()`. `:228` calls `glob::rglob` with the wrong argument types.
+  - [ ] `/W4 /WX` turns warnings into errors in `map_generation.cpp:131`, `rl_map.cpp:41`, `tr_color.cpp:76`,
+        `tr_texture.cpp:189`, `tr_font.cpp:144`, `glapi/framebuffer.h:64` and the vendored
+        `stb_image_write.h:782`. MSVC stops at the first warning per file, so expect more. Silence the vendored
+        header's warnings rather than editing it.
 - [ ] **Turn off debug-only features in release builds:** GL debug output (`enableDebugging(true)`) and the
       ImGui debug layer.
 
