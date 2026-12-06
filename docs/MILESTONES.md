@@ -36,6 +36,15 @@ here, so nothing needs ticking twice.
     hot reload and "Delete dead code" (P2), and the remaining P3 items.
   - Done when: no message is silently dropped, and a release build runs without the debug UI or GL debug output.
 
+- [ ] **M7 – Scribble tile generator**
+  - FIXES: all of "Tile generator" (T).
+  - Goal: the Tile Editor (`src/lines.cpp`, "Tile Edit" in the debug layer) produces sheets in the style of
+    Kenney's Scribble Dungeons: white paper tiles with smooth, slightly wobbly dark outlines that meet cleanly at
+    corners and across tile edges, and light detail marks inside.
+  - Done when: a seeded `game05 lines` run produces the same sheet every time; outlines are continuous at
+    corners and across neighbouring tiles; every pixel is opaque; and tests check all three without a
+    screenshot.
+
 ## Future – needs design work first
 
 ### F1 – Multiple levels
