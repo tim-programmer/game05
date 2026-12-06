@@ -314,7 +314,6 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_layer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_spellbook.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.cpp
@@ -331,7 +330,6 @@ add_executable(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_drag_listener.h
     ${CMAKE_CURRENT_LIST_DIR}/src/ui_spellbook.h
     ${CMAKE_CURRENT_LIST_DIR}/src/debug_layer.h
-    ${CMAKE_CURRENT_LIST_DIR}/src/file_notifier.h
     ${CMAKE_CURRENT_LIST_DIR}/src/map_render.h
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_path.h
     ${CMAKE_CURRENT_LIST_DIR}/src/spell_particles.h

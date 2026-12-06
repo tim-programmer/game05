@@ -29,26 +29,6 @@
 
 using rl::location;
 
-struct collectible
-{
-    rl::item item;
-    rl::map_location loc;
-};
-
-struct drawable
-{
-    // codepoint for the glyph to draw.
-    uint32_t glyph;
-    glm::u8vec4 color;
-};
-
-struct regeneration
-{
-    int health_amount;
-    int mana_amount;
-    int stamina_amount;
-};
-
 struct renderable
 {
     //renderer::sprite_instance* sprite{ nullptr };
@@ -118,49 +98,6 @@ void game_layer::updatePlayerVisibility()
         m_mr->markDirty();
 }
 
-// void game_layer::movementSystem(flecs::iter& it)
-// {
-//     while(it.next()) {
-//         auto locs = it.field<location>(0);
-
-//         for(auto i : it) {
-//             auto& loc = locs[i];
-
-//             if(!loc.move_queue.empty() && !loc.is_moving) {
-//                 // Start moving to the next location in the queue.
-//                 loc.is_moving = true;
-//                 loc.progress = 0.0f;
-//                 spdlog::debug("Entity starting move from ({}, {}) to ({}, {})",
-//                     loc.cur_loc.x, loc.cur_loc.y,
-//                     loc.move_queue.front().x, loc.move_queue.front().y
-//                 );
-//             }
-
-//             if(loc.is_moving) {
-//                 // Move towards the next location in the queue.
-//                 loc.progress += loc.movement_speed * static_cast<float>(it.delta_time());
-//                 if(loc.progress >= 1.0f) {
-//                     // Reached the target location.
-//                     loc.position = mapToScreenCoords(loc.cur_loc);
-//                     loc.move_queue.pop_front();
-//                     loc.is_moving = false;
-//                     loc.progress = 0.0f;
-//                     loc.pre_loc = loc.cur_loc;
-//                     spdlog::debug("Entity reached location ({}, {}) -- removed from queue",loc.cur_loc.x, loc.cur_loc.y);
-//                 } else {
-//                     const rl::map_location& target_loc = loc.move_queue.front();
-
-//                     // Interpolate position.
-//                     glm::vec3 new_pos{ 0.0f };
-//                     new_pos = mapToScreenCoords(loc.pre_loc);
-//                     loc.position = mapToScreenCoords(target_loc);
-//                     loc.position = glm::mix(new_pos, loc.position, loc.progress);
-//                 }
-//             }
-//         }
-//     }
-// }
-
 void game_layer::wrenWriteFn(WrenVM*, const char* text)
 {
     spdlog::info("{}", text);
@@ -208,22 +145,6 @@ WrenVM* game_layer::createWrenVM()
     return wrenNewVM(&config);
 }
 
-/// Calculate a view matrix for the map, centered on the player.
-/// scaling is the size of a single map square in world units.
-/// The map is drawn in the XY plane, with Z pointing out of the screen.
-/// @param player The player entity, which must have a rl::map_location component.
-/// @param scaling The size of a single map square in world units.
-/// @return A view matrix for rendering the map.
-// glm::mat4 CalcMapViewMatrix(const flecs::entity& player, float cx, float cy, float scaling)
-// {
-//     // XXX bug The player is centered in the window not in the viewport defined by m_content_rect.
-//     glm::vec3 pos{ 
-//         player.get<rl::map_location>().x * scaling - cx,
-//         player.get<rl::map_location>().y * scaling - cy,
-//         2.f 
-//     };
-//     return glm::lookAt(pos, pos + glm::vec3(0, 0, -10.f), glm::vec3(0, 1.f, 0));
-// }
 glm::mat4 game_layer::calcViewMatrix()
 {
     if (m_player.is_alive())
@@ -254,52 +175,11 @@ glm::mat4 game_layer::calcViewMatrix()
     return glm::translate(glm::mat4(1.0f), -screen_pos);
 }
 
-void game_layer::loadComponents(const nlohmann::json& j)
-{
-    for(const auto& [name, data] : j.items()) {
-        spdlog::info("Loading component: {}", name);
-        ecs_size_t size = 0;
-        for(const auto& [field_name, field_type] : data.items()) {
-            const auto field_str = field_type.get<std::string>();
-            spdlog::info("  Field: {} Type: {}", field_name, field_str);
-            if(field_str == "int32" || field_str == "uint32") {
-                size += sizeof(int32_t);
-            } else if(field_str == "int16"|| field_str == "uint16") {
-                size += sizeof(int16_t);
-            } else if(field_str == "int64"|| field_str == "uint64") {
-                size += sizeof(int64_t);
-            } else if(field_str == "float32") {
-                size += sizeof(float);
-            } else if(field_str == "float64") {
-                size += sizeof(double);
-            } else if(field_str == "string") {
-                size += sizeof(std::string);
-            } else {
-                log_throw("Unknown field type: {}", field_str);
-            }   
-        }
-
-        ecs_component_desc_t desc{};
-        desc.type.size = size;
-        desc.type.alignment = alignof(std::max_align_t);
-        desc.type.name = name.c_str();
-
-        ecs_component_init(m_world, &desc);
-        spdlog::info("Registered component: {} (size: {}, alignment: {})", 
-            name, 
-            desc.type.size,
-            desc.type.alignment
-        );
-    }
-}
-
 game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     : core::layer(name)
     , m_game_data(game_data)
     , m_vm(createWrenVM(), wrenFreeVM)
 {
-    m_file_notifier.watch(tr::resource::get_resource_path());
-
     m_animated_sprite_renderer.createSprite("player", game_data["player"]["render"]);
 
     if(!game_data.contains("script")) {
@@ -760,9 +640,6 @@ void game_layer::onUpdate(double delta)
         }, *message);
     }
 
-    // Process any signals generated.
-    m_signal_queue.process();
-
     if (!m_player_actions.empty() && m_player.is_alive()) {
         const auto action = m_player_actions.front();
         m_player_actions.pop_front();
@@ -785,22 +662,6 @@ void game_layer::onUpdate(double delta)
     m_mr->setView(m_view);
 
     m_mr->onUpdate(static_cast<float>(delta));
-
-    // XXX should hide this behind a m_allow_file_edits and have a command line switch to enable.
-    auto changed_files = m_file_notifier.files_changed();
-    for(const auto& fn : changed_files) {
-        if(fn.m_name == "test.wren" && (fn.m_flags & changed_file::mask::file_modified) == changed_file::mask::file_modified) {
-            spdlog::info("XXX file changed {} {}", fn.m_name, fn.m_flags);
-            auto script = tr::resource::load("test.wren");
-            WrenInterpretResult result = wrenInterpret(m_vm.get(), "test.wren", script.c_str());
-
-            switch (result) {
-                case WREN_RESULT_COMPILE_ERROR: spdlog::error("Compile Error!");  break;
-                case WREN_RESULT_RUNTIME_ERROR: spdlog::error("Runtime Error!");  break;
-                case WREN_RESULT_SUCCESS:       spdlog::info("Success!");        break;
-            }
-        }
-    }
 
     // Update sprites against the completed movement and visibility for this frame.
     for (auto entity : m_entities) {
@@ -847,14 +708,6 @@ void game_layer::onUpdate(double delta)
     }), m_entities.end());
 
 
-    // Process animation signals (e.g., animation finished)
-    if(m_player.is_alive() && m_player.has<renderable>()) {
-        auto* sprite = m_player.get<renderable>().sprite;
-        if(sprite) {
-            sprite->onAnimationFinished.process();
-        }
-    }
-    
     // Run update on animated sprites after ECS progress, since we may have changed animation during the ECS update.
     // XXX don't need to set these every frame, only when they change.
     m_animated_sprite_renderer.setProjection(m_camera);
@@ -877,51 +730,5 @@ void game_layer::onRender()
 
     gfx.setViewport(glm::ivec2(0), m_drawable_map_size);
     m_mr->onRender();
-
-    
     m_animated_sprite_renderer.onRender();
-
-    // if(m_map_model_changed) {
-    //     m_sdf_shader->apply();
-    //     m_sdf_shader->setUniform(m_mr_model_id, m_map_model, sizeof(m_map_model));
-    //     m_map_model_changed = false;
-    // }
-
-    // graphics.enableAlphaBlending(true);
-    // m_map_sb->render(m_sdf_shader);
-
-    // m_no_alpha_blend_ct->apply();
-    // m_sb_entities->begin();
-    // m_sb_entities->reserve(m_enemies.size() + 1);
-    // for(const auto& enemy : m_enemies) {
-    //     if(enemy.is_alive()) {
-    //         auto visibility = m_map1.visibility(enemy.get<rl::map_location>().x, enemy.get<rl::map_location>().y);
-    //         glm::u8vec4 color = enemy.get<drawable>().color;
-    //         color.a = static_cast<uint8_t>(static_cast<float>(color.a) * visibility);
-    //         if(visibility > 0.0f) {
-    //             m_square_font.draw(
-    //                 *m_sb_entities, 
-    //                 enemy.get<rl::map_location>().x * m_square_font.pixel_scale(), 
-    //                 enemy.get<rl::map_location>().y * m_square_font.pixel_scale(), 
-    //                 m_font_pixel_size, 
-    //                 enemy.get<drawable>().glyph, 
-    //                 enemy.get<drawable>().color
-    //             );
-    //         }
-    //     }
-    // }
-
-    // if(m_player.is_alive()) {
-    //     m_square_font.draw(
-    //         *m_sb_entities, 
-    //         m_player.get<rl::map_location>().x * m_square_font.pixel_scale(), 
-    //         m_player.get<rl::map_location>().y * m_square_font.pixel_scale(), 
-    //         m_font_pixel_size, 
-    //         m_player.get<drawable>().glyph, 
-    //         m_player.get<drawable>().color
-    //     );
-    // }
-
-    // m_sb_entities->render(m_sdf_shader);
-
 }
