@@ -15,7 +15,7 @@ cmake --build --preset debug
 ctest --test-dir build-Debug --output-on-failure
 ```
 
-Use the `release` preset for an optimized build. The game resolves assets from `resources/` relative to the working directory by default. Pass `--resources /path/to/resources` when launching from elsewhere.
+Use the `release` preset for an optimized build. The game resolves assets from `resources/` relative to the working directory by default. Pass `--resources /path/to/resources` when launching from elsewhere. Debug builds include the developer tools (the ~ console and ImGui editors); release builds need `--debug-tools` for them.
 
 The third-party art packs in `resources/textures/` are not in git because their licences vary. Copy them in locally before running the game. You don't need them to build or to run the tests.
 

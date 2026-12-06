@@ -23,6 +23,7 @@ int main(int argc, char* argv[])
     int width{ 1440 };
     int height{ 960 };
     bool windowed{ false };
+    bool debug_tools{ false };
     bool help_shown{ false };
     std::string resource_path{ "resources" };
 
@@ -40,6 +41,8 @@ int main(int argc, char* argv[])
     args.add_argument("-w", "--width").default_value(1440).nargs(1).scan<'d', int>().store_into(width);
     args.add_argument("-h", "--height").default_value(960).nargs(1).scan<'d', int>().store_into(height);
     args.add_argument("--windowed").default_value(false).nargs(0).implicit_value(true).store_into(windowed);
+    args.add_argument("--debug-tools").default_value(false).nargs(0).implicit_value(true).store_into(debug_tools)
+        .help("Enable the ~ console and ImGui editors in a release build (always on in debug builds).");
     args.add_argument("-r", "--resources", "--resource-path").default_value("resources").nargs(1).store_into(resource_path);
     args.add_argument("--font-scale").default_value(sdf_scale).scan<'g', float>().nargs(1).help("The font scale to apply. Kind of font height.");
     args.add_argument("--padding").default_value(sdf_padding).scan<'d', int>().nargs(1).help("The padding around the glyph.").store_into(sdf_padding);
@@ -135,10 +138,12 @@ int main(int argc, char* argv[])
 
     app.pushLayer<game_layer>("game_layer", game_data);
     app.pushLayer<ui_layer>("ui_layer", game_data);
+    // The ImGui editors and ~ console are developer tools: always on in debug builds, opt-in in release.
 #ifndef NDEBUG
-    // The ImGui editors and log console are developer tools; release builds leave them out.
-    app.pushLayer<debug_layer>("debug_layer", 1024, 128);
+    debug_tools = true;
 #endif
+    if (debug_tools)
+        app.pushLayer<debug_layer>("debug_layer", 1024, 128);
 
 #ifdef NDEBUG
     try {
