@@ -61,6 +61,7 @@ int main(int argc, char* argv[])
     lines_command.add_argument("-a", "--amplitude").help("Largest sideways wobble of a line, in pixels.").nargs(1).scan<'g', float>().default_value(1.5f);
     lines_command.add_argument("-s", "--seed").help("Seed; the same seed gives the same sheet.").nargs(1).scan<'d', int>().default_value(1);
     lines_command.add_argument("--size").help("Tile size in pixels.").nargs(1).scan<'d', int>().default_value(64);
+    lines_command.add_argument("--preview").help("Also write a small dungeon drawn with the tiles to this file.").nargs(1);
     lines_command.add_argument("output").help("The output image file.").nargs(1).required();
     args.add_subparser(lines_command);
 
@@ -115,17 +116,24 @@ int main(int argc, char* argv[])
         spdlog::info("Drawing tiles to {}", output_file);
 
         image img;
-        lines()
-            .setThickness(lines_command.get<float>("--thickness"))
+        lines generator;
+        generator.setThickness(lines_command.get<float>("--thickness"))
             .setAmplitude(lines_command.get<float>("--amplitude"))
             .setSeed(static_cast<uint32_t>(lines_command.get<int>("--seed")))
             .setBorder(size / 8, size / 8)
             .genTiles(img, size, size);
 
-        if (!stbi_write_png(output_file.c_str(), img.getWidth(), img.getHeight(), 4, img.getData().data(), img.getWidth() * 4)) {
-            spdlog::critical("Couldn't write {}", output_file);
+        const auto writePng = [](const std::string& file, const image& pixels) {
+            if (stbi_write_png(file.c_str(), pixels.getWidth(), pixels.getHeight(), 4, pixels.getData().data(), pixels.getWidth() * 4))
+                return true;
+            spdlog::critical("Couldn't write {}", file);
+            return false;
+        };
+        if (!writePng(output_file, img))
             return 1;
-        }
+        if (lines_command.is_used("--preview")
+            && !writePng(lines_command.get<std::string>("--preview"), generator.assembleMap(img, size, size, lines::previewLayout())))
+            return 1;
         return 0;
     }
     

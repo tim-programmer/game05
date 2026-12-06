@@ -49,6 +49,13 @@ here, so nothing needs ticking twice.
     corners and across neighbouring tiles; every pixel is opaque; and tests check all three without a
     screenshot.
 
+- [x] **M8 – Better scribble tiles**
+  - Asked for after M7: a preview of the tiles in use, more variety, and softer ink.
+  - Done: the Tile Editor has a live "Tile Preview" dungeon (`lines::assembleMap`, also `game05 lines --preview`);
+    walls come in two variants (scuffs, pen hatching), floors in four (scuffs, crack, pebbles, specks), plus seven
+    props (doors both ways, stairs, rubble, crate, chest, barrel); ink has pen pressure, a softer edge and slight
+    translucency. Tests cover the sheet layout, variant spread, door orientation and seams across mixed variants.
+
 ## Future – needs design work first
 
 ### F1 – Multiple levels

@@ -10,75 +10,78 @@ namespace {
 
 constexpr int tile_size = 32;
 
+lines generator(uint32_t seed)
+{
+    lines gen;
+    gen.setSeed(seed).setBorder(tile_size / 8, tile_size / 8);
+    return gen;
+}
+
 image makeSheet(uint32_t seed)
 {
     image sheet;
-    lines().setSeed(seed).setBorder(tile_size / 8, tile_size / 8).genTiles(sheet, tile_size, tile_size);
+    generator(seed).genTiles(sheet, tile_size, tile_size);
     return sheet;
 }
 
-// A wall map drawn from the sheet, as the map renderer would: each wall cell uses the tile for
-// its neighbour mask, and floor cells use the floor tile.
-struct drawn_map {
-    int width { 0 };
-    int height { 0 };
-    std::vector<glm::u8vec4> pixels;
+// Ink is dark; both paper fills are light.
+bool inked(const image& img, int x, int y)
+{
+    return img.getPixel(x, y).r < 128;
+}
 
-    drawn_map(const image& sheet, const std::vector<std::string>& layout)
-        : width(static_cast<int>(layout[0].size()) * tile_size)
-        , height(static_cast<int>(layout.size()) * tile_size)
-        , pixels(static_cast<size_t>(width * height))
-    {
-        const auto isWall = [&](int x, int y) {
-            return y >= 0 && y < static_cast<int>(layout.size()) && x >= 0 && x < static_cast<int>(layout[0].size())
-                && layout[static_cast<size_t>(y)][static_cast<size_t>(x)] == '#';
-        };
-        for (int cy = 0; cy < static_cast<int>(layout.size()); ++cy) {
-            for (int cx = 0; cx < static_cast<int>(layout[0].size()); ++cx) {
-                int index = lines::floor_tile;
-                if (isWall(cx, cy)) {
-                    uint8_t mask = 0;
-                    const int offsets[8][2] = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } };
-                    for (int bit = 0; bit < 8; ++bit) {
-                        if (isWall(cx + offsets[bit][0], cy + offsets[bit][1]))
-                            mask = static_cast<uint8_t>(mask | (1 << bit));
-                    }
-                    index = lines::tileIndex(mask);
-                }
-                const int sx = (index % lines::sheet_columns) * tile_size;
-                const int sy = (index / lines::sheet_columns) * tile_size;
-                for (int y = 0; y < tile_size; ++y) {
-                    for (int x = 0; x < tile_size; ++x)
-                        pixels[static_cast<size_t>((cy * tile_size + y) * width + cx * tile_size + x)] = sheet.getPixel(sx + x, sy + y);
-                }
-            }
+bool sameTile(const image& a, int ax, int ay, const image& b, int bx, int by)
+{
+    for (int y = 0; y < tile_size; ++y) {
+        for (int x = 0; x < tile_size; ++x) {
+            if (a.getPixel(ax + x, ay + y) != b.getPixel(bx + x, by + y))
+                return false;
         }
     }
-
-    // Ink is dark; both paper fills are light.
-    bool inked(int x, int y) const
-    {
-        if (x < 0 || y < 0 || x >= width || y >= height)
-            return false;
-        return pixels[static_cast<size_t>(y * width + x)].r < 128;
-    }
-};
+    return true;
+}
 
 }
 
-TEST(TileSheet, HasFortySevenWallShapesPlusFloor)
+TEST(TileSheet, EveryVariantHasTheFortySevenWallShapesThenFloorsAndProps)
 {
-    std::set<int> indices;
-    for (int mask = 0; mask < 256; ++mask)
-        indices.insert(lines::tileIndex(static_cast<uint8_t>(mask)));
-    EXPECT_EQ(indices.size(), static_cast<size_t>(lines::wall_tiles));
-    EXPECT_EQ(*indices.begin(), 0);
-    EXPECT_EQ(*indices.rbegin(), lines::wall_tiles - 1);
-    EXPECT_LT(lines::floor_tile, lines::sheet_columns * lines::sheet_rows);
+    const auto gen = generator(1);
+    std::set<int> all;
+    for (int variant = 0; variant < gen.wallVariants(); ++variant) {
+        std::set<int> shapes;
+        for (int mask = 0; mask < 256; ++mask)
+            shapes.insert(gen.wallTile(static_cast<uint8_t>(mask), variant));
+        EXPECT_EQ(shapes.size(), static_cast<size_t>(lines::wall_shapes));
+        all.insert(shapes.begin(), shapes.end());
+    }
+    for (int variant = 0; variant < gen.floorVariants(); ++variant)
+        all.insert(gen.floorTile(variant));
+    for (int feature = 0; feature < static_cast<int>(lines::prop::count); ++feature)
+        all.insert(gen.propTile(static_cast<lines::prop>(feature)));
+
+    // Every index is used exactly once and fits on the sheet.
+    EXPECT_EQ(all.size(), static_cast<size_t>(gen.tileCount()));
+    EXPECT_EQ(*all.rbegin(), gen.tileCount() - 1);
+    EXPECT_LE(gen.tileCount(), lines::sheet_columns * gen.sheetRows());
 
     // A corner only matters when both edges beside it are walls.
-    EXPECT_EQ(lines::tileIndex(lines::N | lines::NE), lines::tileIndex(lines::N));
-    EXPECT_NE(lines::tileIndex(lines::N | lines::NE | lines::E), lines::tileIndex(lines::N | lines::E));
+    EXPECT_EQ(gen.wallTile(lines::N | lines::NE), gen.wallTile(lines::N));
+    EXPECT_NE(gen.wallTile(lines::N | lines::NE | lines::E), gen.wallTile(lines::N | lines::E));
+}
+
+TEST(TileSheet, VariantsAreSpreadAcrossCells)
+{
+    std::set<int> picked;
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            const int variant = lines::pickVariant(x, y, 4);
+            ASSERT_GE(variant, 0);
+            ASSERT_LT(variant, 4);
+            picked.insert(variant);
+        }
+    }
+    EXPECT_EQ(picked.size(), 4u);
+    EXPECT_EQ(lines::pickVariant(3, 5, 1), 0);
 }
 
 TEST(TileSheet, SameSeedGivesTheSameOpaqueSheet)
@@ -88,41 +91,59 @@ TEST(TileSheet, SameSeedGivesTheSameOpaqueSheet)
     const auto other = makeSheet(8);
     EXPECT_EQ(first.getData(), again.getData());
     EXPECT_NE(first.getData(), other.getData());
-    EXPECT_EQ(first.getWidth(), tile_size * lines::sheet_columns);
-    EXPECT_EQ(first.getHeight(), tile_size * lines::sheet_rows);
     for (size_t alpha = 3; alpha < first.getData().size(); alpha += 4)
         ASSERT_EQ(first.getData()[alpha], 255) << "pixel " << alpha / 4;
 }
 
+TEST(TileSheet, DoorsFollowTheWallsBesideThem)
+{
+    auto gen = generator(5);
+    image sheet;
+    gen.genTiles(sheet, tile_size, tile_size);
+    const auto origin = [&](int index) {
+        return glm::ivec2 { (index % lines::sheet_columns) * tile_size, (index / lines::sheet_columns) * tile_size };
+    };
+    const auto across = gen.assembleMap(sheet, tile_size, tile_size, { "#+#" });
+    const auto horizontal = origin(gen.propTile(lines::prop::door_horizontal));
+    EXPECT_TRUE(sameTile(across, tile_size, 0, sheet, horizontal.x, horizontal.y));
+
+    const auto down = gen.assembleMap(sheet, tile_size, tile_size, { "#", "+", "#" });
+    const auto vertical = origin(gen.propTile(lines::prop::door_vertical));
+    EXPECT_TRUE(sameTile(down, 0, tile_size, sheet, vertical.x, vertical.y));
+}
+
 TEST(TileSheet, OutlinesLineUpAcrossTileSeams)
 {
-    // Edges, outer corners, inner corners, a pillar and a one-wide corridor.
+    // Edges, outer and inner corners, a pillar, a one-wide corridor, props, and mixed variants.
     const std::vector<std::string> layout = {
-        ".......",
-        ".###.#.",
-        ".#.###.",
-        ".#####.",
-        "...#...",
-        ".......",
+        "..........",
+        ".###.#..x.",
+        ".#.###.$..",
+        ".#####..o.",
+        "...#..+...",
+        ".>,.####..",
+        "..........",
     };
-    const drawn_map map(makeSheet(3), layout);
+    auto gen = generator(3);
+    image sheet;
+    gen.genTiles(sheet, tile_size, tile_size);
+    const auto map = gen.assembleMap(sheet, tile_size, tile_size, layout);
 
     int crossings = 0;
-    // Wobble is zero where a line meets a tile edge, so ink on one side of a seam must continue on the other.
-    for (int seam = tile_size; seam < map.width; seam += tile_size) {
-        for (int y = 0; y < map.height; ++y) {
-            const bool left = map.inked(seam - 1, y);
-            const bool right = map.inked(seam, y);
-            EXPECT_EQ(left, right) << "vertical seam x=" << seam << " y=" << y;
-            crossings += left && right;
+    // Wobble and pressure are zero where a line meets a tile edge, so ink on one side of a seam
+    // must continue on the other.
+    for (int seam = tile_size; seam < map.getWidth(); seam += tile_size) {
+        for (int y = 0; y < map.getHeight(); ++y) {
+            const bool left = inked(map, seam - 1, y);
+            EXPECT_EQ(left, inked(map, seam, y)) << "vertical seam x=" << seam << " y=" << y;
+            crossings += left;
         }
     }
-    for (int seam = tile_size; seam < map.height; seam += tile_size) {
-        for (int x = 0; x < map.width; ++x) {
-            const bool above = map.inked(x, seam - 1);
-            const bool below = map.inked(x, seam);
-            EXPECT_EQ(above, below) << "horizontal seam y=" << seam << " x=" << x;
-            crossings += above && below;
+    for (int seam = tile_size; seam < map.getHeight(); seam += tile_size) {
+        for (int x = 0; x < map.getWidth(); ++x) {
+            const bool above = inked(map, x, seam - 1);
+            EXPECT_EQ(above, inked(map, x, seam)) << "horizontal seam y=" << seam << " x=" << x;
+            crossings += above;
         }
     }
     // Guard against a vacuous pass: plenty of outlines do cross seams in this layout.

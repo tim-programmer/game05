@@ -297,57 +297,64 @@ debug_layer::~debug_layer()
     debug::ResetDebugIconTextureAtlas();
 }
 
+void tile_edit::uploadImage(tr::texture_object_ptr& texture, const image& pixels)
+{
+    // Recreate the texture when the size changes (variant counts change the sheet height).
+    if (texture && texture->width<int>() == pixels.getWidth() && texture->height<int>() == pixels.getHeight()) {
+        texture->update(0, 0, pixels.getWidth(), pixels.getHeight(), pixels.getData());
+        return;
+    }
+    texture = core::application::get().getGraphics().createTextureFromMemory(
+        pixels.getData(), pixels.getWidth(), pixels.getHeight(), 4, tr::data_format::UINT8);
+}
+
 void tile_edit::onRender()
 {
     bool redraw_tile{ false };
 
     ImGui::Begin("Tile Editor");
-    // Tile editing controls here
     redraw_tile |= ImGui::SliderFloat("Thickness", &m_thickness, 0.5f, 8.0f);
     redraw_tile |= ImGui::SliderFloat("Wobble", &m_amplitude, 0.0f, 6.0f);
     redraw_tile |= ImGui::SliderFloat("Wobble frequency", &m_wobble_frequency, 0.01f, 0.3f);
+    redraw_tile |= ImGui::SliderFloat("Pen pressure", &m_pressure, 0.0f, 0.6f);
     redraw_tile |= ImGui::SliderInt2("Border", m_border.data(), 0, m_tile_size / 2);
+    redraw_tile |= ImGui::SliderInt("Wall variants", &m_wall_variants, 1, 4);
+    redraw_tile |= ImGui::SliderInt("Floor variants", &m_floor_variants, 1, 4);
     redraw_tile |= ImGui::InputInt("Seed", &m_seed);
     redraw_tile |= ImGui::ColorEdit4("Ink", glm::value_ptr(m_color));
     redraw_tile |= ImGui::ColorEdit4("Floor", glm::value_ptr(m_color_a));
     redraw_tile |= ImGui::ColorEdit4("Wall", glm::value_ptr(m_color_b));
     ImGui::End();
 
-    if(redraw_tile || m_tile_texture == nullptr) {
+    if (redraw_tile || !m_tile_texture || !m_preview_texture) {
         lines line;
-        image tile_image;
         line.setThickness(m_thickness)
             .setAmplitude(m_amplitude)
             .setWobbleFrequency(m_wobble_frequency)
+            .setPressure(m_pressure)
             .setSeed(static_cast<uint32_t>(m_seed))
             .setBorder(m_border[0], m_border[1])
+            .setWallVariants(m_wall_variants)
+            .setFloorVariants(m_floor_variants)
             .setColor(m_color)
             .setColorA(m_color_a)
-            .setColorB(m_color_b)
-            .genTiles(tile_image, m_tile_size, m_tile_size);
+            .setColorB(m_color_b);
+        image sheet;
+        line.genTiles(sheet, m_tile_size, m_tile_size);
+        uploadImage(m_tile_texture, sheet);
 
-        if(!m_tile_texture) {
-            auto& gfx = core::application::get().getGraphics();
-            m_tile_texture = gfx.createTextureFromMemory(
-                tile_image.getData(), 
-                tile_image.getWidth(), 
-                tile_image.getHeight(), 
-                4, 
-                tr::data_format::UINT8
-            );
-        } else {
-            m_tile_texture->update(0, 0, tile_image.getWidth(), tile_image.getHeight(), tile_image.getData());
-        }
+        // A small dungeon built from the sheet, so the tiles can be judged in use.
+        uploadImage(m_preview_texture, line.assembleMap(sheet, m_tile_size, m_tile_size, lines::previewLayout()));
     }
 
-    // Output Image here.
-    ImGui::SetNextWindowContentSize(ImVec2(m_tile_texture->width<float>() * 2.0f, 0.0f));
+    ImGui::SetNextWindowContentSize(ImVec2(m_tile_texture->width<float>(), 0.0f));
     ImGui::Begin("Tile View", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
-    ImGui::Image(
-        (ImTextureID)(uintptr_t)m_tile_texture->id(),
-        ImVec2(m_tile_texture->width<float>() * 2.0f, m_tile_texture->height<float>() * 2.0f),
-        ImVec2(0, 0),
-        ImVec2(1, 1)
-    );
+    ImGui::Image((ImTextureID)(uintptr_t)m_tile_texture->id(),
+        ImVec2(m_tile_texture->width<float>(), m_tile_texture->height<float>()), ImVec2(0, 0), ImVec2(1, 1));
+    ImGui::End();
+
+    ImGui::Begin("Tile Preview", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::Image((ImTextureID)(uintptr_t)m_preview_texture->id(),
+        ImVec2(m_preview_texture->width<float>(), m_preview_texture->height<float>()), ImVec2(0, 0), ImVec2(1, 1));
     ImGui::End();
 }
