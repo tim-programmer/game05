@@ -13,12 +13,11 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
       Without them a fresh clone fails to compile. Commit and push them to `tim-programmer/imgui-node-editor`,
       then update the `GIT_TAG` hash in `CMakeLists.txt`.
 - [ ] **Merge `m1-repo-cleanup` and confirm CI passes** on Linux (GCC and Clang) and Windows (MSVC).
-- [ ] **Remove junk from the repo.**
+- [x] **Remove junk from the repo.**
   - [x] `venv/`, `*.tracy`, `log*.txt`, `Testing/`, `np` and `random` are now in `.gitignore`.
   - [x] The empty `null.cpp` and `core/null.cpp` have been removed with `git rm`.
-  - [ ] Delete `np` and `random`. They are accidental ImageMagick `import` screenshots.
-  - [ ] Decide whether to keep `Simple Pixelated Fire shader/`, `godot-pixel-outline-shader/` and
-        `outline_masked_shader.glsl` (reference material?): commit them, ignore them or delete them.
+  - [x] Deleted `np` and `random`, the accidental ImageMagick `import` screenshots.
+  - [x] The two Godot reference shaders are deleted. The GLSL port is now `resources/shaders/outline_masked_shader.glsl`.
 - [x] **Pin the floating dependencies.** tracy, wren and imgui_node_editor are now pinned to the commits the
       local build was already using.
 
