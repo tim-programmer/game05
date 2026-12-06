@@ -56,6 +56,14 @@ here, so nothing needs ticking twice.
     props (doors both ways, stairs, rubble, crate, chest, barrel); ink has pen pressure, a softer edge and slight
     translucency. Tests cover the sheet layout, variant spread, door orientation and seams across mixed variants.
 
+- [x] **M9 – Character generator**
+  - Front-facing, 128px characters in the scribble ink style, for in-game sprites (animation comes later).
+  - Done: `drawCharacter(character_spec)` in `src/character.cpp`, with 18 features (sex, build, height, skin, face,
+    eyes, brows, nose, mouth, hair and colour, beard, clothing and colour, armour, helmet, weapon, shield), a seeded
+    `character_spec::random`, a Character tab in the Tile Editor and Tile View windows, and `game05 character`.
+    Tests check determinism, that every option changes the drawing, and that ink stays inside a transparent frame.
+  - The tiles and characters share one pen (`src/ink.{h,cpp}`).
+
 ## Future – needs design work first
 
 ### F1 – Multiple levels

@@ -105,6 +105,8 @@ M7 by replacing the three line algorithms with one stroke routine.
       continue across every seam of an assembled wall map. The generator is now the `tilegen` library.
 - [x] **Remove the divide by zero in the dash code.** The dash code is gone.
 - [x] **Floor variants** (M8): four floor styles and two wall styles, picked per cell with `lines::pickVariant`.
+- [ ] **Use generated characters in the game.** The player and mobs still use the old sprite sheets, which face east;
+      generated characters face the viewer, so the walk and idle animations will need redoing with them.
 - [ ] **Use the sheet in the map renderer.** `map_render` still draws its old tiles; `lines::assembleMap` shows how
       to pick tiles for a map.
 

@@ -9,6 +9,7 @@
 #include "game_layer.h"
 #include "ui_layer.h"
 #include "debug_layer.h"
+#include "character.h"
 #include "lines.h"
 #include "stb_image_write.h"
 
@@ -64,6 +65,14 @@ int main(int argc, char* argv[])
     lines_command.add_argument("--preview").help("Also write a small dungeon drawn with the tiles to this file.").nargs(1);
     lines_command.add_argument("output").help("The output image file.").nargs(1).required();
     args.add_subparser(lines_command);
+
+    argparse::ArgumentParser character_command("character");
+    character_command.add_description("Generate an ink-drawn character from a seed.");
+    character_command.add_argument("-s", "--seed").help("Seed; the same seed gives the same character.").nargs(1).scan<'d', int>().default_value(1);
+    character_command.add_argument("--size").help("Image size in pixels.").nargs(1).scan<'d', int>().default_value(128);
+    character_command.add_argument("--lineup").help("Draw 16 characters (seed onwards) on paper instead of one.").default_value(false).implicit_value(true).nargs(0);
+    character_command.add_argument("output").help("The output image file.").nargs(1).required();
+    args.add_subparser(character_command);
 
     try {
         args.parse_args(argc, argv);
@@ -143,6 +152,40 @@ int main(int argc, char* argv[])
         return 0;
     }
     
+    if (args.is_subcommand_used("character")) {
+        const auto& output_file = character_command.get<std::string>("output");
+        const int size = character_command.get<int>("--size");
+        const auto seed = static_cast<uint32_t>(character_command.get<int>("--seed"));
+        if (size < 32 || size > 1024) {
+            spdlog::critical("--size must be between 32 and 1024 pixels, not {}.", size);
+            return 1;
+        }
+        image out;
+        if (!character_command.get<bool>("--lineup")) {
+            out = drawCharacter(character_spec::random(seed), size);
+        } else {
+            // 8 x 2 characters, alpha-blended onto paper.
+            out.setDimensions(size * 8, size * 2, { 245, 242, 235, 255 });
+            for (int index = 0; index < 16; ++index) {
+                const auto figure = drawCharacter(character_spec::random(seed + static_cast<uint32_t>(index)), size);
+                for (int y = 0; y < size; ++y) {
+                    for (int x = 0; x < size; ++x) {
+                        const auto over = figure.getPixel(x, y);
+                        const int ox = (index % 8) * size + x, oy = (index / 8) * size + y;
+                        const auto under = out.getPixel(ox, oy);
+                        const float alpha = over.a / 255.0f;
+                        out.setPixel(ox, oy, glm::u8vec4(glm::mix(glm::vec4(under), glm::vec4(over), alpha)));
+                    }
+                }
+            }
+        }
+        if (!stbi_write_png(output_file.c_str(), out.getWidth(), out.getHeight(), 4, out.getData().data(), out.getWidth() * 4)) {
+            spdlog::critical("Couldn't write {}", output_file);
+            return 1;
+        }
+        return 0;
+    }
+
     tr::resource::set_resource_path(resource_path);
     // fun fact. Using a braced initializer to create game_data wraps it in a json array
     // well not so fun after all.

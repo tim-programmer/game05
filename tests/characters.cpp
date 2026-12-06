@@ -1,0 +1,112 @@
+#include <gtest/gtest.h>
+
+#include <vector>
+
+#include "character.h"
+
+namespace {
+
+// Every option of every feature is visible on this character: short hair, no helmet,
+// tunic, no armour, nothing in either hand.
+character_spec plainCharacter()
+{
+    character_spec spec;
+    spec.set(feature::hair, 1);
+    return spec;
+}
+
+bool frameIsTransparent(const image& img)
+{
+    for (int step = 0; step < img.getWidth(); ++step) {
+        if (img.getPixel(step, 0).a || img.getPixel(step, img.getHeight() - 1).a
+            || img.getPixel(0, step).a || img.getPixel(img.getWidth() - 1, step).a)
+            return false;
+    }
+    return true;
+}
+
+}
+
+TEST(Characters, EveryFeatureHasNamedOptions)
+{
+    for (size_t part = 0; part < feature_count; ++part) {
+        const auto which = static_cast<feature>(part);
+        ASSERT_NE(featureName(which), nullptr);
+        EXPECT_GE(featureOptions(which).size(), 2u) << featureName(which);
+        for (const char* option : featureOptions(which))
+            EXPECT_NE(option, nullptr);
+    }
+    // Out-of-range choices wrap around the feature's list.
+    character_spec spec;
+    spec.set(feature::sex, 3);
+    EXPECT_EQ(spec[feature::sex], 1);
+    spec.set(feature::weapon, -1);
+    EXPECT_EQ(spec[feature::weapon], static_cast<int>(featureOptions(feature::weapon).size()) - 1);
+}
+
+TEST(Characters, SameSpecGivesTheSameImage)
+{
+    const auto spec = character_spec::random(42);
+    const auto first = drawCharacter(spec);
+    EXPECT_EQ(first.getData(), drawCharacter(spec).getData());
+    EXPECT_EQ(first.getWidth(), 128);
+    EXPECT_EQ(first.getHeight(), 128);
+
+    // The seed changes the hand-drawn wobble even when every option matches.
+    auto wobbled = spec;
+    wobbled.seed = 43;
+    EXPECT_NE(first.getData(), drawCharacter(wobbled).getData());
+}
+
+TEST(Characters, EveryOptionChangesTheDrawing)
+{
+    for (size_t part = 0; part < feature_count; ++part) {
+        const auto which = static_cast<feature>(part);
+        std::vector<std::vector<uint8_t>> drawings;
+        for (int option = 0; option < static_cast<int>(featureOptions(which).size()); ++option) {
+            auto spec = plainCharacter();
+            spec.set(which, option);
+            const auto pixels = drawCharacter(spec).getData();
+            for (size_t other = 0; other < drawings.size(); ++other)
+                EXPECT_NE(pixels, drawings[other]) << featureName(which) << ": " << featureOptions(which)[static_cast<size_t>(option)]
+                                                   << " looks the same as " << featureOptions(which)[other];
+            drawings.push_back(pixels);
+        }
+    }
+}
+
+TEST(Characters, InkStaysInsideATransparentFrame)
+{
+    for (int size : { 64, 128, 256 }) {
+        for (uint32_t seed = 1; seed <= 60; ++seed) {
+            const auto figure = drawCharacter(character_spec::random(seed), size);
+            ASSERT_TRUE(frameIsTransparent(figure)) << "size " << size << ", seed " << seed;
+            EXPECT_GT(figure.getPixel(size / 2, size / 2).a, 0) << "size " << size << ", seed " << seed;
+        }
+    }
+    // The tallest, widest options together: heavy, tall, a bun or spiky hair, a spear, a kite shield.
+    for (int hair : { 4, 5 }) {
+        character_spec big;
+        big.set(feature::build, 2).set(feature::height, 2).set(feature::hair, hair).set(feature::weapon, 3)
+            .set(feature::shield, 2).set(feature::armour, 3).set(feature::clothing, 1).set(feature::beard, 3);
+        EXPECT_TRUE(frameIsTransparent(drawCharacter(big))) << "hair " << hair;
+        big.set(feature::helmet, 3);
+        EXPECT_TRUE(frameIsTransparent(drawCharacter(big))) << "hair " << hair << " with a helm";
+    }
+}
+
+TEST(Characters, RandomCharactersAvoidOddMixes)
+{
+    for (uint32_t seed = 1; seed <= 300; ++seed) {
+        const auto spec = character_spec::random(seed);
+        for (size_t part = 0; part < feature_count; ++part)
+            ASSERT_LT(spec.choice[part], featureOptions(static_cast<feature>(part)).size());
+        if (spec[feature::sex] == 1) {
+            EXPECT_EQ(spec[feature::beard], 0) << "seed " << seed;
+        }
+        const int weapon = spec[feature::weapon];
+        if (weapon == 3 || weapon == 4 || weapon == 5) {
+            EXPECT_EQ(spec[feature::shield], 0) << "seed " << seed;
+        }
+    }
+}
