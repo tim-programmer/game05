@@ -78,6 +78,9 @@ private:
     /// One wobbly stroke. The wobble fades to zero at both ends so strokes meet exactly.
     void drawLine(image& img, glm::vec2 from, glm::vec2 to, float strength = 1.0f);
     void stamp(image& img, glm::vec2 center, float strength);
+    /// A float in [0, 1) built from the raw mt19937 output, so a seed gives the same sheet with
+    /// any standard library (std::uniform_real_distribution's algorithm isn't specified).
+    float unit();
 
     float m_thickness { 2.5f };
     float m_amplitude { 1.5f };

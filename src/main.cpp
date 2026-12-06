@@ -105,6 +105,10 @@ int main(int argc, char* argv[])
     if (args.is_subcommand_used("lines")) {
         const auto& output_file = lines_command.get<std::string>("output");
         const int size = lines_command.get<int>("--size");
+        if (size < 8 || size > 1024) {
+            spdlog::critical("--size must be between 8 and 1024 pixels, not {}.", size);
+            return 1;
+        }
         spdlog::info("Drawing tiles to {}", output_file);
 
         image img;

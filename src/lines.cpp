@@ -58,13 +58,13 @@ void image::compositeInk(const glm::vec4& color)
 {
     for (size_t pixel = 0; pixel < m_ink.size(); ++pixel) {
         const float amount = m_ink[pixel] * color.a;
+        m_ink[pixel] = 0.0f;
         if (amount <= 0.0f)
             continue;
         for (size_t channel = 0; channel < 3; ++channel) {
             uint8_t& value = m_data[pixel * 4 + channel];
             value = toByte(glm::mix(value / 255.0f, color[static_cast<glm::length_t>(channel)], amount));
         }
-        m_ink[pixel] = 0.0f;
     }
 }
 
@@ -190,15 +190,19 @@ void lines::drawTile(image& img, int ox, int oy, int tile_w, int tile_h, uint8_t
     drawDetail(img, { left + margin, top + margin }, { right - margin, bottom - margin }, 2);
 }
 
+float lines::unit()
+{
+    return static_cast<float>(m_rng() >> 8) * (1.0f / 16777216.0f);
+}
+
 void lines::drawDetail(image& img, glm::vec2 min, glm::vec2 max, int count)
 {
     if (max.x <= min.x || max.y <= min.y)
         return;
-    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     for (int mark = 0; mark < count; ++mark) {
-        const glm::vec2 start = min + (max - min) * glm::vec2(unit(m_rng), unit(m_rng));
-        const float angle = unit(m_rng) * 2.0f * std::numbers::pi_v<float>;
-        const float length = 3.0f + unit(m_rng) * 6.0f;
+        const glm::vec2 start = min + (max - min) * glm::vec2(unit(), unit());
+        const float angle = unit() * 2.0f * std::numbers::pi_v<float>;
+        const float length = 3.0f + unit() * 6.0f;
         const glm::vec2 end = glm::clamp(start + length * glm::vec2(std::cos(angle), std::sin(angle)), min, max);
         drawLine(img, start, end, 0.35f);
     }
@@ -215,11 +219,10 @@ void lines::drawLine(image& img, glm::vec2 from, glm::vec2 to, float strength)
     const glm::vec2 normal { -along.y / length, along.x / length };
 
     // Smooth 1D value noise: random heights at a fixed spacing, eased between.
-    std::uniform_real_distribution<float> height(-1.0f, 1.0f);
     const float spacing = 1.0f / std::max(m_frequency, 0.001f);
     std::vector<float> lattice(static_cast<size_t>(length / spacing) + 2);
     for (auto& value : lattice)
-        value = height(m_rng);
+        value = unit() * 2.0f - 1.0f;
 
     // Straight near each end, so two strokes meeting at a point (such as across a tile seam)
     // match pixel for pixel, then the wobble eases in.
