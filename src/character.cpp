@@ -130,7 +130,7 @@ const species_look looks[] = {
     // Kobold: small, snouted, little horns and a tail.
     { { glm::vec4 { 0.78f, 0.46f, 0.30f, 1 }, { 0.72f, 0.40f, 0.26f, 1 }, { 0.66f, 0.50f, 0.30f, 1 }, { 0.62f, 0.36f, 0.26f, 1 }, { 0.54f, 0.32f, 0.24f, 1 }, { 0.44f, 0.28f, 0.22f, 1 } },
         0.78f, 1.15f, -1, ears::none, horns::small, false, true, false, true },
-    // Minotaur: huge, bull-headed.
+    // Minotaur: bulky and bull-headed (the horns cap its height to stay in the frame).
     { { glm::vec4 { 0.56f, 0.40f, 0.28f, 1 }, { 0.48f, 0.34f, 0.24f, 1 }, { 0.40f, 0.30f, 0.22f, 1 }, { 0.62f, 0.50f, 0.36f, 1 }, { 0.30f, 0.24f, 0.20f, 1 }, { 0.22f, 0.20f, 0.18f, 1 } },
         1.08f, 1.05f, 5, ears::bull, horns::bull, false, true },
     // Demon: horns, wings and a spaded tail.
@@ -830,18 +830,27 @@ character_spec character_spec::randomMonster(uint32_t seed)
     for (size_t part = 0; part < feature_count; ++part)
         spec.set(static_cast<feature>(part), static_cast<int>(rng() % featureOptions(static_cast<feature>(part)).size()));
     spec.set(feature::species, 1 + static_cast<int>(rng() % (std::size(species_names) - 1)));
-    const auto& look = looks[spec[feature::species]];
-    if (look.skull || look.snout || look.crest || spec[feature::sex] == 1)
-        spec.set(feature::beard, 0);
-    if (look.skull || look.crest || look.horn == horns::small)
-        spec.set(feature::hair, 0);
-    if (look.horn != horns::none || rng() % 4)
-        spec.set(feature::helmet, 0); // a monster's head is its best feature; horns stay visible
-    if (look.bulk >= 5 && rng() % 2)
-        spec.set(feature::clothing, 4).set(feature::armour, 0); // brutes go bare-chested
+    if (rng() % 4)
+        spec.set(feature::helmet, 0); // a monster's head is its best feature
+    if (looks[spec[feature::species]].bulk >= 5 && rng() % 2)
+        spec.set(feature::clothing, 4); // brutes go bare-chested
     if (spec[feature::weapon] == 3 || spec[feature::weapon] == 4 || spec[feature::weapon] == 5)
         spec.set(feature::shield, 0);
-    return spec;
+    return spec.suitSpecies();
+}
+
+character_spec& character_spec::suitSpecies()
+{
+    const auto& look = looks[(*this)[feature::species]];
+    if (look.skull || look.snout || look.crest || (*this)[feature::sex] == 1)
+        set(feature::beard, 0);
+    if (look.skull || look.crest || look.horn == horns::small)
+        set(feature::hair, 0);
+    if (look.horn != horns::none || look.crest)
+        set(feature::helmet, 0); // horns and crests stay visible
+    if ((*this)[feature::clothing] == 4)
+        set(feature::armour, 0); // a loincloth means a bare chest
+    return *this;
 }
 
 image drawCharacter(const character_spec& spec, int size)

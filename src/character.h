@@ -52,6 +52,9 @@ struct character_spec {
     static character_spec random(uint32_t seed);
     /// A humanoid monster (any species but human) picked at random from `seed`.
     static character_spec randomMonster(uint32_t seed);
+    /// Drop what the species can't show: beards on skulls and snouts, hair under crests, hats over
+    /// horns or crests, armour over a loincloth. Call it after changing the species.
+    character_spec& suitSpecies();
 };
 
 /// Draw a character facing the viewer, in the ink style of the scribble tiles, on a transparent

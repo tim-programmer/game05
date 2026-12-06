@@ -215,7 +215,7 @@ int main(int argc, char* argv[])
             constexpr uint32_t species = 9;
             if (index < species) {
                 auto body = character_spec::randomMonster(seed);
-                return drawCharacter(body.set(feature::species, static_cast<int>(index) + 1).set(feature::helmet, 0), size);
+                return drawCharacter(body.set(feature::species, static_cast<int>(index) + 1).set(feature::helmet, 0).suitSpecies(), size);
             }
             auto beast = creature_spec::random(seed);
             beast.kind = static_cast<creature>(index - species);

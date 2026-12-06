@@ -362,7 +362,7 @@ bool tile_edit::monsterControls()
     }
 
     // One list of kinds: the humanoid species (every species but human), then the creatures.
-    constexpr int species_count = 9;
+    const int species_count = static_cast<int>(featureOptions(feature::species).size()) - 1;
     std::vector<const char*> kinds;
     for (int species = 1; species <= species_count; ++species)
         kinds.push_back(featureOptions(feature::species)[static_cast<size_t>(species)]);
@@ -372,7 +372,7 @@ bool tile_edit::monsterControls()
     if (ImGui::Combo("Kind", &kind, kinds.data(), static_cast<int>(kinds.size()))) {
         m_monster.humanoid = kind < species_count;
         if (m_monster.humanoid)
-            m_monster.body.set(feature::species, kind + 1);
+            m_monster.body.set(feature::species, kind + 1).suitSpecies();
         else
             m_monster.beast.kind = static_cast<creature>(kind - species_count);
         changed = true;

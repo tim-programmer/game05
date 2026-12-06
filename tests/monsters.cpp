@@ -93,6 +93,20 @@ TEST(Monsters, InkStaysInsideATransparentFrame)
     }
 }
 
+TEST(Monsters, ChangingSpeciesTidiesWhatItCannotShow)
+{
+    // A bearded, haired, helmeted human in plate and a loincloth, turned into a skeleton and a lizardfolk.
+    for (int species : { 4, 6 }) {
+        character_spec spec;
+        spec.set(feature::beard, 3).set(feature::hair, 2).set(feature::helmet, 3).set(feature::clothing, 4).set(feature::armour, 3);
+        spec.set(feature::species, species).suitSpecies();
+        EXPECT_EQ(spec[feature::beard], 0);
+        EXPECT_EQ(spec[feature::hair], 0);
+        EXPECT_EQ(spec[feature::helmet], species == 6 ? 0 : 3); // a crest pushes the helm off; a skull can wear one
+        EXPECT_EQ(spec[feature::armour], 0);
+    }
+}
+
 TEST(Monsters, RandomHumanoidsAreNeverHumanAndCharactersAlwaysAre)
 {
     for (uint32_t seed = 1; seed <= 200; ++seed) {
@@ -101,6 +115,9 @@ TEST(Monsters, RandomHumanoidsAreNeverHumanAndCharactersAlwaysAre)
         const int species = monster[feature::species];
         if (species == 8 || species == 9 || species == 7) { // horned: minotaur, demon, kobold
             EXPECT_EQ(monster[feature::helmet], 0) << "seed " << seed;
+        }
+        if (monster[feature::clothing] == 4) {
+            EXPECT_EQ(monster[feature::armour], 0) << "seed " << seed;
         }
         EXPECT_EQ(character_spec::random(seed)[feature::species], 0) << "seed " << seed;
         EXPECT_LT(character_spec::random(seed)[feature::clothing], 4) << "seed " << seed; // no loincloths on people
