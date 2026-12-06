@@ -20,7 +20,7 @@ here, so nothing needs ticking twice.
   - Done when: the tests cover chasing, losing sight, a blocked mob that can't make progress, and an adjacent
     mob attacking.
 
-- [ ] **M4 – Data-driven content**
+- [x] **M4 – Data-driven content**
   - FIXES: "Move hard-coded spawning and player setup into config", "Fill components by field name" (P1),
     "Cut down config formats" (P2).
   - Done when: you can add a new mob type, or change the player's starting gear, without touching C++.

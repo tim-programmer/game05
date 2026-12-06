@@ -32,10 +32,10 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
   - [x] When the main step is blocked by a wall or an ally, movement tries the other axis.
   - [x] Tests cover chasing around a wall, both steps blocked, no line of sight, out of range, an adjacent
         attack, and a downed player.
-- [ ] **Move hard-coded spawning and player setup into config.** That covers `"Goblin Warrior"`, the enemy
-      count of 10, the goblin name list (`:655-709`) and the player's stats (`:504-515`).
-- [ ] **Fill components by field name.** Use designated initializers (`.str = …`) for `stats` and other
-      components instead of positional values.
+- [x] **Move hard-coded spawning and player setup into config.** `game.cfg` now has `player.tags` (stats,
+      health, gear) and a `spawns` list (mob, count, names). The free-tile search is `rl::findFreeSpawn` and is tested.
+- [x] **Fill components by field name.** `stats`, `perceptive` and the resource pools use designated
+      initializers in `rl::applyActorTags` and the tests.
 - [ ] **Type the layer messages.** Replace `std::any` with `std::variant<std::string, HudSnapshot>` (drop
       the `const char*` case), remove `m_message_queue_mutex` since everything runs on one thread, and stop
       `game_layer::onUpdate` from silently dropping its messages. Keep the `file_notifier` mutex, which
@@ -60,9 +60,8 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
   - [ ] The unused `resources/*.yml` files.
   - [ ] `.github/copilot-instructions.md`, which is stale.
 - [ ] **Simplify `map_location`.** Use `auto operator<=>(...) const = default;` and make `location_t` an `int`.
-- [ ] **Cut down config formats.** Delete the unused YAML files. JSON (`.cfg`, `map.json`) holds the game
-      data and TOML holds the texture and atlas configs. Either keep that split on purpose or move one to the
-      other.
+- [x] **Cut down config formats.** The YAML files are deleted. JSON for game data and TOML for texture and
+      atlas configs is kept on purpose and documented in the Readme.
 
 ## P3 – Build and CI
 

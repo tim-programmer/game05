@@ -36,6 +36,16 @@ The gameplay build needs no window system or OpenGL. The desktop build registers
 - `core/` contains the SDL application and reusable graphics code.
 - `resources/` contains runtime assets and configuration. `tests/` contains gameplay and OpenGL regression tests.
 
+## Game data
+
+Game data is JSON: `resources/game.cfg` and `map.json`. Texture and atlas descriptions used by the texture editor are TOML.
+
+In `game.cfg`:
+
+- `player.tags` sets the player's health, mana, stamina, starting `inventory`, `stats` and `perceptive`, in the same format as mob tags.
+- `spawns` lists the mobs placed at startup. Each entry has a `mob` prefab name, a `count`, and optional `names`, which are given out in order.
+- A new mob type needs an entry under `mobs` (or a Wren prefab) plus a sprite. The game plays the `idle-east`, `hurt` and `walk-east` animations and ignores any that a sprite lacks.
+
 ## Wren mob prefabs
 
 The startup script selected by `script` in `resources/game.cfg` can call
