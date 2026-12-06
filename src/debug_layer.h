@@ -17,6 +17,8 @@
 #include "debug/mapgen.h"
 #include "layer.h"
 
+class image;
+
 class tile_edit
 {
 public:
@@ -24,10 +26,16 @@ public:
     ~tile_edit() = default;
     void onRender();
 private:
+    void uploadImage(tr::texture_object_ptr& texture, const image& pixels);
+
     tr::texture_object_ptr m_tile_texture;
+    tr::texture_object_ptr m_preview_texture;
     float m_thickness{ 2.5f };
     float m_amplitude{ 1.5f };
     float m_wobble_frequency{ 0.06f };
+    float m_pressure{ 0.25f };
+    int m_wall_variants{ 2 };
+    int m_floor_variants{ 4 };
     int m_seed{ 1 };
     int m_tile_size{ 64 };
     glm::vec4 m_color{ 0.17f, 0.17f, 0.17f, 1.0f };   // ink

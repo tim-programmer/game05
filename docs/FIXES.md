@@ -104,8 +104,9 @@ M7 by replacing the three line algorithms with one stroke routine.
 - [x] **Add tests.** `tests/tiles.cpp` checks the 47-tile reduction, seed determinism, opaque pixels and that outlines
       continue across every seam of an assembled wall map. The generator is now the `tilegen` library.
 - [x] **Remove the divide by zero in the dash code.** The dash code is gone.
-- [ ] **Possible next step:** floor variants. Every floor cell currently uses the same tile, so its marks repeat in a
-      visible grid. A few seeded floor tiles picked per cell would hide it. The map renderer doesn't use the sheet yet.
+- [x] **Floor variants** (M8): four floor styles and two wall styles, picked per cell with `lines::pickVariant`.
+- [ ] **Use the sheet in the map renderer.** `map_render` still draws its old tiles; `lines::assembleMap` shows how
+      to pick tiles for a map.
 
 ## Instruction files
 
