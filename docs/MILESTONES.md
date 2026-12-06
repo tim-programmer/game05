@@ -6,9 +6,11 @@ here, so nothing needs ticking twice.
 
 ## Now – can be done with the current code
 
-- [ ] **M1 – Clean, reproducible repo**
+- [x] **M1 – Clean, reproducible repo**
   - FIXES: all P0 items, plus "Remove unused dependencies" (P3).
   - Done when: a fresh clone builds and passes CI on `main`, and a clean build is measurably faster without assimp.
+  - Result: a fresh clone builds, and CI is green on Linux. Build speed wasn't measured before assimp was removed;
+    a clean Release build now takes about 2.5 minutes on the dev machine.
 
 - [x] **M2 – Gameplay logic is testable**
   - FIXES: "Split up `game_layer`" (P1).

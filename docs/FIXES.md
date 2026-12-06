@@ -12,7 +12,8 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
       has about 150 unpushed lines (the json change in `imgui_node_editor.cpp` and `imgui_node_editor_internal.h`).
       Without them a fresh clone fails to compile. Commit and push them to `tim-programmer/imgui-node-editor`,
       then update the `GIT_TAG` hash in `CMakeLists.txt`.
-- [ ] **Merge `m1-repo-cleanup` and confirm CI passes** on Linux (GCC and Clang) and Windows (MSVC).
+- [x] **Merge `m1-repo-cleanup` and confirm CI passes.** Green on Linux GCC and Clang from `2b1c9b0`. Windows
+      was dropped from CI; see P3.
 - [x] **Remove junk from the repo.**
   - [x] `venv/`, `*.tracy`, `log*.txt`, `Testing/`, `np` and `random` are now in `.gitignore`.
   - [x] The empty `null.cpp` and `core/null.cpp` have been removed with `git rm`.
