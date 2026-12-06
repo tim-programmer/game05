@@ -6,6 +6,7 @@
 #include "application.h"
 #include "ui_layer.h"
 #include "hud_snapshot.h"
+#include "messages.h"
 #include "viewport_layout.h"
 #include "tr/resource.h"
 #include "core_util.h"
@@ -241,7 +242,7 @@ void HoverListener::HidePopup()
     m_popup->SetAttribute("style", "display:none;");
 }
 
-ui_layer::ui_layer(std::string_view name)
+ui_layer::ui_layer(std::string_view name, const nlohmann::json& game_data)
     : core::layer(name)
 {
     auto& app{ core::application::get() };
@@ -280,6 +281,8 @@ ui_layer::ui_layer(std::string_view name)
         player_data_model.Bind("max_mana", &m_player_mana.max_mana);
         player_data_model.Bind("stamina", &m_player_stamina.cur_stamina);
         player_data_model.Bind("max_stamina", &m_player_stamina.max_stamina);
+        player_data_model.Bind("experience", &m_player_stats.experience);
+        player_data_model.Bind("copper", &m_player_copper);
 
         player_data_model.Bind("physical_critical_strike_chance", &m_player_derived_stats.physical_critical_strike_chance);
         player_data_model.Bind("physical_critical_strike_damage", &m_player_derived_stats.physical_critical_strike_damage);
@@ -302,7 +305,10 @@ ui_layer::ui_layer(std::string_view name)
     }
 
     // Spellbook data model, needs to go before loading the document so it's available when the document is parsed.
-    m_spellbook = std::make_unique<ui::spellbook>(m_context);
+    std::vector<ui::spellbook::spell> spells;
+    for (const auto& [abilityName, ability] : game_data.value("abilities", nlohmann::json::object()).items())
+        spells.push_back({ abilityName, ability.value("icon", ""), ability.value("description", "") });
+    m_spellbook = std::make_unique<ui::spellbook>(m_context, std::move(spells));
 
     m_document = m_context->LoadDocument(tr::resource::get_resource_path() + "/ui.rml");
     if (!m_document) {
@@ -335,6 +341,8 @@ ui_layer::ui_layer(std::string_view name)
     for(auto el : slots) {
         drag_listener::registerDraggableContainer(m_sp_dragging.get(), el, "hotbar-slot");
     }
+
+    fillHotbar(game_data);
 
     // Set the spellbook element for the spellbook UI, needs to go after loading the document.
     m_spellbook->setSpellbookElement(m_document->GetElementById("spellbook-inner-left"));
@@ -397,9 +405,22 @@ bool ui_layer::onEvent(const core::event& evt, bool swallowed)
             swallowed |= !m_context->ProcessTextInput(e->text.text);
             break;
         case SDL_EVENT_KEY_DOWN: {
-            if (e->key.scancode == SDL_SCANCODE_1) {
-                spdlog::debug("Hotbar key 1 pressed");
-            } else if (e->key.scancode == SDL_SCANCODE_P) {
+            if (m_game_over_shown) {
+                // Only Enter does anything on the game-over screen.
+                if (e->key.scancode == SDL_SCANCODE_RETURN || e->key.scancode == SDL_SCANCODE_KP_ENTER) {
+                    if (auto* panel = m_document->GetElementById("game-over"))
+                        panel->SetAttribute("style", "display: none;");
+                    m_game_over_shown = false;
+                    core::application::get().postMessage({ "game_layer", RestartRun {} });
+                }
+                swallowed = true;
+                break;
+            }
+            if (handleHotbarKey(e->key.scancode)) {
+                swallowed = true;
+                break;
+            }
+            if (e->key.scancode == SDL_SCANCODE_P) {
                 auto* spellbook = m_document->GetElementById("sb-container");
                 if (spellbook) {
                     if (m_spellbook_open) {
@@ -464,12 +485,15 @@ void ui_layer::onUpdate(double delta)
         } else if (auto* text = std::any_cast<const char*>(&msg.m_message)) {
             m_log_entries.emplace_back(*text);
             may_need_scroll = true;
+        } else if (const auto* over = std::any_cast<GameOver>(&msg.m_message)) {
+            showGameOver(*over);
         } else if (const auto* snapshot = std::any_cast<HudSnapshot>(&msg.m_message)) {
             m_player_stats = snapshot->attributes;
             m_player_derived_stats = compute_derived_stats(m_player_stats);
             m_player_harmable = snapshot->health;
             m_player_mana = snapshot->magic;
             m_player_stamina = snapshot->energy;
+            m_player_copper = snapshot->copper;
             if (m_player_data_model)
                 m_player_data_model.DirtyAllVariables();
         } else {
@@ -497,6 +521,55 @@ void ui_layer::onUpdate(double delta)
     // m_ui->onUpdate(delta);
 
     m_context->Update();
+}
+
+void ui_layer::fillHotbar(const nlohmann::json& game_data)
+{
+    // Slots are numbered 1-9 then 0, matching the keys.
+    const auto abilities = game_data.value("abilities", nlohmann::json::object());
+    const auto bound = game_data.value("hotbar", nlohmann::json::array());
+    for (size_t index = 0; index < std::min<size_t>(bound.size(), 10); ++index) {
+        const auto abilityName = bound[index].get<std::string>();
+        auto* slot = m_document->GetElementById(fmt::format("hotbar-slot-{}", (index + 1) % 10));
+        if (!slot || !abilities.contains(abilityName)) {
+            spdlog::warn("Hotbar: can't bind '{}' to slot {}.", abilityName, (index + 1) % 10);
+            continue;
+        }
+        const auto icon = abilities[abilityName].value("icon", "");
+        slot->SetAttribute("sprite", icon);
+        slot->SetAttribute("ability", abilityName);
+        slot->SetAttribute("style", fmt::format("decorator: image({});", icon));
+    }
+}
+
+bool ui_layer::handleHotbarKey(SDL_Scancode scancode)
+{
+    int digit = -1;
+    if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9)
+        digit = scancode - SDL_SCANCODE_1 + 1;
+    else if (scancode == SDL_SCANCODE_0)
+        digit = 0;
+    if (digit < 0)
+        return false;
+    const auto* slot = m_document->GetElementById(fmt::format("hotbar-slot-{}", digit));
+    if (!slot || !slot->HasAttribute("ability"))
+        return true;
+    const auto abilityName = slot->GetAttribute("ability")->Get<std::string>();
+    if (!abilityName.empty())
+        core::application::get().postMessage({ "game_layer", UseAbility { abilityName } });
+    return true;
+}
+
+void ui_layer::showGameOver(const GameOver& over)
+{
+    auto* panel = m_document->GetElementById("game-over");
+    if (!panel)
+        return;
+    if (auto* summary = m_document->GetElementById("game-over-summary"))
+        summary->SetInnerRML(fmt::format("You survived {} turns, earning {} experience and {} copper.",
+            over.turns, over.experience, over.copper));
+    panel->SetAttribute("style", "display: block;");
+    m_game_over_shown = true;
 }
 
 void ui_layer::onResize(int width, int height)

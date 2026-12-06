@@ -116,13 +116,17 @@ namespace rl {
             abilities_map[name] = ab;
         }
 
+        /// The named ability, or nullptr if there is none.
+        const ability* findAbility(const std::string& name) const
+        {
+            const auto it = abilities_map.find(name);
+            return it != abilities_map.end() ? &it->second : nullptr;
+        }
+
         const ability* getAbility(const std::string& name) const
         {
-            auto it = abilities_map.find(name);
-            if (it != abilities_map.end())
-            {
-                return &(it->second);
-            }
+            if (const auto* found = findAbility(name))
+                return found;
             log_throw("Ability '{}' not found", name);
         }
 

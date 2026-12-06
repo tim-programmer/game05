@@ -19,7 +19,7 @@ namespace ui {
             std::string icon;
             std::string description;
         };
-        explicit spellbook(Rml::Context* context); 
+        spellbook(Rml::Context* context, std::vector<spell> spells);
         ~spellbook() = default;
 
         void addAbility(const rl::ability& ability);

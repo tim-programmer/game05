@@ -343,6 +343,17 @@ scrollbarvertical sliderbar:hover
 .hotbar-slot {
     drag: clone;
 }
-#hotbar-slot-1 {
-    decorator: image(fireball-icon);
+#game-over {
+    position: absolute;
+    top: 30vh;
+    left: 25vw;
+    width: 40vw;
+    padding: 16px;
+    z-index: 300;
+    text-align: center;
+    background: #232f3e;
+    color: #d2b48c;
+    border: 3px #d49746;
+    border-radius: 6px;
+    font-size: 20pt;
 }

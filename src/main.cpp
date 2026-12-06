@@ -134,7 +134,7 @@ int main(int argc, char* argv[])
     core::application app{ appinfo };
 
     app.pushLayer<game_layer>("game_layer", game_data);
-    app.pushLayer<ui_layer>("ui_layer");
+    app.pushLayer<ui_layer>("ui_layer", game_data);
     app.pushLayer<debug_layer>("debug_layer", 1024, 128);
 
 #ifdef NDEBUG

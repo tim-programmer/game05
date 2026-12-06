@@ -25,7 +25,7 @@
           <div id="spellbook" data-model="spellbook">
             <div id="spellbook-inner-left" class="spellbook-inner">
               <div data-for="spell : visible_spells">
-                <img class="spell-icon" data-event-click="spell_activate" data-attr-sprite="spell.icon">
+                <img class="spell-icon" data-event-click="spell_activate" data-attr-sprite="spell.icon" data-attr-ability="spell.name">
                   <div class="sp-popup">{{spell.description}}</div>
                 </img>
                 <div class="sp-spell">{{spell.name}}</div>
@@ -109,9 +109,22 @@
             <td>Stamina</td>
             <td>{{stamina}}/{{max_stamina}}</td>
           </tr>
+          <tr>
+            <td>XP</td>
+            <td>{{experience}}</td>
+          </tr>
+          <tr>
+            <td>Copper</td>
+            <td>{{copper}}</td>
+          </tr>
         </tbody>
       </table>
     </div>
+  </div>
+  <div id="game-over" style="display: none;">
+    <h1>You died</h1>
+    <p id="game-over-summary"></p>
+    <p>Press Enter to start a new run.</p>
   </div>
   <div class="popup" id="popup-strength" data-model="player">
      Strength represents how physically capable the character is.
