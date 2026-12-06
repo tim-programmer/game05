@@ -297,18 +297,18 @@ TEST(CombatAndSignals, QueuesMultipleAttackersAndRejectsFriendlyBump)
     auto player = world.entity()
         .set<location>({ { 3, 3 }, {} })
         .set<harmable>({ 50, 50 })
-        .set<stats>({ "Hero", 20.0f, 10, 10, 10, 10, 10, 10, 0, 1.0f, "Human" })
+        .set<stats>({ .name = "Hero", .race = "Human" })
         .set<allegiance>({ { { "Human", allegiance::reaction::friendly } } });
     auto ally = world.entity()
         .set<location>({ { 4, 3 }, {} })
         .set<harmable>({ 20, 20 })
-        .set<stats>({ "Guard", 25.0f, 10, 10, 10, 10, 10, 10, 0, 1.0f, "Human" });
+        .set<stats>({ .name = "Guard", .race = "Human" });
     auto mobA = world.entity()
         .set<location>({ { 2, 3 }, {} })
-        .set<stats>({ "GoblinA", 2.0f, 8, 8, 8, 8, 8, 8, 0, 1.0f, "Goblin" });
+        .set<stats>({ .name = "GoblinA", .race = "Goblin" });
     auto mobB = world.entity()
         .set<location>({ { 3, 2 }, {} })
-        .set<stats>({ "GoblinB", 2.0f, 8, 8, 8, 8, 8, 8, 0, 1.0f, "Goblin" });
+        .set<stats>({ .name = "GoblinB", .race = "Goblin" });
 
     rl::ability strike;
     strike.name = "Attack";
@@ -363,9 +363,9 @@ flecs::entity makeActor(flecs::world& world, const char* name, const char* race,
     return world.entity()
         .set<location>({ at, {} })
         .set<harmable>({ hp, hp })
-        .set<perceptive>({ sight, sight + 2, 3 })
+        .set<perceptive>({ .sight_radius = sight, .max_sight_radius = sight + 2, .hearing_radius = 3 })
         .set<inventory>({})
-        .set<stats>({ name, 20.0f, 10, 10, 10, 10, 10, 10, 0, 1.0f, race });
+        .set<stats>({ .name = name, .race = race });
 }
 
 ability meleeAttack()
@@ -577,4 +577,57 @@ TEST(Prefabs, LoadsMobTagsAndSpawnsIndependentInstances)
     EXPECT_EQ(second.get<harmable>().cur_hp, 3);
 
     EXPECT_THROW(spawnFromPrefab(world, prefabs, "Dragon"), std::runtime_error);
+}
+
+TEST(Spawning, FindsAFreeTileAndGivesUpWhenNoneIsLeft)
+{
+    // Only (1, 1) and (2, 1) are floor.
+    dungeon_map map;
+    map.generateArena(4, 4);
+    auto& tiles = const_cast<std::vector<int>&>(map.getMapData());
+    std::fill(tiles.begin(), tiles.end(), static_cast<int>(tile_type::wall));
+    setTile(map, 1, 1, tile_type::floor);
+    setTile(map, 2, 1, tile_type::floor);
+    flecs::world world;
+    auto first = world.entity().set<location>({ { 1, 1 }, {} });
+
+    const auto free = findFreeSpawn(map, std::vector<flecs::entity> { first });
+    ASSERT_TRUE(free.has_value());
+    EXPECT_EQ(*free, (map_location { 2, 1 }));
+
+    // No progress possible: every floor tile is taken, so it gives up after its attempts.
+    auto second = world.entity().set<location>({ { 2, 1 }, {} });
+    EXPECT_FALSE(findFreeSpawn(map, std::vector<flecs::entity> { first, second }, 32).has_value());
+
+    // A dead occupant no longer blocks its tile.
+    second.destruct();
+    EXPECT_TRUE(findFreeSpawn(map, std::vector<flecs::entity> { first, second }).has_value());
+}
+
+TEST(Prefabs, PlayerIsBuiltFromConfigTags)
+{
+    const auto data = nlohmann::json::parse(R"({
+        "items": { "Torch": { "type": "light", "equip_effects": [{ "light_source": 4 }] } },
+        "tags": {
+            "harmable": 50,
+            "mana": 100,
+            "inventory": [{ "item": "Torch", "equipped": true }],
+            "stats": { "age": 18, "strength": 11, "movement_speed": 5.0, "race": "Human" },
+            "perceptive": { "sight_range": 2, "max_sight_radius": 5 }
+        }
+    })");
+    items catalog;
+    catalog.load(data);
+    flecs::world world;
+    auto player = world.entity();
+    applyActorTags(player, "Aricel", data["tags"], catalog);
+
+    EXPECT_EQ(player.get<harmable>().max_hp, 50);
+    EXPECT_EQ(player.get<mana>().cur_mana, 100);
+    EXPECT_EQ(player.get<stats>().name, "Aricel");
+    EXPECT_FLOAT_EQ(player.get<stats>().age, 18.0f);
+    EXPECT_EQ(player.get<stats>().str, 11);
+    EXPECT_EQ(player.get<perceptive>().sight_radius, 2);
+    EXPECT_FALSE(player.has<ai_controlled>());
+    EXPECT_EQ(equipmentLightRadius(player.get<inventory>()), 4);
 }

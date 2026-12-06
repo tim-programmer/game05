@@ -346,38 +346,20 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     // Load items
     m_items.load(m_game_data);
 
-    // Grab a random name for the player. XXX In practice we should get this from a character creation screen.
-    std::string player_name{ "Nameless Hero" };
-    if (game_data.contains("names")
-        && game_data["names"].contains("male")
-        && game_data["names"]["male"].contains("fixed")
-        && game_data["names"]["male"]["fixed"].is_array()
-        && !game_data["names"]["male"]["fixed"].empty()) {
-        auto& male_names = game_data["names"]["male"]["fixed"];
-        const size_t index = static_cast<size_t>(rng::randomize(0, static_cast<int64_t>(male_names.size() - 1)));
-        player_name = male_names[index].get<std::string>();
-    }
+    // XXX The name should come from a character creation screen.
+    std::string player_name { "Nameless Hero" };
+    if (const auto names = m_game_data.value(nlohmann::json::json_pointer("/names/male/fixed"), nlohmann::json::array()); names.is_array() && !names.empty())
+        player_name = names[static_cast<size_t>(rng::randomize(0, static_cast<int64_t>(names.size() - 1)))].get<std::string>();
 
-    // All players start with a torch equipped.
-    // XXX we should get a default inventory list from config.
-    auto torch = m_items.getItem("Torch");
-    torch.equipped = true;
-
-    auto player_spawn = m_map1->getSpawnPoints().front();
-    auto player_spawn_screen = mapToScreenCoords(player_spawn);
-    m_entities.emplace_back(m_world.entity("Player")
+    const auto player_spawn = m_map1->getSpawnPoints().front();
+    const auto player_spawn_screen = mapToScreenCoords(player_spawn);
+    m_player = m_world.entity("Player")
         .set<location>({ player_spawn, {} })
         .set<movement_animation>({ player_spawn_screen, player_spawn })
-        .set<harmable>({ 50, 50 })
-        .set<mana>({ 100, 100 })
-        .set<stamina>({ 100, 100 })
-        .set<inventory>({ { torch } })
         .add<player_controlled>()
-        .set<stats>({ player_name, 18.0f, 10, 10, 10, 10, 10, 10, 0, 5.0f, "Human" })
-        .set<perceptive>({ 2, 5, 3 })
-        .set<renderable>({ player_sprite_instance })
-    );
-    m_player = m_entities.back();
+        .set<renderable>({ player_sprite_instance });
+    rl::applyActorTags(m_player, player_name, m_game_data["player"].value("tags", nlohmann::json::object()), m_items);
+    m_entities.push_back(m_player);
     spdlog::debug("Spawning player at tile position {}x{}, screen space: ({}, {}, {})", player_spawn.x, player_spawn.y, player_spawn_screen.x, player_spawn_screen.y, player_spawn_screen.z);
 
     updatePlayerVisibility();
@@ -392,74 +374,28 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
         m_animated_sprite_renderer.createSprite(name, data["render"]);
     }
 
-    // XXX we need to store the prefab entity somewhere!
-    // and load entities from json.
-    // maybe we have a "entity_manager" class that handles this?
-
-    // This creates a pre-fab entity for goblins.
-    // We can then spawn multiple goblins by creating new entities
-    // auto goblin = m_world.entity("Goblin")
-    //     .set<rl::map_location>({ 0, 0 })
-    //     .set<harmable>({ 30, 30 })
-    //     .set<inventory>({})
-    //     .set<stats>({ "goblin", 10, 10, 10, 10, 10, 10 })
-    //     .set<perceptive>({ 5, 10 })
-    // ;
-
-    std::vector<std::string> goblin_names = {
-        "og", 
-        "brear",
-        "chiarx",
-        "klobs",
-        "gnearm",
-        "buvnork",
-        "pluisrielb",
-        "draamrold",
-        "fieskulb",
-        "slenzies",
-    };
-
-    // XXX we should directly spawn mobs/player into the map, that would make
-    // finding a non-conflicting spawn point easier.
-    // We should also have a better way to ensure no conflicts.
-
-    constexpr size_t enemy_count = 10;
-    constexpr size_t maxSpawnAttempts = 256;
-    for (size_t n = 0; n < enemy_count; ++n) {
-        rl::map_location new_spawn_point;
-        bool foundSpawn = false;
-        for (size_t attempt = 0; attempt < maxSpawnAttempts; ++attempt) {
-            new_spawn_point = m_map1->getMobSpawnPoint();
-            bool conflict = (new_spawn_point == m_player.get<location>().cur_loc);
-            if (!conflict) {
-                for (const auto& e : m_entities) {
-                    if (new_spawn_point == e.get<location>().cur_loc) {
-                        conflict = true;
-                        break;
-                    }
-                }
-            }
-            if (!conflict) {
-                foundSpawn = true;
+    // Each spawn entry places `count` mobs of one prefab on free floor tiles, naming them in order.
+    for (const auto& spawn : m_game_data.value("spawns", nlohmann::json::array())) {
+        const auto mob = spawn.at("mob").get<std::string>();
+        const auto names = spawn.value("names", std::vector<std::string> {});
+        const int count = spawn.value("count", 1);
+        for (int n = 0; n < count; ++n) {
+            const auto at = rl::findFreeSpawn(*m_map1, m_entities);
+            if (!at) {
+                spdlog::warn("Stopped spawning {} after {}: no unoccupied floor tile found.", mob, n);
                 break;
             }
+            auto* sprite = m_animated_sprite_renderer.createSpriteInstance(mob);
+            sprite->setAnimation("idle-east");
+            auto entity = rl::spawnFromPrefab(m_world, m_prefabs, mob)
+                .set<location>({ *at, {} })
+                .set<movement_animation>({ mapToScreenCoords(*at), *at })
+                .set<renderable>({ sprite });
+            if (static_cast<size_t>(n) < names.size())
+                entity.get_mut<stats>().name = names[static_cast<size_t>(n)];
+            m_entities.push_back(entity);
+            spdlog::info("{} at {}, {}", mob, at->x, at->y);
         }
-        if (!foundSpawn) {
-            spdlog::warn("Stopped mob spawning after {} enemies: no unoccupied floor tile found.", n);
-            break;
-        }
-
-        auto sprite_ref = m_animated_sprite_renderer.createSpriteInstance("Goblin Warrior");
-        sprite_ref->setAnimation("idle-east");
-        m_entities.emplace_back(rl::spawnFromPrefab(m_world, m_prefabs, "Goblin Warrior")
-            .set<location>({ new_spawn_point, {} })
-            .set<movement_animation>({ mapToScreenCoords(new_spawn_point), new_spawn_point })
-            .set<renderable>({ sprite_ref })
-        );
-        auto& name = m_entities.back().get_mut<stats>().name;
-        name = goblin_names[n];
-
-        spdlog::info("Enemy at {}, {}", m_entities.back().get<location>().cur_loc.x, m_entities.back().get<location>().cur_loc.y);
     }
 
     // auto orc_sprite_ref = m_animated_sprite_renderer.createSpriteInstance("Orc");

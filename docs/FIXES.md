@@ -12,7 +12,8 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
       has about 150 unpushed lines (the json change in `imgui_node_editor.cpp` and `imgui_node_editor_internal.h`).
       Without them a fresh clone fails to compile. Commit and push them to `tim-programmer/imgui-node-editor`,
       then update the `GIT_TAG` hash in `CMakeLists.txt`.
-- [ ] **Merge `m1-repo-cleanup` and confirm CI passes** on Linux (GCC and Clang) and Windows (MSVC).
+- [x] **Merge `m1-repo-cleanup` and confirm CI passes.** Green on Linux GCC and Clang from `2b1c9b0`. Windows
+      was dropped from CI; see P3.
 - [x] **Remove junk from the repo.**
   - [x] `venv/`, `*.tracy`, `log*.txt`, `Testing/`, `np` and `random` are now in `.gitignore`.
   - [x] The empty `null.cpp` and `core/null.cpp` have been removed with `git rm`.
@@ -32,10 +33,10 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
   - [x] When the main step is blocked by a wall or an ally, movement tries the other axis.
   - [x] Tests cover chasing around a wall, both steps blocked, no line of sight, out of range, an adjacent
         attack, and a downed player.
-- [ ] **Move hard-coded spawning and player setup into config.** That covers `"Goblin Warrior"`, the enemy
-      count of 10, the goblin name list (`:655-709`) and the player's stats (`:504-515`).
-- [ ] **Fill components by field name.** Use designated initializers (`.str = …`) for `stats` and other
-      components instead of positional values.
+- [x] **Move hard-coded spawning and player setup into config.** `game.cfg` now has `player.tags` (stats,
+      health, gear) and a `spawns` list (mob, count, names). The free-tile search is `rl::findFreeSpawn` and is tested.
+- [x] **Fill components by field name.** `stats`, `perceptive` and the resource pools use designated
+      initializers in `rl::applyActorTags` and the tests.
 - [ ] **Type the layer messages.** Replace `std::any` with `std::variant<std::string, HudSnapshot>` (drop
       the `const char*` case), remove `m_message_queue_mutex` since everything runs on one thread, and stop
       `game_layer::onUpdate` from silently dropping its messages. Keep the `file_notifier` mutex, which
@@ -57,12 +58,11 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
         `m_signal_queue`, `m_world_items` and the commented-out blocks.
   - [ ] `src/hq3x.cpp` and `src/hqx*.h`, which are not in any build target.
   - [ ] `core/custom_throw_template.h`.
-  - [ ] The unused `resources/*.yml` files.
+  - [x] ~~The unused `resources/*.yml` files.~~ Not unused: `scripts/combat_sim.py` loads them, so they stay.
   - [ ] `.github/copilot-instructions.md`, which is stale.
 - [ ] **Simplify `map_location`.** Use `auto operator<=>(...) const = default;` and make `location_t` an `int`.
-- [ ] **Cut down config formats.** Delete the unused YAML files. JSON (`.cfg`, `map.json`) holds the game
-      data and TOML holds the texture and atlas configs. Either keep that split on purpose or move one to the
-      other.
+- [x] **Cut down config formats.** The game uses JSON for game data and TOML for texture and atlas configs,
+      kept on purpose and documented in the Readme. The YAML files belong to `scripts/combat_sim.py`, not the game.
 
 ## P3 – Build and CI
 

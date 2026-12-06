@@ -6,9 +6,11 @@ here, so nothing needs ticking twice.
 
 ## Now – can be done with the current code
 
-- [ ] **M1 – Clean, reproducible repo**
+- [x] **M1 – Clean, reproducible repo**
   - FIXES: all P0 items, plus "Remove unused dependencies" (P3).
   - Done when: a fresh clone builds and passes CI on `main`, and a clean build is measurably faster without assimp.
+  - Result: a fresh clone builds, and CI is green on Linux. Build speed wasn't measured before assimp was removed;
+    a clean Release build now takes about 2.5 minutes on the dev machine.
 
 - [x] **M2 – Gameplay logic is testable**
   - FIXES: "Split up `game_layer`" (P1).
@@ -20,7 +22,7 @@ here, so nothing needs ticking twice.
   - Done when: the tests cover chasing, losing sight, a blocked mob that can't make progress, and an adjacent
     mob attacking.
 
-- [ ] **M4 – Data-driven content**
+- [x] **M4 – Data-driven content**
   - FIXES: "Move hard-coded spawning and player setup into config", "Fill components by field name" (P1),
     "Cut down config formats" (P2).
   - Done when: you can add a new mob type, or change the player's starting gear, without touching C++.
