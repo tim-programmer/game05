@@ -17,6 +17,8 @@
 #include "debug/mapgen.h"
 #include "layer.h"
 
+#include "character.h"
+
 class image;
 
 class tile_edit
@@ -27,9 +29,13 @@ public:
     void onRender();
 private:
     void uploadImage(tr::texture_object_ptr& texture, const image& pixels);
+    bool tileControls();
+    bool characterControls();
 
     tr::texture_object_ptr m_tile_texture;
     tr::texture_object_ptr m_preview_texture;
+    tr::texture_object_ptr m_character_texture;
+    character_spec m_character{ character_spec::random(1) };
     float m_thickness{ 2.5f };
     float m_amplitude{ 1.5f };
     float m_wobble_frequency{ 0.06f };

@@ -36,6 +36,14 @@ The gameplay build needs no window system or OpenGL. The desktop build registers
 - `core/` contains the SDL application and reusable graphics code.
 - `resources/` contains runtime assets and configuration. `tests/` contains gameplay and OpenGL regression tests.
 
+## Generators
+
+- `game05 lines [--seed N] [--size 64] [--preview dungeon.png] sheet.png` writes a scribble tile sheet, and optionally a
+  small dungeon drawn with it.
+- `game05 character [--seed N] [--size 128] [--lineup] out.png` writes a generated character, or 16 of them on paper.
+
+Both are also in the debug tools (~, then "Show Tile Edit Window"), with live previews.
+
 ## Game data
 
 Game data is JSON: `resources/game.cfg` and `map.json`. Texture and atlas descriptions used by the texture editor are TOML. The `resources/*.yml` files are inputs for `scripts/combat_sim.py`, not the game.

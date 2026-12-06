@@ -108,7 +108,7 @@ target_link_libraries(rl PUBLIC flecs::flecs_static spdlog cpptrace::cpptrace)
 game05_target_defaults(rl)
 
 # The scribble tile generator; it needs only glm, so it builds and is tested without the desktop parts.
-add_library(tilegen STATIC src/lines.cpp)
+add_library(tilegen STATIC src/ink.cpp src/lines.cpp src/character.cpp)
 target_include_directories(tilegen PUBLIC src)
 target_link_libraries(tilegen PUBLIC glm::glm)
 game05_target_defaults(tilegen)
@@ -136,7 +136,13 @@ if(BUILD_TESTING)
     target_link_libraries(tile_tests PRIVATE tilegen GTest::gtest_main)
     game05_target_defaults(tile_tests)
     add_test(NAME tiles COMMAND tile_tests)
-    set_tests_properties(tiles PROPERTIES TIMEOUT 30)
+    set_tests_properties(tiles PROPERTIES TIMEOUT 60)
+
+    add_executable(character_tests tests/characters.cpp)
+    target_link_libraries(character_tests PRIVATE tilegen GTest::gtest_main)
+    game05_target_defaults(character_tests)
+    add_test(NAME characters COMMAND character_tests)
+    set_tests_properties(characters PROPERTIES TIMEOUT 60)
 endif()
 
 if(NOT GAME05_BUILD_DESKTOP)

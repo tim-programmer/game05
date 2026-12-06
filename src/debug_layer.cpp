@@ -308,23 +308,70 @@ void tile_edit::uploadImage(tr::texture_object_ptr& texture, const image& pixels
         pixels.getData(), pixels.getWidth(), pixels.getHeight(), 4, tr::data_format::UINT8);
 }
 
+bool tile_edit::tileControls()
+{
+    bool changed { false };
+    changed |= ImGui::SliderFloat("Thickness", &m_thickness, 0.5f, 8.0f);
+    changed |= ImGui::SliderFloat("Wobble", &m_amplitude, 0.0f, 6.0f);
+    changed |= ImGui::SliderFloat("Wobble frequency", &m_wobble_frequency, 0.01f, 0.3f);
+    changed |= ImGui::SliderFloat("Pen pressure", &m_pressure, 0.0f, 0.6f);
+    changed |= ImGui::SliderInt2("Border", m_border.data(), 0, m_tile_size / 2);
+    changed |= ImGui::SliderInt("Wall variants", &m_wall_variants, 1, 4);
+    changed |= ImGui::SliderInt("Floor variants", &m_floor_variants, 1, 4);
+    changed |= ImGui::InputInt("Seed", &m_seed);
+    changed |= ImGui::ColorEdit4("Ink", glm::value_ptr(m_color));
+    changed |= ImGui::ColorEdit4("Floor", glm::value_ptr(m_color_a));
+    changed |= ImGui::ColorEdit4("Wall", glm::value_ptr(m_color_b));
+    return changed;
+}
+
+bool tile_edit::characterControls()
+{
+    bool changed { false };
+    if (ImGui::Button("Randomise")) {
+        m_character = character_spec::random(m_character.seed + 1);
+        changed = true;
+    }
+    ImGui::SameLine();
+    int seed = static_cast<int>(m_character.seed);
+    if (ImGui::InputInt("Wobble seed", &seed)) {
+        m_character.seed = static_cast<uint32_t>(seed);
+        changed = true;
+    }
+    for (size_t part = 0; part < feature_count; ++part) {
+        const auto which = static_cast<feature>(part);
+        const auto options = featureOptions(which);
+        int choice = m_character[which];
+        if (ImGui::Combo(featureName(which), &choice, options.data(), static_cast<int>(options.size()))) {
+            m_character.set(which, choice);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 void tile_edit::onRender()
 {
     bool redraw_tile{ false };
+    bool redraw_character{ false };
 
+    // Controls for the tiles and the characters share the Tile Editor window, as tabs.
     ImGui::Begin("Tile Editor");
-    redraw_tile |= ImGui::SliderFloat("Thickness", &m_thickness, 0.5f, 8.0f);
-    redraw_tile |= ImGui::SliderFloat("Wobble", &m_amplitude, 0.0f, 6.0f);
-    redraw_tile |= ImGui::SliderFloat("Wobble frequency", &m_wobble_frequency, 0.01f, 0.3f);
-    redraw_tile |= ImGui::SliderFloat("Pen pressure", &m_pressure, 0.0f, 0.6f);
-    redraw_tile |= ImGui::SliderInt2("Border", m_border.data(), 0, m_tile_size / 2);
-    redraw_tile |= ImGui::SliderInt("Wall variants", &m_wall_variants, 1, 4);
-    redraw_tile |= ImGui::SliderInt("Floor variants", &m_floor_variants, 1, 4);
-    redraw_tile |= ImGui::InputInt("Seed", &m_seed);
-    redraw_tile |= ImGui::ColorEdit4("Ink", glm::value_ptr(m_color));
-    redraw_tile |= ImGui::ColorEdit4("Floor", glm::value_ptr(m_color_a));
-    redraw_tile |= ImGui::ColorEdit4("Wall", glm::value_ptr(m_color_b));
+    if (ImGui::BeginTabBar("TileEditorTabs")) {
+        if (ImGui::BeginTabItem("Tiles")) {
+            redraw_tile = tileControls();
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Character")) {
+            redraw_character = characterControls();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
     ImGui::End();
+
+    if (redraw_character || !m_character_texture)
+        uploadImage(m_character_texture, drawCharacter(m_character, 128));
 
     if (redraw_tile || !m_tile_texture || !m_preview_texture) {
         lines line;
@@ -361,6 +408,14 @@ void tile_edit::onRender()
         }
         if (ImGui::BeginTabItem("Sheet")) {
             show(m_tile_texture);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Character")) {
+            // Characters have transparent backgrounds; show them on paper at 3x.
+            const ImVec2 corner = ImGui::GetCursorScreenPos();
+            const ImVec2 size { m_character_texture->width<float>() * 3.0f, m_character_texture->height<float>() * 3.0f };
+            ImGui::GetWindowDrawList()->AddRectFilled(corner, ImVec2(corner.x + size.x, corner.y + size.y), IM_COL32(245, 242, 235, 255));
+            ImGui::Image((ImTextureID)(uintptr_t)m_character_texture->id(), size, ImVec2(0, 0), ImVec2(1, 1));
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
