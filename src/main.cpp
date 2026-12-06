@@ -10,6 +10,7 @@
 #include "ui_layer.h"
 #include "debug_layer.h"
 #include "lines.h"
+#include "stb_image_write.h"
 
 int main(int argc, char* argv[])
 {
@@ -52,10 +53,11 @@ int main(int argc, char* argv[])
     args.add_subparser(sdf_command);
 
     argparse::ArgumentParser lines_command("lines");
-    lines_command.add_description("Draw scribbled lines on an image.");
-    lines_command.add_argument("-t", "--thickness").help("The thickness lines.").nargs(1).scan<'d', int>().default_value(1);
-    lines_command.add_argument("-p", "--perturbation-chance").help("The chance of perturbation for line drawing.").nargs(1).scan<'g', float>().default_value(0.2f);
-    lines_command.add_argument("-a", "--amplitude").help("The amplitude of perturbation for line drawing.").nargs(1).scan<'d', int>().default_value(2);
+    lines_command.add_description("Generate a sheet of scribbled wall tiles.");
+    lines_command.add_argument("-t", "--thickness").help("Line thickness in pixels.").nargs(1).scan<'g', float>().default_value(2.5f);
+    lines_command.add_argument("-a", "--amplitude").help("Largest sideways wobble of a line, in pixels.").nargs(1).scan<'g', float>().default_value(1.5f);
+    lines_command.add_argument("-s", "--seed").help("Seed; the same seed gives the same sheet.").nargs(1).scan<'d', int>().default_value(1);
+    lines_command.add_argument("--size").help("Tile size in pixels.").nargs(1).scan<'d', int>().default_value(64);
     lines_command.add_argument("output").help("The output image file.").nargs(1).required();
     args.add_subparser(lines_command);
 
@@ -102,19 +104,21 @@ int main(int argc, char* argv[])
 
     if (args.is_subcommand_used("lines")) {
         const auto& output_file = lines_command.get<std::string>("output");
-        const int thickness = lines_command.get<int>("--thickness");
-        const float perturbation_chance = lines_command.get<float>("--perturbation-chance");
-        const int amplitude = lines_command.get<int>("--amplitude");
-        spdlog::info("Drawing lines to {}", output_file);
+        const int size = lines_command.get<int>("--size");
+        spdlog::info("Drawing tiles to {}", output_file);
 
         image img;
-        lines line;
-        line.setThickness(thickness)
-            .setPerturbationChance(perturbation_chance)
-            .setAmplitude(amplitude);
-        line.genTiles(img, 32, 32);
+        lines()
+            .setThickness(lines_command.get<float>("--thickness"))
+            .setAmplitude(lines_command.get<float>("--amplitude"))
+            .setSeed(static_cast<uint32_t>(lines_command.get<int>("--seed")))
+            .setBorder(size / 8, size / 8)
+            .genTiles(img, size, size);
 
-        img.write(output_file.c_str());
+        if (!stbi_write_png(output_file.c_str(), img.getWidth(), img.getHeight(), 4, img.getData().data(), img.getWidth() * 4)) {
+            spdlog::critical("Couldn't write {}", output_file);
+            return 1;
+        }
         return 0;
     }
     

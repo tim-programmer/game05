@@ -7,7 +7,6 @@
 #include "map_render.h"
 #include "core_util.h"
 
-#include "lines.h"
 
 namespace {
     class MapBlendScope {
@@ -149,17 +148,6 @@ namespace {
                 FragColor = vec4(texColor.rgb * lightOverlay, texColor.a);
             }
         })";
-
-    // The 47 distinct blob-tile neighbour masks; milestone M7 needs this lookup.
-    [[maybe_unused]] const uint8_t wang_4x12_tile_bits[47] = {
-        0b00010000, 0b00010100, 0b01010100, 0b01010000, 0b10010100, 0b01011100, 0b01110100,
-        0b01010010, 0b00011100, 0b01111101, 0b01111100, 0b01110000, 0b00010001, 0b00010101, 
-        0b01010101, 0b01010001, 0b00011101, 0b01111111, 0b11111101, 0b01110001, 0b00011111, 
-        0b01110111, 0b11110101, 0b00010001, 0b00000101, 0b01000101, 0b01000001, 0b00010111, 
-        0b11011111, 0b11110111, 0b11010001, 0b01011111, 0b11111111, 0b11011101, 0b11110001, 
-        0b11111111, 0b00000100, 0b01000100, 0b01000000, 0b00100101, 0b01000111, 0b11000101, 
-        0b01001001, 0b00000111, 0b11000111, 0b11010111, 0b11000001,
-    };
 
     int GetAttribute(const tr::shader_ptr& m_shader, const std::string& name, const nlohmann::json& config, int default_value)
     {
@@ -364,15 +352,6 @@ map_layer::map_layer(const nlohmann::json& config, bool revealMap)
     m_texture = gfx.createTextureFromJson(config["texture"]);
 
     m_tile_size = config["region_size"];
-
-    // image img;
-    // lines line;
-    // line.setThickness(1)
-    //     .setPerturbationChance(0.2)
-    //     .setBorder(3, 3)
-    //     .setAmplitude(0)
-    //     .genTiles(img, m_tile_size[0], m_tile_size[1]);
-    // m_texture = gfx.createTextureFromMemory(img.getData(), img.getWidth(), img.getHeight(), 4, tr::data_format::UINT8);
 
     if(config.contains("zorder")) {
         m_zorder = config["zorder"].get<int>();

@@ -86,38 +86,26 @@ Priority: **P0** = risk now, **P1** = architecture, **P2** = bugs and loose ends
 
 ## T – Tile generator (`src/lines.cpp`)
 
-Found by rendering a sheet with `game05 lines` and comparing it with Kenney's Scribble Dungeons preview.
+Found by rendering a sheet with `game05 lines` and comparing it with Kenney's Scribble Dungeons preview. All fixed in
+M7 by replacing the three line algorithms with one stroke routine.
 
-- [ ] **Blend instead of overwrite.** `image::plotPixel` (`lines.cpp:83-102`) writes the line colour and puts the
-      coverage into the alpha channel. Anti-aliased edge pixels become partly transparent holes instead of grey
-      pixels blended into the tile.
-- [ ] **Fix the colour scale.** `m_color{ 0, 0, 0, 255 }` (`lines.h:82`, `debug_layer.h`) mixes 0-1 RGB with a
-      0-255 alpha. `image::plot` multiplies coverage by that alpha, so anti-aliasing is lost.
-- [ ] **Replace per-pixel jitter with a smooth wobble.** `drawLine` adds shuffled random offsets cumulatively
-      (`intery += gradient + offset` at `:606`, `x1 += offset` at `:523`). That makes a random walk: hairy, kinked
-      strokes whose ends drift away from where the next line starts. Use low-frequency 1D noise (FastNoiseLite is
-      already vendored), scaled to zero at both ends so lines still meet.
-- [ ] **Fix the Wu endpoints.** `yend` is an `int` (`:552`, `:564`), so endpoint anti-aliasing is wrong. `xgap`
-      is always 0.5, so endpoints are half strength. The end columns are drawn 1px thin, which leaves notches
-      at corners.
-- [ ] **Use one stroke for every direction.** Vertical lines take a separate solid-pixel path (`:505-535`), while
-      horizontal and diagonal ones use Wu, so the two look different. The thick-line band (`:590-605`) draws
-      `thickness + 2` solid rows plus edges from a different base, so it's too heavy and uneven.
-- [ ] **Fill tiles consistently.** Only the all-A (`bits == 0`) and all-B (`bits == 255`) tiles get a fill colour
-      (`:750-766`), and every mixed tile stays white. Fill each tile's wall and floor regions, using paper white
-      for floors to match the reference.
-- [ ] **Add a seed.** Every slider change in the Tile Editor regenerates a different random sheet, and
-      `game05 lines` can't reproduce one. Seed the generator and expose the seed in the editor and on the
-      command line.
-- [ ] **Generate only the distinct tiles.** `genTiles` draws all 256 neighbour masks, but a corner only matters when
-      both adjacent edges are set, so there are 47 distinct tiles. Generate those, plus the mask→tile lookup the
-      map renderer will need (its use of `genTiles` is commented out in `map_render.cpp`).
-- [ ] **Default to 64px tiles** to match the reference; 32px leaves no room for wobble or interior detail.
-- [ ] **Add tests** (no screenshot needed): the same seed gives the same sheet, every pixel is opaque, and the edge
-      pixels of neighbouring tiles line up across each seam. `lines.cpp` currently lives in the game executable,
-      so it needs a small library target first.
-- [ ] **Remove the divide by zero in the dash code.** `image::plot` does `% (dash_interval - 1)` (`:69-70`), which
-      divides by zero when `dash_interval == 1`. Every caller passes 0 today, so drop the dash code or fix it.
+- [x] **Blend instead of overwrite.** Strokes mark an ink coverage layer (strongest coverage wins), which is blended
+      over the fills once, so every pixel stays opaque.
+- [x] **Fix the colour scale.** All colours are 0-1.
+- [x] **Replace per-pixel jitter with a smooth wobble.** Seeded 1D value noise, eased in from straight ends so strokes
+      meet exactly.
+- [x] **Fix the Wu endpoints.** Gone: strokes are stamped anti-aliased discs, so ends are round and full strength.
+- [x] **Use one stroke for every direction.** One routine draws all directions at the same weight.
+- [x] **Fill tiles consistently.** Every tile fills floor paper, then its wall area (with inner-corner notches).
+- [x] **Add a seed.** `lines::setSeed`, the Tile Editor's Seed field, and `game05 lines --seed`.
+- [x] **Generate only the distinct tiles.** 47 wall shapes plus a floor tile, 8 per row; `lines::tileIndex(mask)`
+      maps any 8-neighbour mask to its tile.
+- [x] **Default to 64px tiles** (`game05 lines --size`, and the editor).
+- [x] **Add tests.** `tests/tiles.cpp` checks the 47-tile reduction, seed determinism, opaque pixels and that outlines
+      continue across every seam of an assembled wall map. The generator is now the `tilegen` library.
+- [x] **Remove the divide by zero in the dash code.** The dash code is gone.
+- [ ] **Possible next step:** floor variants. Every floor cell currently uses the same tile, so its marks repeat in a
+      visible grid. A few seeded floor tiles picked per cell would hide it. The map renderer doesn't use the sheet yet.
 
 ## Instruction files
 

@@ -303,40 +303,28 @@ void tile_edit::onRender()
 
     ImGui::Begin("Tile Editor");
     // Tile editing controls here
-    if(ImGui::SliderInt("Thickness", &m_thickness, 0, 10)) {
-        redraw_tile = true;
-    }
-    if(ImGui::SliderFloat("Perturbation Chance", &m_perturbation_chance, 0.0f, 1.0f)) {
-        redraw_tile = true;
-    }
-    if(ImGui::SliderInt("Amplitude", &m_amplitude, 0, 10)) {
-        redraw_tile = true;
-    }
-    if(ImGui::SliderInt2("Border", m_border.data(), 0, 10)) {
-        redraw_tile = true;
-    }
-    if(ImGui::ColorEdit4("Color", glm::value_ptr(m_color))) {
-        redraw_tile = true;
-    }
-    if(ImGui::ColorEdit4("A. Color", glm::value_ptr(m_color_a))) {
-        redraw_tile = true;
-    }
-    if(ImGui::ColorEdit4("B. Color", glm::value_ptr(m_color_b))) {
-        redraw_tile = true;
-    }
+    redraw_tile |= ImGui::SliderFloat("Thickness", &m_thickness, 0.5f, 8.0f);
+    redraw_tile |= ImGui::SliderFloat("Wobble", &m_amplitude, 0.0f, 6.0f);
+    redraw_tile |= ImGui::SliderFloat("Wobble frequency", &m_wobble_frequency, 0.01f, 0.3f);
+    redraw_tile |= ImGui::SliderInt2("Border", m_border.data(), 0, m_tile_size / 2);
+    redraw_tile |= ImGui::InputInt("Seed", &m_seed);
+    redraw_tile |= ImGui::ColorEdit4("Ink", glm::value_ptr(m_color));
+    redraw_tile |= ImGui::ColorEdit4("Floor", glm::value_ptr(m_color_a));
+    redraw_tile |= ImGui::ColorEdit4("Wall", glm::value_ptr(m_color_b));
     ImGui::End();
 
     if(redraw_tile || m_tile_texture == nullptr) {
         lines line;
         image tile_image;
         line.setThickness(m_thickness)
-            .setPerturbationChance(m_perturbation_chance)
             .setAmplitude(m_amplitude)
+            .setWobbleFrequency(m_wobble_frequency)
+            .setSeed(static_cast<uint32_t>(m_seed))
             .setBorder(m_border[0], m_border[1])
             .setColor(m_color)
             .setColorA(m_color_a)
             .setColorB(m_color_b)
-            .genTiles(tile_image, 32, 32);
+            .genTiles(tile_image, m_tile_size, m_tile_size);
 
         if(!m_tile_texture) {
             auto& gfx = core::application::get().getGraphics();
