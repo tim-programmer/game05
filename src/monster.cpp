@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 #include <random>
 #include <vector>
 
@@ -58,7 +57,7 @@ struct palette {
 
 palette makePalette(glm::vec3 base)
 {
-    return { glm::vec4(base, 1), glm::vec4(base * 0.68f, 1), glm::vec4(glm::mix(base, glm::vec3(0.96f, 0.93f, 0.85f), 0.55f), 1) };
+    return { glm::vec4(base, 1), glm::vec4(glm::mix(base, glm::vec3(0.12f, 0.10f, 0.20f), 0.53f), 1), glm::vec4(glm::mix(base, glm::vec3(0.96f, 0.93f, 0.85f), 0.55f), 1) };
 }
 
 const glm::vec3 base_colours[] = {
@@ -69,6 +68,8 @@ static_assert(std::size(base_colours) == std::size(colours));
 
 const glm::vec4 eye_white { 0.97f, 0.96f, 0.93f, 1 };
 const glm::vec4 bone { 0.93f, 0.90f, 0.80f, 1 };
+const glm::vec4 amber { 0.95f, 0.69f, 0.30f, 1 };
+const glm::vec4 rose { 0.74f, 0.46f, 0.42f, 1 };
 const glm::vec4 ink_colour { 0.12f, 0.11f, 0.10f, 0.95f };
 
 /// Local coordinates for a creature: 100 units tall from the top of its box (y=0) to the
@@ -76,7 +77,7 @@ const glm::vec4 ink_colour { 0.12f, 0.11f, 0.10f, 0.95f };
 /// before the next part, so nearer parts cover the lines of those behind.
 class sketch {
 public:
-    sketch(image& pixels, pen& nib, glm::vec2 origin, float scale)
+    sketch(image& pixels, pen& nib, glm::vec2 origin, glm::vec2 scale)
         : m_pixels(pixels)
         , m_nib(nib)
         , m_origin(origin)
@@ -85,6 +86,11 @@ public:
     }
 
     glm::vec2 at(glm::vec2 point) const { return m_origin + point * m_scale; }
+
+    sketch placed(glm::vec2 point, glm::vec2 stretch = { 1, 1 }) const
+    {
+        return { m_pixels, m_nib, at(point), m_scale * stretch };
+    }
 
     void shape(const std::vector<glm::vec2>& points, glm::vec4 colour, float outline = 1) const
     {
@@ -96,6 +102,19 @@ public:
         if (outline > 0)
             m_nib.polyline(m_pixels, contour, true, outline);
     }
+    void roundedShape(const std::vector<glm::vec2>& corners, glm::vec4 colour) const
+    {
+        std::vector<glm::vec2> contour;
+        contour.reserve(corners.size() * 2);
+        for (size_t i = 0; i < corners.size(); ++i) {
+            const auto& a = corners[i];
+            const auto& b = corners[(i + 1) % corners.size()];
+            contour.push_back(glm::mix(a, b, 0.2f));
+            contour.push_back(glm::mix(a, b, 0.8f));
+        }
+        shape(contour, colour);
+    }
+
     void oval(glm::vec2 centre, glm::vec2 radius, glm::vec4 colour, float outline = 1) const
     {
         shape(ellipsePoints(centre, radius), colour, outline);
@@ -107,22 +126,14 @@ public:
             path.push_back(at(point));
         m_nib.polyline(m_pixels, path, false, strength);
     }
-    void dot(glm::vec2 point, float radius, float strength = 1) const { m_nib.dot(m_pixels, at(point), radius * m_scale, strength); }
-    float unit() const { return m_nib.unit(); }
+    void dot(glm::vec2 point, float radius, float strength = 1) const { m_nib.dot(m_pixels, at(point), radius * m_scale.y, strength); }
 
 private:
     image& m_pixels;
     pen& m_nib;
     glm::vec2 m_origin;
-    float m_scale;
+    glm::vec2 m_scale;
 };
-
-std::vector<glm::vec2> mirrored(std::vector<glm::vec2> points)
-{
-    for (auto& point : points)
-        point.x = -point.x;
-    return points;
-}
 
 class beast_artist {
 public:
@@ -152,247 +163,321 @@ public:
 private:
     int pick(trait part) const { return m_spec[part]; }
 
-    // Spots or stripes over an elliptical area of the body.
+    // Broken bands and spots leave some of the underlying wash visible.
     void pattern(glm::vec2 centre, glm::vec2 radius) const
     {
+        const auto patch = m_d.placed(centre, radius);
         if (pick(trait::pattern) == 1) {
-            for (int spot = 0; spot < 6; ++spot) {
-                const float angle = static_cast<float>(spot) * 2.4f + 0.5f;
-                const float reach = 0.35f + 0.45f * static_cast<float>((spot * 7) % 5) / 4.0f;
-                m_d.oval(centre + radius * reach * glm::vec2(std::cos(angle), std::sin(angle)), radius * 0.12f, m_colour.dark, 0.4f);
-            }
+            patch.oval({ -0.55f, -0.28f }, { 0.20f, 0.25f }, m_colour.dark, 0);
+            patch.oval({ -0.12f, 0.38f }, { 0.14f, 0.17f }, m_colour.dark, 0);
+            patch.oval({ 0.20f, -0.55f }, { 0.13f, 0.16f }, m_colour.dark, 0);
+            patch.oval({ 0.57f, 0.08f }, { 0.23f, 0.28f }, m_colour.dark, 0);
         } else if (pick(trait::pattern) == 2) {
-            for (float band : { -0.45f, 0.0f, 0.45f }) {
-                const float y = centre.y + band * radius.y;
-                const float half = radius.x * std::sqrt(std::max(0.0f, 1 - band * band)) * 0.85f;
-                m_d.stroke({ { centre.x - half, y - 1 }, { centre.x, y + 1.5f }, { centre.x + half, y - 1 } }, 1.2f);
-            }
+            for (float x : { -0.58f, -0.04f, 0.5f })
+                patch.shape({ { x - 0.17f, -0.58f }, { x + 0.12f, -0.69f }, { x + 0.20f, -0.06f },
+                                { x - 0.02f, 0.68f }, { x, 0.03f } }, m_colour.dark, 0);
         }
     }
 
-    // Eyes centred on a point: a pair, one big eye, or a cluster.
+    void eye(glm::vec2 at, float radius) const
+    {
+        m_d.oval(at, { radius, radius * 0.92f }, eye_white, 0.8f);
+        m_d.oval(at + glm::vec2(-radius * 0.17f, 0), { radius * 0.47f, radius * 0.65f }, ink_colour, 0);
+        if (radius >= 3)
+            m_d.oval(at + glm::vec2(-radius * 0.32f, -radius * 0.32f), glm::vec2(radius * 0.21f), eye_white, 0);
+    }
+
     void eyes(glm::vec2 centre, float spacing, float size) const
     {
-        const auto eye = [&](glm::vec2 at, float radius) {
-            m_d.oval(at, glm::vec2(radius), eye_white, 0.7f);
-            m_d.dot(at + glm::vec2(0, radius * 0.15f), radius * 0.5f);
-        };
-        switch (pick(trait::eyes)) {
-        case 0:
-            eye(centre - glm::vec2(spacing, 0), size);
-            eye(centre + glm::vec2(spacing, 0), size);
-            break;
-        case 1:
-            eye(centre, size * 1.6f);
-            break;
-        default:
-            for (int index = 0; index < 6; ++index) {
-                const float x = (static_cast<float>(index % 3) - 1) * spacing * 0.8f;
-                const float y = (index < 3 ? -0.55f : 0.55f) * size * 1.5f;
-                eye(centre + glm::vec2(x, y), size * 0.6f);
+        if (pick(trait::eyes) == 1) {
+            eye(centre, size * 1.45f);
+            return;
+        }
+        eye(centre - glm::vec2(spacing, 0.7f), size * 0.85f);
+        eye(centre + glm::vec2(spacing, 0), size);
+        if (pick(trait::eyes) == 2) {
+            for (float side : { -1.0f, 1.0f }) {
+                eye(centre + glm::vec2(side * spacing * 0.56f, -size * 1.7f), size * 0.48f);
+                eye(centre + glm::vec2(side * spacing * 1.25f, -size * 1.38f), size * 0.43f);
             }
-            break;
         }
     }
 
-    // A mouth across a point: a plain line, two fangs, or a tusked grin.
     void mouth(glm::vec2 centre, float width) const
     {
-        m_d.stroke({ centre - glm::vec2(width, 1), centre + glm::vec2(0, 1.5f), centre + glm::vec2(width, -1) }, 0.9f);
-        if (pick(trait::teeth) == 1) {
-            for (float side : { -1.0f, 1.0f })
-                m_d.shape({ centre + glm::vec2(side * width * 0.45f - 1.6f, 0.6f), centre + glm::vec2(side * width * 0.45f + 1.6f, 0.6f),
-                              centre + glm::vec2(side * width * 0.45f, 6) }, bone, 0.6f);
-        } else if (pick(trait::teeth) == 2) {
-            for (float side : { -1.0f, 1.0f })
-                m_d.shape({ centre + glm::vec2(side * width * 0.8f - 1.8f, -0.4f), centre + glm::vec2(side * width * 0.8f + 1.8f, -0.4f),
-                              centre + glm::vec2(side * width * 0.95f, -9) }, bone, 0.6f);
+        const auto jaw = m_d.placed(centre, glm::vec2(width / 10));
+        jaw.shape({ { -10, -2 }, { -3, 0 }, { 4, 0 }, { 10, -3 }, { 7, 2 }, { 1, 4 }, { -5, 3 } }, ink_colour, 0);
+        if (pick(trait::teeth) == 0)
+            return;
+        for (float side : { -1.0f, 1.0f }) {
+            const auto tooth = jaw.placed({ side * 6, 0 }, { side, 1 });
+            if (pick(trait::teeth) == 1)
+                tooth.shape({ { -2, -0.7f }, { 2, -1.4f }, { 0.5f, 3 }, { -1.5f, 6 } }, bone, 0.6f);
+            else
+                tooth.shape({ { -2, 2 }, { 0, 0 }, { 3, -6 }, { 3, -1 }, { 1, 2.7f } }, bone, 0.6f);
         }
     }
 
     void slime() const
     {
-        // A soft dome that bulges at the sides and settles flat on the ground.
-        std::vector<glm::vec2> blob { { -34, 100 }, { 34, 100 } };
-        for (int step = 0; step <= 28; ++step) {
-            const float angle = std::numbers::pi_v<float> * static_cast<float>(step) / 28.0f;
-            const float wobble = 1 + 0.04f * std::sin(static_cast<float>(step) * 0.9f);
-            const float bulge = 1 + 0.12f * std::sin(angle) * std::sin(angle);
-            blob.push_back({ 32 * std::cos(angle) * wobble * bulge, 100 - 60 * std::pow(std::max(0.0f, std::sin(angle)), 0.8f) * wobble });
-        }
-        m_d.shape(blob, m_colour.body);
-        m_d.shape({ { 10, 46 }, { 28, 62 }, { 33, 98 }, { 20, 99 }, { 22, 70 } }, m_colour.dark, 0);
-        pattern({ 0, 74 }, { 26, 20 });
-        m_d.oval({ -15, 54 }, { 5, 7 }, m_colour.light, 0);
-        for (float x : { -30.0f, 22.0f })
-            m_d.oval({ x, 101 }, { 3, 2 }, m_colour.body, 0.6f);
-        eyes({ 0, 70 }, 10, 5);
-        mouth({ 0, 86 }, 9);
+        m_d.roundedShape({ { -36, 95 }, { -37, 89 }, { -32, 81 }, { -30, 70 }, { -25, 63 }, { -22, 51 },
+                      { -15, 42 }, { -6, 38 }, { 3, 39 }, { 10, 44 }, { 14, 52 }, { 24, 56 }, { 29, 63 },
+                      { 30, 72 }, { 27, 81 }, { 31, 87 }, { 38, 91 }, { 39, 96 }, { 34, 99 }, { 22, 99 },
+                      { 15, 96 }, { 8, 101 }, { -3, 102 }, { -12, 98 }, { -18, 100 }, { -28, 100 } }, m_colour.body);
+        m_d.shape({ { 27, 62 }, { 29, 72 }, { 26, 82 }, { 30, 88 }, { 37, 92 }, { 38, 96 }, { 31, 98 },
+                      { 21, 97 }, { 15, 94 }, { 6, 100 }, { -3, 100 }, { -12, 96 }, { -21, 99 }, { -32, 96 },
+                      { -29, 92 }, { -18, 92 }, { -7, 95 }, { 4, 93 }, { 13, 85 }, { 18, 84 }, { 23, 79 } }, m_colour.dark, 0);
+        pattern({ 6, 60 }, { 17, 8 });
+        m_d.shape({ { -25, 68 }, { -21, 53 }, { -16, 46 }, { -10, 43 }, { -7, 44 }, { -10, 49 },
+                      { -15, 53 }, { -19, 64 } }, m_colour.light, 0);
+        m_d.oval({ 22, 76 }, { 2.8f, 3.5f }, m_colour.light, 0);
+        m_d.oval({ 18, 81 }, { 1.3f, 1.3f }, m_colour.light, 0);
+        m_d.oval({ -27, 74 }, { 2.3f, 3.4f }, eye_white, 0);
+        eyes({ -3, 71 }, 8, 4.8f);
+        mouth({ -3, 81 }, 8);
     }
 
     void ooze() const
     {
-        m_d.shape({ { -46, 100 }, { -44, 90 }, { -36, 84 }, { -30, 74 }, { -18, 70 }, { -8, 66 }, { 4, 68 },
-                      { 14, 64 }, { 26, 72 }, { 36, 78 }, { 44, 88 }, { 46, 100 } }, m_colour.body);
-        m_d.shape({ { 14, 64 }, { 26, 72 }, { 36, 78 }, { 44, 88 }, { 46, 100 }, { 30, 100 }, { 30, 84 } }, m_colour.dark, 0);
-        pattern({ 0, 88 }, { 36, 10 });
-        for (glm::vec3 bubble : { glm::vec3 { -28, 86, 3 }, glm::vec3 { 30, 90, 2.5f }, glm::vec3 { 8, 76, 2 } })
-            m_d.oval({ bubble.x, bubble.y }, glm::vec2(bubble.z), m_colour.light, 0.6f);
-        eyes({ -4, 80 }, 10, 4.5f);
-        mouth({ -4, 92 }, 10);
+        // Unequal pseudopods frame a sunken face. The low lip spreads onto the ground.
+        m_d.roundedShape({ { -48, 96 }, { -43, 91 }, { -35, 88 }, { -31, 82 }, { -33, 75 }, { -38, 71 }, { -39, 64 },
+                      { -37, 61 }, { -32, 63 }, { -27, 71 }, { -22, 74 }, { -15, 68 }, { -5, 67 }, { 2, 70 },
+                      { 10, 67 }, { 17, 57 }, { 19, 49 }, { 24, 45 }, { 29, 46 }, { 32, 51 }, { 31, 56 },
+                      { 26, 60 }, { 24, 68 }, { 29, 79 }, { 28, 85 }, { 34, 88 }, { 43, 87 }, { 48, 92 },
+                      { 45, 96 }, { 32, 98 }, { 23, 96 }, { 13, 101 }, { -2, 102 }, { -12, 98 }, { -25, 101 },
+                      { -40, 100 } }, m_colour.body);
+        m_d.shape({ { 29, 49 }, { 30, 54 }, { 24, 60 }, { 22, 70 }, { 27, 80 }, { 25, 87 }, { 33, 91 },
+                      { 44, 90 }, { 46, 93 }, { 32, 96 }, { 22, 94 }, { 12, 99 }, { 0, 100 }, { -12, 96 },
+                      { -27, 99 }, { -38, 97 }, { -23, 95 }, { -13, 91 }, { 0, 94 }, { 12, 90 }, { 18, 79 }, { 17, 72 } }, m_colour.dark, 0);
+        m_d.oval({ 23, 52 }, { 2.6f, 3.6f }, m_colour.light, 0);
+        m_d.shape({ { -32, 88 }, { -26, 80 }, { -21, 77 }, { -22, 80 }, { -27, 86 } }, m_colour.light, 0);
+        m_d.oval({ 9, 76 }, { 2.9f, 2.3f }, m_colour.light, 0);
+        m_d.oval({ -33, 66 }, { 1.5f, 2.3f }, m_colour.light, 0);
+        pattern({ -3, 89 }, { 30, 8 });
+        eyes({ -8, 78 }, 8, 3.6f);
+        mouth({ -6, 85 }, 13);
+    }
+
+    void jointedLeg(const sketch& side, glm::vec2 hip, glm::vec2 knee, glm::vec2 foot, float width) const
+    {
+        side.shape({ hip - glm::vec2(0, width), knee - glm::vec2(0, width), knee + glm::vec2(width, 0),
+                       foot, foot + glm::vec2(-width, -3), knee + glm::vec2(-0.8f, width), hip + glm::vec2(0, width) }, m_colour.dark, 0.8f);
     }
 
     void spider() const
     {
-        for (float side : { -1.0f, 1.0f }) {
-            for (int leg = 0; leg < 4; ++leg) {
-                const float y = 62 + leg * 5.0f;
-                const glm::vec2 hip { side * 12, y }, knee { side * (34 + leg * 3.0f), y - 24 + leg * 3 }, foot { side * (40 + leg * 2.0f), 98 };
-                m_d.stroke({ hip, knee, foot }, 1.6f);
-            }
+        for (float sign : { -1.0f, 1.0f }) {
+            const auto side = m_d.placed({ 0, 0 }, { sign, 1 });
+            jointedLeg(side, { 10, 65 }, { 32, 31 }, { 42, 42 }, 1.8f);
+            jointedLeg(side, { 11, 68 }, { 43, 49 }, { 51, 63 }, 2.0f);
+            jointedLeg(side, { 13, 71 }, { 45, 68 }, { 48, 90 }, 2.1f);
+            jointedLeg(side, { 12, 75 }, { 32, 82 }, { 34, 100 }, 2.2f);
         }
-        m_d.oval({ 0, 44 }, { 26, 24 }, m_colour.body);
-        pattern({ 0, 44 }, { 22, 20 });
-        m_d.oval({ 0, 74 }, { 17, 13 }, m_colour.dark);
-        eyes({ 0, 70 }, 7, 3.2f);
-        if (pick(trait::teeth)) {
-            const float size = pick(trait::teeth) == 2 ? 1.6f : 1.0f;
-            for (float side : { -1.0f, 1.0f })
-                m_d.shape({ { side * 3, 84 }, { side * 7 * size, 85 }, { side * 4 * size, 84 + 9 * size }, { side * 2, 88 } }, m_colour.dark, 0.8f);
+        m_d.roundedShape({ { -13, 64 }, { -23, 55 }, { -25, 42 }, { -21, 30 }, { -12, 22 }, { -2, 19 }, { 11, 21 },
+                      { 21, 29 }, { 25, 40 }, { 23, 53 }, { 13, 64 }, { 6, 69 }, { -4, 69 } }, m_colour.body);
+        m_d.shape({ { -13, 27 }, { -4, 23 }, { 5, 24 }, { 1, 28 }, { -9, 31 }, { -18, 39 } }, m_colour.light, 0);
+        m_d.shape({ { 20, 31 }, { 24, 41 }, { 21, 53 }, { 11, 64 }, { 2, 67 }, { 9, 54 }, { 17, 47 } }, m_colour.dark, 0);
+        pattern({ 0, 43 }, { 23, 21 });
+        m_d.shape({ { -15, 65 }, { -9, 60 }, { 6, 59 }, { 15, 63 }, { 18, 72 }, { 14, 81 }, { 6, 85 },
+                      { -7, 85 }, { -15, 80 }, { -18, 72 } }, m_colour.dark);
+        eyes({ 0, 72 }, 6.7f, 3.7f);
+        for (float sign : { -1.0f, 1.0f }) {
+            const auto palp = m_d.placed({ sign * 6, 81 }, { sign, 1 });
+            palp.oval({ 0, 0 }, { 3.8f, 4.5f }, m_colour.body, 0.8f);
+            if (pick(trait::teeth)) {
+                const float tip = pick(trait::teeth) == 1 ? 10 : 15;
+                palp.shape({ { -2, 3 }, { 3, 1 }, { 4, 8 }, { -2, tip }, { 0, 7 } }, bone, 0.7f);
+            }
         }
     }
 
     void beetle() const
     {
-        for (float side : { -1.0f, 1.0f }) {
-            for (int leg = 0; leg < 3; ++leg) {
-                const float y = 58 + leg * 10.0f;
-                m_d.stroke({ { side * 24, y }, { side * 40, y + 4 }, { side * 42, 99 - (2 - leg) * 3.0f } }, 1.4f);
+        for (float sign : { -1.0f, 1.0f }) {
+            const auto side = m_d.placed({ 0, 0 }, { sign, 1 });
+            jointedLeg(side, { 14, 46 }, { 32, 39 }, { 37, 27 }, 1.8f);
+            jointedLeg(side, { 19, 56 }, { 38, 57 }, { 44, 67 }, 2);
+            jointedLeg(side, { 19, 68 }, { 34, 78 }, { 36, 93 }, 2.2f);
+            side.stroke({ { 7, 36 }, { 17, 25 }, { 24, 23 } }, 0.8f);
+            side.oval({ 24, 23 }, { 3, 1.6f }, m_colour.dark, 0.6f);
+        }
+        m_d.oval({ 0, 41 }, { 16, 13 }, m_colour.dark);
+        m_d.oval({ 0, 54 }, { 25, 17 }, m_colour.body);
+        m_d.shape({ { -24, 52 }, { -14, 49 }, { 0, 52 }, { 14, 48 }, { 24, 52 }, { 29, 64 }, { 28, 78 },
+                      { 20, 91 }, { 10, 98 }, { 1, 101 }, { -11, 98 }, { -22, 89 }, { -28, 76 }, { -28, 63 } }, m_colour.body);
+        m_d.shape({ { 15, 50 }, { 23, 53 }, { 28, 65 }, { 26, 78 }, { 19, 90 }, { 8, 97 }, { 2, 99 },
+                      { 11, 86 }, { 20, 77 }, { 22, 63 } }, m_colour.dark, 0);
+        pattern({ 0, 71 }, { 26, 22 });
+        m_d.shape({ { -22, 62 }, { -18, 55 }, { -12, 53 }, { -9, 55 }, { -15, 59 }, { -21, 71 } }, m_colour.light, 0);
+        m_d.shape({ { 4, 54 }, { 13, 51 }, { 18, 53 }, { 11, 54 }, { 5, 59 } }, m_colour.light, 0);
+        m_d.stroke({ { 0, 52 }, { -1, 67 }, { 1, 85 }, { 1, 99 } }, 1);
+        eyes({ 0, 39 }, 9, 3);
+        for (float sign : { -1.0f, 1.0f }) {
+            const auto jaw = m_d.placed({ sign * 8, 33 }, { sign, 1 });
+            if (pick(trait::teeth)) {
+                const float length = pick(trait::teeth) == 2 ? 13 : 8;
+                jaw.shape({ { -2, 0 }, { 3, 1 }, { 5, -5 }, { -1, -length }, { 1, -5 } }, m_colour.dark, 0.8f);
             }
         }
-        m_d.oval({ 0, 62 }, { 31, 30 }, m_colour.body);
-        m_d.shape({ { 0, 32 }, { 12, 40 }, { 26, 58 }, { 30, 72 }, { 22, 86 }, { 0, 92 } }, m_colour.dark, 0);
-        m_d.stroke({ { 0, 34 }, { 0, 92 } }, 0.9f);
-        pattern({ 0, 64 }, { 24, 22 });
-        m_d.oval({ 0, 86 }, { 15, 10 }, m_colour.dark);
-        if (pick(trait::horns) == 1)
-            m_d.shape({ { -3, 80 }, { 3, 80 }, { 1, 66 }, { -1, 66 } }, m_colour.dark, 0.8f);
-        else if (pick(trait::horns) == 2)
-            m_d.shape({ { -4, 80 }, { 4, 80 }, { 6, 60 }, { 2, 42 }, { 8, 36 }, { 9, 44 }, { 1, 62 } }, m_colour.dark, 0.9f);
-        eyes({ 0, 86 }, 7, 2.6f);
-        if (pick(trait::teeth)) {
-            const float size = pick(trait::teeth) == 2 ? 1.5f : 1.0f;
-            for (float side : { -1.0f, 1.0f })
-                m_d.shape({ { side * 4, 94 }, { side * 10 * size, 93 }, { side * 4, 94 + 5 * size } }, m_colour.dark, 0.7f);
+        if (pick(trait::horns)) {
+            const float tip = pick(trait::horns) == 2 ? 8 : 20;
+            m_d.shape({ { -4, 36 }, { -4, 27 }, { -2, tip + 4 }, { -6, tip }, { 0, tip + 1 },
+                          { 4, tip - 2 }, { 2, tip + 6 }, { 2, 27 }, { 4, 35 } }, m_colour.body, 0.9f);
         }
     }
 
     void bat() const
     {
-        for (float side : { -1.0f, 1.0f }) {
-            const std::vector<glm::vec2> wing { { 8, 48 }, { 24, 32 }, { 46, 28 }, { 44, 46 }, { 36, 42 }, { 32, 58 },
-                { 24, 50 }, { 18, 64 }, { 10, 58 } };
-            m_d.shape(side > 0 ? wing : mirrored(wing), side > 0 ? m_colour.dark : m_colour.body);
-            m_d.stroke(side > 0 ? std::vector<glm::vec2> { { 24, 32 }, { 32, 58 } } : mirrored({ { 24, 32 }, { 32, 58 } }), 0.5f);
+        for (float sign : { -1.0f, 1.0f }) {
+            const auto wing = m_d.placed({ 0, 0 }, { sign, 1 });
+            wing.shape({ { 6, 55 }, { 18, 41 }, { 28, 22 }, { 32, 18 }, { 31, 25 }, { 43, 31 }, { 54, 44 },
+                           { 47, 42 }, { 42, 44 }, { 39, 49 }, { 37, 58 }, { 30, 53 }, { 24, 55 },
+                           { 21, 66 }, { 16, 61 }, { 11, 64 }, { 7, 70 } }, m_colour.dark);
+            wing.shape({ { 10, 55 }, { 28, 27 }, { 22, 49 }, { 19, 59 }, { 15, 57 } }, m_colour.body, 0);
+            wing.shape({ { 32, 28 }, { 42, 34 }, { 48, 40 }, { 42, 40 }, { 37, 48 } }, m_colour.body, 0);
+            wing.stroke({ { 7, 56 }, { 19, 44 }, { 29, 26 }, { 33, 39 }, { 37, 55 } }, 0.8f);
+            wing.stroke({ { 29, 27 }, { 25, 44 }, { 21, 63 } }, 0.6f);
+            wing.stroke({ { 3, 70 }, { 7, 79 }, { 11, 81 }, { 11, 78 } }, 0.85f);
         }
-        m_d.oval({ 0, 62 }, { 12, 17 }, m_colour.body);
-        pattern({ 0, 64 }, { 9, 13 });
-        for (float side : { -1.0f, 1.0f })
-            m_d.shape({ { side * 4, 36 }, { side * 13, 22 }, { side * 12, 38 } }, m_colour.body, 0.8f);
-        m_d.oval({ 0, 42 }, { 11, 10 }, m_colour.body);
-        eyes({ 0, 40 }, 4.5f, 2.6f);
-        mouth({ 0, 47 }, 4.5f);
-        for (float side : { -1.0f, 1.0f })
-            m_d.stroke({ { side * 4, 78 }, { side * 5, 84 } }, 0.8f);
+        m_d.shape({ { -10, 49 }, { 9, 48 }, { 12, 57 }, { 9, 64 }, { 6, 72 }, { 1, 78 }, { -3, 74 }, { -7, 75 }, { -11, 62 } }, m_colour.body);
+        pattern({ 0, 62 }, { 10, 12 });
+        for (float sign : { -1.0f, 1.0f }) {
+            const auto ear = m_d.placed({ sign * 6, 43 }, { sign, 1 });
+            ear.shape({ { -2, -6 }, { 3, -19 }, { 11, -28 }, { 12, -15 }, { 8, -3 }, { 2, 0 } }, m_colour.body);
+            ear.shape({ { 2, -6 }, { 5, -16 }, { 9, -22 }, { 8, -13 }, { 5, -5 } }, rose, 0);
+        }
+        m_d.shape({ { -13, 39 }, { -6, 34 }, { 0, 36 }, { 6, 34 }, { 13, 38 }, { 12, 44 }, { 14, 48 },
+                      { 9, 47 }, { 6, 53 }, { 2, 53 }, { 0, 57 }, { -6, 53 }, { -12, 48 } }, m_colour.body);
+        eyes({ 0, 40.5f }, 5.6f, 2.9f);
+        m_d.shape({ { -3, 47 }, { 0, 44.5f }, { 3, 47 }, { 0, 49 } }, rose, 0.6f);
+        mouth({ 0, 50 }, 5.5f);
     }
 
     void wolf() const
     {
-        m_d.shape({ { 22, 84 }, { 34, 76 }, { 40, 62 }, { 44, 66 }, { 40, 82 }, { 28, 92 } }, m_colour.dark); // tail
-        m_d.shape({ { -18, 52 }, { 18, 52 }, { 24, 80 }, { 20, 100 }, { -20, 100 }, { -24, 80 } }, m_colour.body);
-        m_d.shape({ { -9, 56 }, { 9, 56 }, { 7, 80 }, { 0, 86 }, { -7, 80 } }, m_colour.light, 0.6f);
-        pattern({ 0, 76 }, { 16, 16 });
-        for (float side : { -1.0f, 1.0f }) {
-            m_d.shape({ { side * 6, 78 }, { side * 16, 78 }, { side * 15, 98 }, { side * 6, 98 } }, m_colour.body, 0.9f);
-            m_d.oval({ side * 11, 98 }, { 6, 3 }, m_colour.body, 0.8f);
-        }
-        for (float side : { -1.0f, 1.0f })
-            m_d.shape({ { side * 6, 26 }, { side * 15, 10 }, { side * 17, 28 } }, m_colour.body, 0.9f);
-        m_d.shape({ { -18, 32 }, { -14, 22 }, { 0, 18 }, { 14, 22 }, { 18, 32 }, { 14, 44 }, { 0, 50 }, { -14, 44 } }, m_colour.body);
-        m_d.oval({ 0, 44 }, { 8, 8 }, m_colour.light, 0.8f);
-        m_d.oval({ 0, 39 }, { 3, 2.2f }, ink_colour, 0.5f);
-        eyes({ 0, 31 }, 7, 2.6f);
-        mouth({ 0, 47 }, 5);
+        // The far legs and raised brush sit behind the long flank.
+        m_d.shape({ { -22, 68 }, { -12, 67 }, { -13, 82 }, { -20, 91 }, { -21, 96 }, { -31, 96 }, { -29, 92 }, { -25, 90 } }, m_colour.dark);
+        m_d.shape({ { 8, 67 }, { 21, 66 }, { 16, 78 }, { 19, 83 }, { 12, 94 }, { 3, 94 }, { 4, 91 }, { 9, 89 }, { 11, 83 }, { 5, 77 } }, m_colour.dark);
+        m_d.shape({ { 17, 61 }, { 30, 53 }, { 38, 42 }, { 42, 31 }, { 44, 39 }, { 49, 32 }, { 48, 44 },
+                      { 51, 41 }, { 47, 55 }, { 40, 63 }, { 31, 66 }, { 23, 72 } }, m_colour.body);
+        m_d.shape({ { 37, 46 }, { 42, 33 }, { 43, 42 }, { 48, 35 }, { 46, 46 }, { 49, 44 }, { 44, 55 }, { 40, 57 }, { 41, 51 }, { 36, 54 } }, m_colour.light, 0);
+        m_d.shape({ { -27, 48 }, { -14, 42 }, { 0, 48 }, { 17, 50 }, { 27, 56 }, { 30, 66 }, { 25, 78 },
+                      { 30, 84 }, { 27, 96 }, { 24, 100 }, { 14, 100 }, { 15, 96 }, { 22, 94 }, { 22, 86 },
+                      { 12, 80 }, { 6, 72 }, { -7, 75 }, { -12, 81 }, { -12, 96 }, { -15, 101 }, { -26, 101 },
+                      { -25, 97 }, { -19, 94 }, { -20, 81 }, { -28, 72 }, { -33, 60 } }, m_colour.body);
+        m_d.shape({ { -7, 74 }, { 6, 69 }, { 13, 71 }, { 19, 66 }, { 23, 58 }, { 26, 59 }, { 25, 69 }, { 20, 76 },
+                      { 19, 80 }, { 24, 85 }, { 23, 88 }, { 15, 81 }, { 10, 79 }, { 5, 73 }, { -8, 76 } }, m_colour.dark, 0);
+        pattern({ 4, 58 }, { 18, 9 });
+        m_d.stroke({ { -22, 99 }, { -20, 97 } }, 0.65f);
+        m_d.stroke({ { 18, 98 }, { 20, 96 } }, 0.65f);
+        m_d.shape({ { -28, 52 }, { -14, 47 }, { -7, 53 }, { -2, 57 }, { -9, 57 }, { -4, 63 }, { -12, 61 },
+                      { -10, 70 }, { -18, 67 }, { -21, 75 }, { -29, 68 }, { -27, 63 }, { -34, 61 } }, m_colour.light, 0.65f);
+        m_d.shape({ { -43, 49 }, { -36, 40 }, { -38, 25 }, { -29, 31 }, { -23, 29 }, { -12, 23 },
+                      { -14, 35 }, { -8, 45 }, { -4, 50 }, { -13, 49 }, { -9, 55 }, { -18, 54 }, { -24, 60 },
+                      { -33, 58 }, { -39, 54 }, { -47, 55 }, { -51, 50 } }, m_colour.body);
+        m_d.shape({ { -22, 32 }, { -14, 26 }, { -17, 36 } }, m_colour.dark, 0);
+        m_d.shape({ { -26, 37 }, { -19, 34 }, { -15, 37 }, { -18, 41 }, { -24, 44 }, { -21, 40 } }, m_colour.dark, 0);
+        eyes({ -31, 42 }, 5, 2.9f);
+        m_d.shape({ { -49, 49 }, { -38, 47 }, { -33, 49 }, { -28, 51 }, { -34, 55 }, { -43, 55 } }, m_colour.light, 0);
+        m_d.shape({ { -52, 48 }, { -46, 47 }, { -44, 50 }, { -48, 53 }, { -51, 52 } }, ink_colour, 0.4f);
+        mouth({ -39, 54 }, 6.5f);
     }
 
     void rat() const
     {
-        m_d.stroke({ { 18, 92 }, { 34, 88 }, { 42, 74 }, { 36, 64 } }, 1.4f); // tail
-        m_d.shape({ { -14, 56 }, { 14, 56 }, { 22, 80 }, { 18, 98 }, { -18, 98 }, { -22, 80 } }, m_colour.body);
-        m_d.oval({ 0, 82 }, { 9, 12 }, m_colour.light, 0.5f);
-        pattern({ 0, 76 }, { 15, 16 });
-        for (float side : { -1.0f, 1.0f })
-            m_d.oval({ side * 14, 30 }, { 9, 9 }, m_colour.light, 0.9f);
-        m_d.shape({ { -15, 36 }, { -10, 28 }, { 0, 26 }, { 10, 28 }, { 15, 36 }, { 8, 52 }, { 0, 60 }, { -8, 52 } }, m_colour.body);
-        m_d.oval({ 0, 58 }, { 2.6f, 2 }, glm::vec4(0.82f, 0.52f, 0.52f, 1), 0.5f);
-        for (float side : { -1.0f, 1.0f }) {
-            m_d.stroke({ { side * 4, 56 }, { side * 16, 52 } }, 0.4f);
-            m_d.stroke({ { side * 4, 58 }, { side * 16, 60 } }, 0.4f);
+        m_d.shape({ { 16, 81 }, { 30, 75 }, { 42, 69 }, { 47, 60 }, { 46, 54 }, { 40, 49 }, { 31, 48 },
+                      { 27, 45 }, { 34, 46 }, { 42, 46 }, { 49, 51 }, { 52, 59 }, { 50, 67 }, { 43, 75 }, { 25, 87 } }, rose, 0.85f);
+        m_d.shape({ { -16, 85 }, { -12, 86 }, { -15, 97 }, { -26, 98 }, { -27, 96 }, { -18, 93 } }, rose, 0.8f);
+        m_d.roundedShape({ { -28, 72 }, { -20, 62 }, { -9, 52 }, { 4, 47 }, { 15, 47 }, { 24, 52 }, { 30, 62 },
+                      { 32, 74 }, { 30, 85 }, { 22, 91 }, { 10, 95 }, { -7, 94 }, { -19, 89 }, { -30, 83 } }, m_colour.body);
+        m_d.shape({ { 26, 58 }, { 31, 70 }, { 30, 82 }, { 22, 90 }, { 12, 93 }, { 4, 93 }, { 14, 87 }, { 21, 81 }, { 25, 69 } }, m_colour.dark, 0);
+        m_d.shape({ { -6, 55 }, { 4, 50 }, { 14, 50 }, { 17, 52 }, { 7, 53 }, { 0, 56 } }, m_colour.light, 0);
+        pattern({ 8, 67 }, { 19, 15 });
+        m_d.stroke({ { 14, 75 }, { 9, 78 }, { 7, 84 }, { 10, 88 } }, 0.6f);
+        m_d.shape({ { 10, 88 }, { 17, 88 }, { 15, 94 }, { 9, 98 }, { -1, 99 }, { -3, 97 }, { 2, 94 }, { 7, 93 } }, rose, 0.8f);
+        m_d.oval({ -31, 60 }, { 6.5f, 8 }, m_colour.dark);
+        m_d.shape({ { -46, 78 }, { -40, 72 }, { -36, 63 }, { -27, 59 }, { -17, 60 }, { -11, 69 }, { -12, 78 },
+                      { -17, 83 }, { -26, 85 }, { -36, 84 }, { -46, 81 } }, m_colour.body);
+        m_d.oval({ -16, 59 }, { 8.5f, 10 }, m_colour.body);
+        m_d.oval({ -15, 59 }, { 5.5f, 6.4f }, rose, 0);
+        m_d.stroke({ { -19, 61 }, { -18, 57 }, { -15, 56 } }, 0.55f);
+        eyes({ -31, 71 }, 4.3f, 2.9f);
+        if (pick(trait::teeth)) {
+            const float tip = pick(trait::teeth) == 2 ? 90 : 86;
+            m_d.shape({ { -43, 81 }, { -38, 81 }, { -39, tip }, { -42, tip - 1 } }, bone, 0.65f);
         }
-        eyes({ 0, 40 }, 5.5f, 2.4f);
-        if (pick(trait::teeth))
-            m_d.shape({ { -2, 60 }, { 2, 60 }, { 2, pick(trait::teeth) == 2 ? 67.0f : 64.0f }, { -2, pick(trait::teeth) == 2 ? 67.0f : 64.0f } }, bone, 0.6f);
+        m_d.oval({ -46, 79 }, { 3.5f, 2.5f }, rose, 0.7f);
+        m_d.stroke({ { -40, 79 }, { -45, 75 }, { -52, 73 } }, 0.55f);
+        m_d.stroke({ { -39, 81 }, { -48, 82 }, { -53, 85 } }, 0.55f);
     }
 
     void floatingEye() const
     {
-        m_d.oval({ 0, 97 }, { 18, 2.5f }, glm::vec4(0.75f, 0.72f, 0.66f, 1), 0); // shadow
+        m_d.oval({ 0, 98 }, { 15, 1.7f }, glm::vec4(0.78f, 0.75f, 0.70f, 1), 0);
+        for (float sign : { -1.0f, 1.0f }) {
+            const auto fin = m_d.placed({ sign * 12, 72 }, { sign, 1 });
+            fin.shape({ { -6, -6 }, { 5, -8 }, { 7, 3 }, { 3, 11 }, { 3, 16 }, { 7, 20 },
+                          { 1, 18 }, { -2, 12 }, { 1, 3 } }, m_colour.dark, 0.8f);
+        }
         const int stalks = std::array { 2, 0, 6 }[pick(trait::eyes)];
         for (int stalk = 0; stalk < stalks; ++stalk) {
-            const float x = (static_cast<float>(stalk) - static_cast<float>(stalks - 1) * 0.5f) * 9;
-            const glm::vec2 tip { x * 1.3f, 8 + std::abs(x) * 0.3f };
-            m_d.stroke({ { x * 0.6f, 30 }, { x * 1.1f, 18 }, tip }, 1.2f);
-            m_d.oval(tip, glm::vec2(3), eye_white, 0.7f);
-            m_d.dot(tip, 1.4f);
+            const float fan = (stalk - (stalks - 1) * 0.5f) / stalks;
+            const glm::vec2 tip { fan * 85, 7 + std::abs(fan) * 46 };
+            const float root = fan * 52;
+            m_d.shape({ { root - 2.5f, 36 }, { tip.x - 2, tip.y + 9 }, { tip.x - 1.5f, tip.y },
+                          { tip.x + 1.5f, tip.y }, { tip.x + 1, tip.y + 8 }, { root + 3, 34 } }, m_colour.dark, 0.65f);
+            eye(tip, 3.5f);
         }
-        m_d.oval({ 0, 52 }, { 30, 30 }, m_colour.body);
-        m_d.shape({ { 14, 26 }, { 28, 40 }, { 30, 58 }, { 22, 74 }, { 8, 82 }, { 18, 62 }, { 20, 44 } }, m_colour.dark, 0);
-        pattern({ -6, 52 }, { 20, 24 });
-        m_d.oval({ 0, 46 }, { 16, 13 }, eye_white, 0.9f);
-        m_d.oval({ 0, 46 }, { 8, 8 }, m_colour.dark, 0.7f);
-        m_d.dot({ 0, 46 }, 3.5f);
-        mouth({ 0, 68 }, 12);
+        m_d.roundedShape({ { -31, 49 }, { -27, 36 }, { -15, 26 }, { -3, 23 }, { 11, 24 }, { 24, 32 }, { 31, 46 },
+                      { 32, 56 }, { 25, 69 }, { 14, 77 }, { 3, 82 }, { -12, 78 }, { -24, 70 }, { -30, 60 } }, m_colour.body);
+        pattern({ 0, 62 }, { 25, 16 });
+        m_d.shape({ { -25, 47 }, { -18, 38 }, { -8, 34 }, { 5, 34 }, { 16, 38 }, { 24, 47 }, { 21, 54 },
+                      { 11, 61 }, { -1, 63 }, { -14, 60 }, { -22, 55 } }, eye_white);
+        m_d.oval({ -4, 48 }, { 11, 12.5f }, amber, 0.85f);
+        m_d.oval({ -5, 48 }, { 4, 10 }, ink_colour, 0);
+        m_d.oval({ -8, 43 }, { 2.8f, 2.6f }, eye_white, 0);
+        m_d.stroke({ { -23, 40 }, { -14, 33 }, { -5, 31 } }, 0.7f);
+        m_d.stroke({ { 8, 64 }, { 18, 61 }, { 24, 55 } }, 0.7f);
+        mouth({ 0, 71 }, 10);
     }
 
     void drake() const
     {
-        for (float side : { -1.0f, 1.0f }) {
-            const std::vector<glm::vec2> wing { { 10, 52 }, { 26, 30 }, { 46, 20 }, { 42, 40 }, { 46, 56 }, { 34, 52 }, { 26, 66 }, { 16, 60 } };
-            m_d.shape(side > 0 ? wing : mirrored(wing), m_colour.dark);
-        }
-        m_d.shape({ { 18, 86 }, { 34, 88 }, { 44, 78 }, { 46, 84 }, { 36, 96 }, { 20, 96 } }, m_colour.body); // tail
-        m_d.oval({ 0, 72 }, { 20, 24 }, m_colour.body);
-        m_d.shape({ { -9, 54 }, { 9, 54 }, { 10, 86 }, { 0, 92 }, { -10, 86 } }, m_colour.light, 0.6f);
-        for (float y : { 62.0f, 70.0f, 78.0f, 86.0f })
-            m_d.stroke({ { -8, y }, { 8, y } }, 0.5f);
-        if (pick(trait::pattern))
-            pattern({ 0, 72 }, { 18, 20 });
-        for (float side : { -1.0f, 1.0f }) {
-            m_d.shape({ { side * 10, 84 }, { side * 20, 84 }, { side * 19, 98 }, { side * 9, 98 } }, m_colour.body, 0.9f);
-            for (int claw = 0; claw < 3; ++claw)
-                m_d.stroke({ { side * (11 + claw * 3.5f), 97 }, { side * (11 + claw * 3.5f), 100 } }, 0.6f);
-        }
+        // The near wing folds over the haunch. The long throat and far wing show beyond it.
+        m_d.shape({ { -7, 68 }, { -24, 48 }, { -34, 23 }, { -38, 17 }, { -39, 38 }, { -45, 51 },
+                      { -35, 50 }, { -28, 55 }, { -25, 64 }, { -18, 61 }, { -12, 73 } }, m_colour.dark);
+        m_d.shape({ { 8, 84 }, { 26, 88 }, { 37, 84 }, { 44, 75 }, { 43, 68 }, { 48, 72 }, { 48, 81 },
+                      { 43, 89 }, { 31, 96 }, { 14, 98 }, { 2, 94 } }, m_colour.body);
+        m_d.shape({ { -14, 41 }, { -7, 40 }, { -7, 45 }, { -1, 46 }, { -3, 50 }, { 2, 53 }, { 0, 59 }, { -11, 55 } }, m_colour.dark, 0.8f);
+        m_d.shape({ { -25, 39 }, { -10, 38 }, { -7, 52 }, { 4, 59 }, { 17, 67 }, { 22, 81 }, { 17, 93 },
+                      { 9, 96 }, { -6, 95 }, { -17, 87 }, { -24, 75 }, { -26, 64 }, { -21, 52 } }, m_colour.body);
+        m_d.shape({ { -24, 43 }, { -19, 43 }, { -16, 57 }, { -17, 68 }, { -12, 79 }, { -2, 90 },
+                      { -7, 92 }, { -17, 84 }, { -23, 74 }, { -25, 64 }, { -21, 52 } }, m_colour.light, 0);
+        for (float y : { 56.0f, 63.0f, 70.0f })
+            m_d.stroke({ { -23, y }, { -17.5f, y + 2 } }, 0.5f);
+        m_d.shape({ { 0, 69 }, { 9, 50 }, { 23, 33 }, { 36, 18 }, { 38, 12 }, { 40, 23 }, { 37, 39 },
+                      { 41, 51 }, { 33, 50 }, { 28, 53 }, { 23, 64 }, { 17, 62 }, { 9, 73 }, { 4, 77 } }, m_colour.body);
+        m_d.shape({ { 35, 24 }, { 33, 38 }, { 37, 48 }, { 29, 48 }, { 24, 55 }, { 25, 43 } }, m_colour.dark, 0);
+        m_d.stroke({ { 4, 70 }, { 14, 51 }, { 35, 23 }, { 26, 46 }, { 23, 61 } }, 0.85f);
+        m_d.shape({ { 16, 52 }, { 29, 33 }, { 24, 45 }, { 12, 66 } }, m_colour.light, 0);
+        pattern({ 1, 79 }, { 13, 10 });
+        m_d.shape({ { -14, 76 }, { -8, 80 }, { -9, 89 }, { -13, 95 }, { -18, 97 }, { -24, 97 }, { -22, 93 }, { -17, 91 } }, m_colour.dark);
+        m_d.shape({ { 10, 78 }, { 16, 78 }, { 20, 85 }, { 17, 92 }, { 13, 95 }, { 15, 98 }, { 7, 100 },
+                      { -2, 100 }, { 0, 96 }, { 6, 94 }, { 10, 89 }, { 6, 86 } }, m_colour.body);
+        m_d.shape({ { 0, 96 }, { 4, 96 }, { 3, 99 }, { -3, 100 } }, bone, 0.5f);
+        m_d.shape({ { 6, 97 }, { 9, 96 }, { 9, 99 }, { 5, 101 } }, bone, 0.5f);
         if (pick(trait::horns)) {
-            const float length = pick(trait::horns) == 2 ? 1.6f : 1.0f;
-            for (float side : { -1.0f, 1.0f })
-                m_d.shape({ { side * 6, 24 }, { side * 10, 22 }, { side * (10 + 6 * length), 22 - 12 * length }, { side * 8, 18 } }, bone, 0.8f);
+            const float rise = pick(trait::horns) == 2 ? 13 : 6;
+            for (float x : { -25.0f, -12.0f })
+                m_d.shape({ { x - 3, 30 }, { x - 1, 22 }, { x + 6, 19 - rise }, { x + 5, 20 },
+                              { x + 2, 28 } }, bone, 0.8f);
         }
-        m_d.oval({ 0, 34 }, { 14, 13 }, m_colour.body);
-        m_d.oval({ 0, 44 }, { 9, 7 }, m_colour.body, 0.8f);
-        m_d.dot({ -3, 42 }, 0.9f);
-        m_d.dot({ 3, 42 }, 0.9f);
-        eyes({ 0, 31 }, 6, 2.6f);
-        mouth({ 0, 48 }, 6);
+        m_d.shape({ { -41, 38 }, { -32, 33 }, { -28, 26 }, { -18, 24 }, { -11, 26 }, { -2, 24 },
+                      { -6, 32 }, { 1, 34 }, { -8, 38 }, { -5, 42 }, { -16, 43 }, { -21, 48 }, { -33, 47 }, { -41, 44 } }, m_colour.body);
+        eyes({ -23, 33 }, 4.4f, 2.9f);
+        m_d.shape({ { -41, 38 }, { -33, 36 }, { -27, 39 }, { -23, 40 }, { -29, 44 }, { -39, 44 } }, m_colour.light, 0);
+        m_d.dot({ -37, 39 }, 1);
+        mouth({ -32, 44 }, 8);
     }
 
     const creature_spec& m_spec;
@@ -452,7 +537,7 @@ image drawCreature(const creature_spec& spec, int size)
     nib.frequency = 0.10f / scale;
     nib.pressure = 0.35f;
     // The ground sits at 118 of 128, leaving room for drips, feet and shadows below it at small sizes.
-    const sketch d(pixels, nib, glm::vec2(64, 118 - height) * scale, height * scale / 100);
+    const sketch d(pixels, nib, glm::vec2(64, 118 - height) * scale, glm::vec2(height * scale / 100));
     beast_artist(spec, d).draw();
     pixels.compositeInk(ink_colour);
     return pixels;

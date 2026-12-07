@@ -93,6 +93,7 @@ glm::vec4 shade(glm::vec4 colour)
 const glm::vec4 bone { 0.91f, 0.87f, 0.76f, 1 };
 const glm::vec4 socket { 0.20f, 0.16f, 0.15f, 1 };
 
+enum class species : uint8_t { human, goblin, orc, troll, skeleton, zombie, lizardfolk, kobold, minotaur, demon };
 enum class ears : uint8_t { round, pointed, long_pointed, bull, none };
 enum class horns : uint8_t { none, bull, demon, small };
 
@@ -114,10 +115,10 @@ const species_look looks[] = {
         0.8f, 1.18f, -1, ears::long_pointed },
     // Orc: broad, tusked.
     { { glm::vec4 { 0.56f, 0.64f, 0.48f, 1 }, { 0.50f, 0.58f, 0.44f, 1 }, { 0.45f, 0.54f, 0.40f, 1 }, { 0.52f, 0.56f, 0.46f, 1 }, { 0.38f, 0.46f, 0.34f, 1 }, { 0.30f, 0.36f, 0.28f, 1 } },
-        1, 1, 3, ears::pointed, horns::none, true },
+        1, 1.08f, 3, ears::pointed, horns::none, true },
     // Troll: tall, hulking, tusked.
     { { glm::vec4 { 0.55f, 0.62f, 0.66f, 1 }, { 0.48f, 0.57f, 0.60f, 1 }, { 0.50f, 0.58f, 0.48f, 1 }, { 0.42f, 0.50f, 0.52f, 1 }, { 0.36f, 0.44f, 0.40f, 1 }, { 0.30f, 0.36f, 0.38f, 1 } },
-        1.08f, 0.95f, 5, ears::pointed, horns::none, true },
+        1.08f, 1.1f, 5, ears::pointed, horns::none, true },
     // Skeleton: bone, a skull face.
     { { bone, glm::vec4 { 0.86f, 0.83f, 0.74f, 1 }, { 0.82f, 0.78f, 0.66f, 1 }, { 0.78f, 0.76f, 0.70f, 1 }, { 0.72f, 0.70f, 0.64f, 1 }, { 0.66f, 0.64f, 0.60f, 1 } },
         1, 1, -2, ears::none, horns::none, false, false, false, false, false, true },
@@ -129,10 +130,10 @@ const species_look looks[] = {
         1, 1, 0, ears::none, horns::none, false, true, true, true },
     // Kobold: small, snouted, little horns and a tail.
     { { glm::vec4 { 0.78f, 0.46f, 0.30f, 1 }, { 0.72f, 0.40f, 0.26f, 1 }, { 0.66f, 0.50f, 0.30f, 1 }, { 0.62f, 0.36f, 0.26f, 1 }, { 0.54f, 0.32f, 0.24f, 1 }, { 0.44f, 0.28f, 0.22f, 1 } },
-        0.78f, 1.15f, -1, ears::none, horns::small, false, true, false, true },
+        0.78f, 1.15f, -1, ears::pointed, horns::small, false, true, false, true },
     // Minotaur: bulky and bull-headed (the horns cap its height to stay in the frame).
     { { glm::vec4 { 0.56f, 0.40f, 0.28f, 1 }, { 0.48f, 0.34f, 0.24f, 1 }, { 0.40f, 0.30f, 0.22f, 1 }, { 0.62f, 0.50f, 0.36f, 1 }, { 0.30f, 0.24f, 0.20f, 1 }, { 0.22f, 0.20f, 0.18f, 1 } },
-        1.08f, 1.05f, 5, ears::bull, horns::bull, false, true },
+        1.08f, 1.15f, 5, ears::bull, horns::bull, false, true },
     // Demon: horns, wings and a spaded tail.
     { { glm::vec4 { 0.74f, 0.32f, 0.28f, 1 }, { 0.66f, 0.26f, 0.26f, 1 }, { 0.56f, 0.24f, 0.36f, 1 }, { 0.48f, 0.26f, 0.44f, 1 }, { 0.42f, 0.20f, 0.22f, 1 }, { 0.30f, 0.16f, 0.20f, 1 } },
         1, 1, 1, ears::pointed, horns::demon, false, false, false, true, true },
@@ -180,13 +181,13 @@ struct pose {
     glm::vec2 farWrist;
     glm::vec2 nearFoot;
     glm::vec2 farFoot;
-    float headShift;
+    glm::vec2 headOffset;
 };
 
 constexpr pose poses[] = {
-    { { -4, 26 }, { 2, 30 }, { -8, 100 }, { 8, 99 }, -0.5f },
-    { { -10, 18 }, { 7, 22 }, { -15, 100 }, { 12, 100 }, -1.5f },
-    { { -8, 15 }, { 1, 32 }, { -6, 92 }, { 12, 100 }, 2 },
+    { { -4, 26 }, { 2, 30 }, { -8, 100 }, { 8, 99 }, { -0.5f, 0 } },
+    { { -10, 18 }, { 7, 22 }, { -15, 100 }, { 12, 100 }, { -1.5f, 0 } },
+    { { -8, 15 }, { 1, 32 }, { -6, 92 }, { 12, 100 }, { 2, 0 } },
 };
 static_assert(std::size(poses) == std::size(stances));
 
@@ -204,6 +205,16 @@ public:
         m_shoulder = (pick(feature::sex) ? 14.0f : 16.0f) + build;
         m_waist = (pick(feature::sex) ? 9.0f : 11.0f) + build;
         m_hip = (pick(feature::sex) ? 14.0f : 12.0f) + build;
+        if (kind() == species::troll) {
+            m_shoulder += 4;
+            m_pose.headOffset += glm::vec2(-4, 6);
+            m_pose.nearWrist.y += 8;
+            m_pose.farWrist += glm::vec2(2, 9);
+        } else if (m_look.stitches) {
+            m_pose.headOffset += glm::vec2(3, 3);
+            m_pose.nearWrist += glm::vec2(-3, -5);
+            m_pose.farWrist += glm::vec2(0, 5);
+        }
     }
 
     image draw(int size) const
@@ -221,7 +232,7 @@ public:
         nib.pressure = 0.35f;
         const drawing body { pixels, nib, glm::vec2(64, 121 - height) * scale, glm::vec2(height * scale / 100) };
         const float faceWidth = std::array { 0.94f, 1.08f, 1.02f }[pick(feature::face)];
-        const drawing head = body.placed({ m_pose.headShift, 0 }, glm::vec2(faceWidth, 1) * m_look.head);
+        const drawing head = body.placed(m_pose.headOffset, glm::vec2(faceWidth, 1) * m_look.head);
         if (m_look.wings)
             drawWings(body);
         if (m_look.tail)
@@ -253,9 +264,14 @@ public:
 
 private:
     int pick(feature part) const { return m_spec[part]; }
+    species kind() const { return static_cast<species>(pick(feature::species)); }
 
     void drawEmptyHand(const drawing& hand) const
     {
+        if (kind() == species::troll) {
+            hand.shape({ { -3, -2 }, { 3, -2 }, { 5, 2 }, { 5, 6 }, { 3, 8 }, { 1, 6 }, { -1, 8 }, { -4, 6 }, { -5, 2 } }, m_skin);
+            return;
+        }
         hand.shape({ { -1.6f, -1 }, { 1.8f, -1 }, { 2.8f, 2 }, { 2, 5.5f }, { 0, 6 },
                        { -1.6f, 4.5f }, { -2.7f, 2.5f }, { -2.4f, 1 } }, m_skin, 0.8f);
     }
@@ -271,6 +287,16 @@ private:
                       { ankle - 3, foot.y - 8 }, { knee - 5, 80 } }, side > 0 ? shade(trousers) : trousers);
         const auto boot = leg.placed({ ankle, foot.y });
         const float toe = pick(feature::stance) == 2 && side < 0 ? 2.5f : 0;
+        if (m_look.horn == horns::bull) {
+            boot.shape({ { -3.5f, -13 }, { 3.7f, -13 }, { 4, -8 }, { 9, -4 + toe }, { 9, toe }, { 4, toe + 1 }, { 3, toe - 1.8f }, { 2, toe + 1 }, { -5, 0 }, { -5, -4 } }, socket);
+            boot.shape({ { 1, -6 }, { 3, -8 }, { 7, -4 }, { 6, -3 } }, shade(m_skin), 0);
+            return;
+        }
+        if (m_look.crest || m_look.horn == horns::small) {
+            boot.shape({ { -3.1f, -11 }, { 2.6f, -11 }, { 2.5f, -5 }, { 6, -3 }, { 10, -1 }, { 6, -0.5f },
+                         { 8, 1 }, { 3, 0 }, { 1, 1.4f }, { -3, 0.5f }, { -4, -2 } }, m_skin, 0.85f);
+            return;
+        }
         boot.shape({ { -3.5f, -12 }, { 3.7f, -13 }, { 3, -5 }, { 7, -3 + toe }, { 7.5f, -1 + toe }, { 5.5f, toe }, { -4, 0 } }, boots);
         boot.stroke({ { -2.8f, -9 }, { 2.6f, -10 } }, 0.6f);
     }
@@ -280,8 +306,13 @@ private:
         const auto arm = body.placed({ side * m_shoulder, 33 }, { side, 1 });
         const glm::vec2 wrist { hand.x * side - m_shoulder, hand.y - 33 };
         const glm::vec2 elbow { std::max(5.0f, wrist.x + 1.5f), wrist.y * 0.54f };
-        arm.shape({ { -3, 2 }, { 1, 0 }, elbow + glm::vec2(2, 0), wrist + glm::vec2(2, 0),
-                      wrist + glm::vec2(1, 3), wrist + glm::vec2(-2, 2), elbow - glm::vec2(2.5f, 0), { -4, 7 } }, m_skin);
+        if (kind() == species::troll) {
+            arm.shape({ { -5, 3 }, { -3, -3 }, { 3, -3 }, { 7, 2 }, elbow + glm::vec2(2, -2), elbow + glm::vec2(5, 1),
+                          wrist + glm::vec2(3, 1), wrist + glm::vec2(-3, 2), elbow - glm::vec2(3, 0), { -5, 9 } }, m_skin);
+            arm.stroke({ elbow + glm::vec2(3, 0), wrist + glm::vec2(1, -4) }, 0.5f);
+        } else
+            arm.shape({ { -3, 2 }, { 1, 0 }, elbow + glm::vec2(2, 0), wrist + glm::vec2(2, 0),
+                          wrist + glm::vec2(1, 3), wrist + glm::vec2(-2, 2), elbow - glm::vec2(2.5f, 0), { -4, 7 } }, m_skin);
         const int clothing = pick(feature::clothing);
         if (clothing == 2 || clothing == 4)
             return; // sleeveless
@@ -420,30 +451,48 @@ private:
         const float jaw = std::array { 8.3f, 10.8f, 12.0f }[face];
         const float chin = std::array { 29.0f, 27.0f, 28.0f }[face];
         drawEars(d);
-        d.shape({ { -13, 10 }, { -11, 4 }, { -6, 0.5f }, { 3, 0 }, { 10, 3 }, { 13, 8 }, { 13, 16 },
-                    { jaw, 23 }, { 4, chin - 1 }, { -1, chin }, { -5.5f, chin - 1.5f }, { -jaw, 23 }, { -12.5f, 18 } }, m_skin);
-        d.shape({ { 12.5f, 12 }, { 12.5f, 16 }, { jaw - 0.4f, 22.6f }, { 4, chin - 1.5f }, { -1, chin - 0.5f },
-                    { 4, chin - 4 }, { 8.5f, 21 }, { 10, 17 } }, shade(m_skin), 0);
-        const auto cheek = glm::mix(m_skin, cloth_tones[0], 0.28f);
-        d.shape({ { -10.4f, 17.5f }, { -6.5f, 17.4f }, { -7.5f, 19 }, { -10, 19.5f } }, cheek, 0);
-        d.shape({ { 4, 18 }, { 9, 17 }, { 8, 19.2f }, { 5, 19.5f } }, cheek, 0);
-        if (m_look.skull)
+        if (m_look.skull) {
             drawSkull(d);
-        else
+        } else {
+            if (m_look.tusks) {
+                d.shape({ { -14, 10 }, { -12, 4 }, { -6, 0 }, { 6, 0 }, { 12, 4 }, { 14, 12 }, { 12, 17 },
+                            { jaw + 3, 22 }, { jaw + 2, 28 }, { 4, chin + 3 }, { -6, chin + 3 }, { -jaw - 3, 27 }, { -jaw - 3, 21 }, { -12, 17 } }, m_skin);
+                d.shape({ { 12, 16 }, { jaw + 2, 22 }, { jaw + 1, 27 }, { 3, chin + 2 }, { -7, chin + 1 },
+                            { 2, chin - 1 }, { 7, 24 } }, shade(m_skin), 0);
+            } else {
+                d.shape({ { -13, 10 }, { -11, 4 }, { -6, 0.5f }, { 3, 0 }, { 10, 3 }, { 13, 8 }, { 13, 16 },
+                            { jaw, 23 }, { 4, chin - 1 }, { -1, chin }, { -5.5f, chin - 1.5f }, { -jaw, 23 }, { -12.5f, 18 } }, m_skin);
+                d.shape({ { 12.5f, 12 }, { 12.5f, 16 }, { jaw - 0.4f, 22.6f }, { 4, chin - 1.5f }, { -1, chin - 0.5f },
+                            { 4, chin - 4 }, { 8.5f, 21 }, { 10, 17 } }, shade(m_skin), 0);
+                const auto cheek = glm::mix(m_skin, cloth_tones[0], 0.28f);
+                d.shape({ { -10.4f, 17.5f }, { -6.5f, 17.4f }, { -7.5f, 19 }, { -10, 19.5f } }, cheek, 0);
+                d.shape({ { 4, 18 }, { 9, 17 }, { 8, 19.2f }, { 5, 19.5f } }, cheek, 0);
+            }
             drawFace(d);
-        if (m_look.snout)
-            drawSnout(d);
+            if (m_look.snout)
+                drawSnout(d);
+            else if (kind() == species::goblin || kind() == species::troll) {
+                const float tip = kind() == species::troll ? 24 : 21;
+                d.shape({ { -1, 13 }, { 2, 16 }, { 3, tip - 2 }, { 0, tip }, { -6, tip - 1 }, { -7, tip - 3 }, { -4, tip - 4 } }, m_skin, 0.75f);
+                d.stroke({ { -5, tip - 2 }, { -3, tip - 2 } }, 0.8f);
+            }
+            if (m_look.stitches)
+                drawStitches(d);
+        }
+        drawBeard(d, jaw, chin);
         if (m_look.tusks)
             drawTusks(d);
-        if (m_look.stitches)
-            drawStitches(d);
-        drawBeard(d, jaw, chin);
         if (!pick(feature::helmet))
             drawHair(d);
         else
             drawHat(d);
         if (m_look.crest)
             drawCrest(d);
+        else if (m_look.horn == horns::bull) {
+            const auto pelt = shade(m_skin);
+            d.shape({ { -11, 8 }, { -7, 3 }, { -4, 4 }, { -2, 1 }, { 2, 3 }, { 5, 1 }, { 10, 5 }, { 12, 10 },
+                        { 7, 8 }, { 5, 12 }, { 2, 9 }, { -2, 14 }, { -4, 10 }, { -8, 12 }, { -7, 8 } }, pelt, 0.75f);
+        }
         drawHorns(d);
     }
 
@@ -461,14 +510,18 @@ private:
             case ears::round:
                 break;
             case ears::pointed:
-                ear.shape({ { -1, -3 }, { 6, -7 }, { 3, 1 }, { 0, 3 } }, m_skin, 0.8f);
+                if (kind() == species::troll)
+                    ear.shape({ { -2, -4 }, { 4, -4 }, { 11, -6 }, { 8, 1 }, { 3, 5 }, { 0, 3 } }, m_skin, 0.85f);
+                else
+                    ear.shape({ { -1, -3 }, { 6, -7 }, { 3, 1 }, { 0, 3 } }, m_skin, 0.8f);
                 break;
             case ears::long_pointed:
-                ear.shape({ { -1, -3 }, { 11, -9 }, { 8, -4 }, { 3, 2 }, { 0, 3 } }, m_skin, 0.8f);
-                ear.stroke({ { 1, -1 }, { 7, -5 } }, 0.45f);
+                ear.shape({ { -2, -4 }, { 5, -4 }, { 16, -10 }, { 12, -2 }, { 8, 1 }, { 8, 3 }, { 2, 5 }, { -1, 3 } }, m_skin);
+                ear.shape({ { 1, -1 }, { 5, -2 }, { 12, -6 }, { 7, 0 }, { 2, 2 } }, shade(m_skin), 0);
                 break;
             case ears::bull:
-                ear.shape({ { 0, -4 }, { 7, -5 }, { 9, -3 }, { 6, 0 }, { 0, 0 } }, m_skin, 0.8f);
+                ear.shape({ { -1, -4 }, { 6, -6 }, { 12, -4 }, { 9, 1 }, { 4, 3 }, { -1, 1 } }, m_skin, 0.8f);
+                ear.stroke({ { 2, 0 }, { 7, -2 } }, 0.7f);
                 break;
             case ears::none:
                 break;
@@ -479,50 +532,70 @@ private:
     // Empty sockets, a nose hole and a row of teeth.
     void drawSkull(const drawing& d) const
     {
-        for (float side : { -1.0f, 1.0f })
-            d.oval({ -0.7f + side * 5.4f, 14.8f }, { 2.6f, 2.9f }, socket, 0.6f);
-        d.shape({ { -2.2f, 20.2f }, { 0.6f, 20.2f }, { -0.8f, 17.6f } }, socket, 0.5f);
-        d.shape({ { -5, 22 }, { 4, 22 }, { 3.6f, 25.5f }, { -4.6f, 25.5f } }, glm::mix(bone, eye_white, 0.5f), 0.6f);
-        for (float x = -3.2f; x < 3.5f; x += 1.8f)
-            d.stroke({ { x, 22.2f }, { x, 25.3f } }, 0.4f);
+        d.shape({ { -14, 12 }, { -13, 6 }, { -9, 1 }, { -2, -1 }, { 6, 0 }, { 12, 4 }, { 14, 10 }, { 12, 16 },
+                    { 13, 20 }, { 8, 22 }, { 7, 28 }, { 3, 30 }, { -5, 30 }, { -9, 27 }, { -9, 22 }, { -14, 19 }, { -12, 16 } }, m_skin);
+        for (float side : { -1.0f, 1.0f }) {
+            const auto orbit = d.placed({ side * 6.4f, 15 }, { side, 1 });
+            orbit.shape({ { -4, -1 }, { -1, -3 }, { 4, -4 }, { 5, -1 }, { 3, 3 }, { -1, 3.5f }, { -4, 2 } }, socket, 0.7f);
+        }
+        d.shape({ { -0.4f, 17 }, { 2, 21.5f }, { 0, 21 }, { -2.5f, 22 } }, socket, 0);
+        d.stroke({ { -8, 23 }, { -5, 25 }, { 3, 25 }, { 7, 23 } }, 0.9f);
+        for (float x : { -4.0f, -0.6f, 3.0f })
+            d.stroke({ { x, 23.5f }, { x - 0.3f, 26.7f } }, 0.55f);
+        d.stroke({ { 4, 1 }, { 2, 5 }, { 4, 6 }, { 2, 9 } }, 0.5f);
     }
 
     void drawSnout(const drawing& d) const
     {
-        const bool bull = m_look.horn == horns::bull;
-        const auto muzzle = glm::mix(m_skin, eye_white, 0.22f);
-        if (bull)
-            d.shape({ { -8, 17 }, { 7, 17 }, { 8, 23 }, { 5, 27 }, { -6, 27 }, { -9, 23 } }, muzzle, 0.8f);
+        const auto muzzle = glm::mix(m_skin, linen, 0.38f);
+        if (m_look.horn == horns::bull) {
+            d.shape({ { -9, 15 }, { -5, 12 }, { 4, 13 }, { 7, 17 }, { 11, 20 }, { 11, 25 }, { 7, 30 },
+                        { -4, 32 }, { -13, 27 }, { -14, 22 } }, muzzle);
+            d.shape({ { -12, 20 }, { -7, 18 }, { 3, 18 }, { 8, 21 }, { 6, 25 }, { 0, 27 }, { -6, 26 }, { -12, 24 } }, shade(m_skin), 0.7f);
+            d.oval({ -8, 22 }, { 2, 1.4f }, socket, 0);
+            d.oval({ 3, 22 }, { 2, 1.4f }, socket, 0);
+            d.oval({ -2, 26 }, { 3.1f, 3.3f }, brass, 0.7f);
+            d.oval({ -2, 25.5f }, { 1.6f, 1.8f }, shade(m_skin), 0);
+            return;
+        }
+        const float nose = m_look.crest ? -17 : -13;
+        if (m_look.crest)
+            d.shape({ { -7, 15 }, { -3, 17 }, { 5, 17 }, { 9, 19 }, { 6, 24 }, { -2, 28 }, { -12, 26 },
+                        { nose, 22 }, { nose, 19 }, { -10, 18 } }, muzzle, 0.85f);
         else
-            d.shape({ { -7, 16.5f }, { 6, 16.5f }, { 7, 21 }, { 4, 25.5f }, { -1, 27 }, { -6, 25 }, { -8, 21 } }, muzzle, 0.8f);
-        d.dot({ -2.7f, 19.5f }, 0.8f);
-        d.dot({ 1.7f, 19.5f }, 0.8f);
-        d.stroke({ { -5, 23.6f }, { -0.5f, 24.4f }, { 4, 23.6f } }, 0.6f);
-        if (bull)
-            d.oval({ -0.5f, 25.4f }, { 2.2f, 1.6f }, brass, 0.5f);
+            d.shape({ { -8, 15 }, { -5, 18 }, { 1, 18 }, { 5, 17 }, { 7, 20 }, { 2, 24 },
+                        { -4, 27 }, { -10, 25 }, { nose, 21 }, { nose - 1, 17 } }, muzzle, 0.85f);
+        d.dot({ nose + 3, 20 }, 1);
+        d.stroke({ { nose + 1, 23 }, { -9, 24 }, { -3, 24 }, { 4, 21 } }, 0.8f);
+        d.shape({ { -3, 24 }, { -0.3f, 23 }, { -1.5f, 26.5f } }, bone, 0.4f);
     }
 
     void drawTusks(const drawing& d) const
     {
+        d.shape({ { -9, 23 }, { -2, 25 }, { 5, 24.5f }, { 10, 22 }, { 7, 26.5f }, { 1, 28 }, { -6, 27 } }, socket, 0);
         for (float side : { -1.0f, 1.0f }) {
-            const auto tusk = d.placed({ -0.7f + side * 3.4f, 23 }, { side, 1 });
-            tusk.shape({ { -0.9f, 0.4f }, { 0.4f, -4.2f }, { 1.1f, 0.2f } }, bone, 0.55f);
+            const auto tusk = d.placed({ side * 7.8f, 25.5f }, { side, 1 });
+            tusk.shape({ { -2.2f, 0 }, { -0.5f, -2 }, { 2, -7 }, { 2.8f, -4 }, { 2, 0 }, { 0.3f, 1 } }, bone, 0.65f);
         }
     }
 
     void drawStitches(const drawing& d) const
     {
-        d.stroke({ { 6, 9 }, { 8, 14 }, { 7, 20 } }, 0.5f);
-        for (float y : { 10.5f, 13.5f, 16.5f, 19.0f })
-            d.stroke({ { 5.8f, y }, { 8.6f, y + 0.6f } }, 0.4f);
+        d.shape({ { 1, 13 }, { 5, 11 }, { 9, 12 }, { 10, 16 }, { 7, 20 }, { 3, 18 } }, shade(m_skin), 0);
+        d.oval({ 5.8f, 15.8f }, { 2.6f, 2.2f }, bone, 0.8f);
+        d.stroke({ { -11, 18 }, { -7, 20 }, { -5, 23 }, { -1, 24 } }, 0.85f);
+        for (glm::vec2 stitch : { glm::vec2(-9, 19), glm::vec2(-6.2f, 21), glm::vec2(-4, 23) })
+            d.stroke({ stitch + glm::vec2(-0.7f, 1), stitch + glm::vec2(1, -1.5f) }, 0.65f);
     }
 
     void drawCrest(const drawing& d) const
     {
-        for (int spike = 0; spike < 4; ++spike) {
-            const float x = -6 + spike * 4.0f;
-            d.shape({ { x - 2.2f, 1.5f - (spike == 1 || spike == 2 ? 1.2f : 0) }, { x + 0.5f, -5.5f + (spike % 3 ? 0 : 2) }, { x + 2.2f, 1.2f } }, shade(m_skin), 0.6f);
-        }
+        const auto sail = glm::mix(m_skin, brass, 0.62f);
+        d.shape({ { -9, 3 }, { -3, -3 }, { -1, -1 }, { 7, -7 }, { 6, -3 }, { 15, -7 }, { 13, -2 },
+                    { 21, -3 }, { 17, 2 }, { 23, 4 }, { 16, 7 }, { 19, 10 }, { 12, 13 }, { 9, 8 }, { 3, 4 }, { -2, 2 } }, sail, 0.85f);
+        d.stroke({ { 3, 3 }, { 12, -4 } }, 0.65f);
+        d.stroke({ { 8, 6 }, { 17, 0 } }, 0.55f);
+        d.stroke({ { 12, 9 }, { 18, 5 } }, 0.5f);
     }
 
     void drawHorns(const drawing& d) const
@@ -531,13 +604,15 @@ private:
             const auto horn = d.placed({ 0, 0 }, { side, 1 });
             switch (m_look.horn) {
             case horns::bull:
-                horn.shape({ { 10, 7 }, { 13, 4 }, { 19, 2 }, { 24, -4 }, { 23, -9 }, { 26, -4 }, { 23, 4 }, { 16, 9 }, { 12, 10 } }, bone, 0.8f);
+                horn.shape({ { 8, 7 }, { 11, 3 }, { 19, 2 }, { 25, -1 }, { 28, -7 }, { 29, -2 }, { 26, 4 }, { 19, 8 }, { 13, 11 }, { 9, 10 } }, bone);
+                horn.stroke({ { 13, 4 }, { 15, 8 } }, 0.55f);
                 break;
             case horns::demon:
-                horn.shape({ { 4, 3 }, { 7, 0 }, { 10, -5 }, { 9, -11 }, { 12, -6 }, { 11, 0 }, { 7, 4 } }, socket, 0.8f);
+                horn.shape({ { 4, 4 }, { 6, -1 }, { 12, -5 }, { 14, -9 }, { 13, -14 }, { 17, -10 }, { 16, -4 }, { 11, 1 }, { 9, 6 } }, socket);
+                horn.stroke({ { 7, 0 }, { 10, 2 } }, 0.6f);
                 break;
             case horns::small:
-                horn.shape({ { 4, 2 }, { 6, -3 }, { 8, -5 }, { 8, 0 }, { 7, 3 } }, bone, 0.6f);
+                horn.shape({ { 4, 3 }, { 6, -2 }, { 12, -6 }, { 11, -2 }, { 8, 4 } }, bone, 0.75f);
                 break;
             case horns::none:
                 return;
@@ -551,22 +626,26 @@ private:
         for (float side : { -1.0f, 1.0f }) {
             const auto wing = body.placed({ side * m_shoulder * 0.6f, 36 }, { side, 1 });
             const glm::vec4 membrane = shade(m_skin);
-            wing.shape({ { 0, -2 }, { 12, -16 }, { 26, -24 }, { 24, -14 }, { 27, 2 }, { 20, -2 }, { 18, 10 },
-                           { 12, 4 }, { 8, 16 }, { 2, 8 } }, membrane);
-            wing.stroke({ { 0, -2 }, { 26, -24 } }, 0.7f);
-            wing.stroke({ { 12, -16 }, { 20, -2 } }, 0.45f);
-            wing.stroke({ { 12, -16 }, { 12, 4 } }, 0.45f);
+            wing.shape({ { 0, 1 }, { 12, -14 }, { 25, -30 }, { 29, -32 }, { 27, -23 }, { 30, -12 }, { 37, -3 },
+                           { 30, -4 }, { 25, -1 }, { 22, 8 }, { 17, 5 }, { 13, 7 }, { 9, 18 }, { 2, 11 } }, membrane);
+            wing.shape({ { 23, -22 }, { 19, -9 }, { 14, 3 }, { 9, 8 }, { 8, 2 } }, m_skin, 0);
+            wing.stroke({ { 0, 3 }, { 13, -12 }, { 25, -25 }, { 24, -11 }, { 22, 6 } }, 0.85f);
+            wing.stroke({ { 25, -24 }, { 28, -12 }, { 34, -5 } }, 0.6f);
         }
     }
 
-    // A tail curling out to the viewer's right from behind the hips.
     void drawTail(const drawing& body) const
     {
         const auto tail = body.placed({ m_hip - 3, 58 });
-        const bool spade = m_look.wings;
-        tail.shape({ { -2, -2 }, { 3, -1 }, { 10, 8 }, { 15, 22 }, { 17, 30 }, { 14, 31 }, { 11, 23 }, { 5, 11 }, { -1, 4 } }, spade ? socket : m_skin);
-        if (spade)
-            tail.shape({ { 13, 29 }, { 19, 27 }, { 18, 34 }, { 15, 37 }, { 12, 33 } }, socket, 0.7f);
+        if (m_look.wings) {
+            tail.shape({ { -2, -1 }, { 4, 1 }, { 12, 14 }, { 20, 20 }, { 26, 18 }, { 30, 9 },
+                           { 31, 13 }, { 29, 21 }, { 22, 25 }, { 16, 24 }, { 8, 18 }, { -1, 5 } }, m_skin);
+            tail.shape({ { 26, 12 }, { 30, 1 }, { 35, 10 }, { 31, 9 }, { 29, 14 } }, socket, 0.8f);
+        } else {
+            tail.shape({ { -4, -4 }, { 5, -1 }, { 10, 9 }, { 16, 19 }, { 24, 24 }, { 31, 23 }, { 36, 18 },
+                           { 34, 24 }, { 28, 28 }, { 18, 28 }, { 8, 22 }, { 2, 15 }, { -4, 9 } }, m_skin);
+            tail.stroke({ { 8, 18 }, { 17, 25 }, { 25, 26 } }, 0.6f);
+        }
     }
 
     // A bare chest with a cloth wrapped at the hips: ribs on a skeleton, muscle on the brutes.
@@ -576,10 +655,14 @@ private:
                     { m_hip, 60 }, { -m_hip, 60 }, { -m_waist, 53 }, { -m_shoulder + 1, 40 } }, m_skin);
         d.shape({ { m_shoulder - 2, 40 }, { m_waist, 53 }, { m_hip, 60 }, { m_hip - 4, 60 }, { m_waist - 3, 52 } }, shade(m_skin), 0);
         if (m_look.skull) {
-            d.stroke({ { 0, 33 }, { 0, 52 } }, 0.6f);
-            for (int rib = 0; rib < 4; ++rib) {
-                const float y = 36 + rib * 4.0f, w = m_waist + 3 - rib;
-                d.stroke({ { -w, y + 2 }, { -2, y }, { 2, y }, { w, y + 2 } }, 0.55f);
+            for (float side : { -1.0f, 1.0f }) {
+                const auto ribs = d.placed({ 0, 0 }, { side, 1 });
+                for (int rib = 0; rib < 3; ++rib) {
+                    const float y = 37 + rib * 4.5f;
+                    const float w = m_waist + 2 - rib;
+                    ribs.shape({ { 1.5f, y + 2 }, { w - 2, y + 0.8f }, { w, y - 1 }, { w - 0.8f, y + 2.3f },
+                                   { 4, y + 4.5f }, { 1.5f, y + 4 } }, socket, 0);
+                }
             }
         } else {
             d.stroke({ { -m_shoulder + 4, 39 }, { -2, 41 }, { 0, 38 } }, 0.5f);
@@ -619,6 +702,14 @@ private:
                 break;
             }
         }
+        if (m_look.tusks || m_look.horn == horns::demon) {
+            for (float side : { -1.0f, 1.0f }) {
+                const auto brow = d.placed({ side * 5.6f, 12 }, { side, 1 });
+                brow.shape({ { -4, 0 }, { -2, -2.4f }, { 4, -3.2f }, { 6, -2 }, { 1, 0.5f }, { -3, 2 } }, shade(m_skin), 0.6f);
+            }
+        }
+        if (m_look.snout)
+            return;
         switch (pick(feature::nose)) {
         case 0:
             d.stroke({ { -2.7f, 18.4f }, { -1.7f, 19.3f }, { -0.2f, 19 } }, 0.55f);
@@ -774,7 +865,7 @@ private:
     }
 
     const character_spec& m_spec;
-    const pose& m_pose;
+    pose m_pose;
     const species_look& m_look;
     glm::vec4 m_skin, m_hair, m_cloth;
     float m_shoulder, m_waist, m_hip;
