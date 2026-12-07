@@ -2,6 +2,7 @@
 
 #include "application.h"
 #include "core_util.h"
+#include "ink.h"
 
 namespace {
     const char* const vertex_shader_src = R"(
@@ -11,10 +12,14 @@ namespace {
         uniform mat4 uProjection;
         uniform mat4 uView;
         uniform vec2 uPositionOffset;
+        uniform float uLean;
+        uniform float uFoot;
         out vec2 vTexcoord;
         void main() {
             vTexcoord = aTexcoord;
-            gl_Position = uProjection * uView * vec4(aPosition + uPositionOffset, 0.0, 1.0);
+            vec2 position = aPosition;
+            position.x += uLean * (uFoot - position.y);
+            gl_Position = uProjection * uView * vec4(position + uPositionOffset, 0.0, 1.0);
         })";
 
     const char* const fragment_shader_src = R"(
@@ -30,7 +35,7 @@ namespace {
 
 namespace renderer {
 
-    sprite_info::sprite_info(std::size_t ox, std::size_t oy, const glm::vec2& scale, const glm::vec2& advance, tr::texture_object_ptr texture, const nlohmann::json& j)
+    sprite_info::sprite_info(float ox, float oy, const glm::vec2& scale, const glm::vec2& advance, tr::texture_object_ptr texture, const nlohmann::json& j)
         : m_vto(core::application::get().getGraphics().createVertexObject())
         , m_scale(scale)
         , m_advance(advance)
@@ -47,8 +52,8 @@ namespace renderer {
                 drawable.height = anim.value("height", 16);
 
                 if(anim.contains("origin") && anim["origin"].is_array() && anim["origin"].size() >= 2) {
-                    drawable.ox = anim["origin"][0].get<std::size_t>();
-                    drawable.oy = anim["origin"][1].get<std::size_t>();
+                    drawable.ox = anim["origin"][0].get<float>();
+                    drawable.oy = anim["origin"][1].get<float>();
                 } else {
                     drawable.ox = ox;
                     drawable.oy = oy;
@@ -196,11 +201,33 @@ namespace renderer {
             log_throw("Animated Sprites Renderer missing texture field.");
         }
 
-        std::size_t ox{ 0 };
-        std::size_t oy{ 0 };
+        addSprite(name, j, texture, texture_uniform_name);
+    }
+
+    void animated_sprites::createSprite(std::string_view name, const image& picture, glm::vec2 origin)
+    {
+        // Rows go bottom-up, like the files loaded with inverted = true that the texture coordinates expect.
+        const auto width = static_cast<std::size_t>(picture.getWidth());
+        const auto height = static_cast<std::size_t>(picture.getHeight());
+        const auto& pixels = picture.getData();
+        std::vector<uint8_t> flipped(pixels.size());
+        for (std::size_t row = 0; row < height; ++row)
+            std::copy_n(pixels.begin() + static_cast<std::ptrdiff_t>((height - 1 - row) * width * 4), width * 4, flipped.begin() + static_cast<std::ptrdiff_t>(row * width * 4));
+        auto texture = core::application::get().getGraphics().createTextureFromMemory(flipped, width, height, 4, tr::data_format::RGBA);
+        const nlohmann::json j {
+            { "origin", { origin.x, origin.y } },
+            { "animations", { { "still", { { "width", width }, { "height", height }, { "rect", nlohmann::json::array({ nlohmann::json::array({ 0, 0 }) }) } } } } }
+        };
+        addSprite(name, j, texture, "uTexture");
+    }
+
+    void animated_sprites::addSprite(std::string_view name, const nlohmann::json& j, tr::texture_object_ptr texture, const std::string& texture_uniform_name)
+    {
+        float ox{ 0 };
+        float oy{ 0 };
         if(j.contains("origin") && j["origin"].is_array() && j["origin"].size() >= 2) {
-            ox = j["origin"][0].get<std::size_t>();
-            oy = j["origin"][1].get<std::size_t>();
+            ox = j["origin"][0].get<float>();
+            oy = j["origin"][1].get<float>();
         }
 
         glm::vec2 scale{ 1.0f, 1.0f };
@@ -232,6 +259,8 @@ namespace renderer {
             sprite.first->second->m_texture_id = m_shader->getUniformId(texture_uniform_name);
             sprite.first->second->m_pos_offset_id = m_shader->getUniformId("uPositionOffset");
             sprite.first->second->m_color_id = m_shader->getUniformId("uColor");
+            sprite.first->second->m_lean_id = m_shader->getUniformId("uLean");
+            sprite.first->second->m_foot_id = m_shader->getUniformId("uFoot");
         }
     }
 
@@ -272,6 +301,7 @@ namespace renderer {
         // Build vertex data for each sprite
         std::vector<vertex_data> vertices;
         m_vto_offset = vertices.size();
+        m_foot = 0.0f;
         for(auto& [name, drawable] : m_animations) {
             drawable.start_vertex_index = vertices.size() - m_vto_offset;
             // Create a quad for each frame in the animation
@@ -285,6 +315,7 @@ namespace renderer {
                 const float y = -sprite_height * 0.5f + drawable.oy;
                 const float w = sprite_width * 0.5f + drawable.ox;
                 const float h = sprite_height * 0.5f + drawable.oy;
+                m_foot = std::max(m_foot, h);
                 
                 vertices.emplace_back(vertex_data{
                     glm::vec2(x, y),
@@ -390,12 +421,14 @@ namespace renderer {
         m_vto.bind();
         m_texture->bind();
         m_shader->setUniform(m_texture_id, m_texture);
+        m_shader->setUniform(m_foot_id, m_foot, sizeof(float));
         for (const auto& instance : m_instances) {
             if (!instance->m_visible)
                 continue;
             m_shader->setUniform(m_pos_offset_id, instance->getPosition(), sizeof(glm::vec2));
             glm::vec4 color_f = glm::vec4(instance->getColor()) / 255.0f;
             m_shader->setUniform(m_color_id, color_f, sizeof(glm::vec4));
+            m_shader->setUniform(m_lean_id, instance->m_lean, sizeof(float));
             
             instance->onRender();
         }

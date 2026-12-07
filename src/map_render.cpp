@@ -337,50 +337,30 @@ map_layer::map_layer(const nlohmann::json& config, bool revealMap)
         spdlog::debug("key {}", name);
     }
 
-    // XXX could add tiled tsx file support here.
-    if(!config.contains("texture")) {
-        log_throw("no texture in map layer config");
+    if(!config.contains("scribble")) {
+        log_throw("no scribble settings in map layer config");
     }
-    if(!config.contains("region_size")) {
-        log_throw("no region_size in map layer config");
-    }
-    if(!config.contains("clusters")) {
-        log_throw("No cluster definitions found.");
-    }
-
-    auto& gfx = core::application::get().getGraphics();
-    m_texture = gfx.createTextureFromJson(config["texture"]);
-
-    m_tile_size = config["region_size"];
+    const auto& scribble = config["scribble"];
+    const int size = scribble.value("tile_size", 32);
+    m_tile_size = { size, size };
 
     if(config.contains("zorder")) {
         m_zorder = config["zorder"].get<int>();
     }
 
-    // Resize the tile mapping to account for the number of tiles defined.
-    m_tile_mapping.resize(static_cast<size_t>(rl::tile_type::MAX));
-
-    // XXX we should do another definition that let's us define groups of clusters
-    // e.g. we have floor tiles of { "floor": [ "floor1", "floor2", "floor3" ] }
-    // then we randomly select which tile to use for the layer.
-    // n.b. we definitely would not want to randomly change tiles every render or update!
-    for(const auto& [name, coords] : config["clusters"].items()) {
-        if(!coords.is_array() || coords.size() < 2) {
-            log_throw("Expected co-ordinates in cluster definition to be and array ({}) of size at least 2 ({})", 
-                coords.type_name(), 
-                coords.size());
-        }
-        std::array<int, 4> new_coord{ coords[0], coords[1], m_tile_size[0], m_tile_size[1] };
-        if(coords.size() >= 3) {
-            new_coord[3] = new_coord[2] = coords[2];
-        }
-        if(coords.size() >= 4) {
-            new_coord[3] = coords[3];
-        }
-        m_clusters[name] = new_coord;
-        
-        m_tile_mapping[static_cast<size_t>(rl::GetTileTypeByName(name))] = new_coord;
+    // The pen scales with the tile, from the Tile Editor's 2.5px lines on 64px tiles.
+    m_tiles.setThickness(2.5f * static_cast<float>(size) / 64)
+        .setAmplitude(1.5f * static_cast<float>(size) / 64)
+        .setSeed(scribble.value("seed", 1u))
+        .setBorder(size / 8, size / 8);
+    if(!m_tiles.fitsTile(size, size)) {
+        log_throw("{}px scribble tiles are too small for their lines.", size);
     }
+    image sheet;
+    m_tiles.genTiles(sheet, size, size);
+    auto& gfx = core::application::get().getGraphics();
+    m_texture = gfx.createTextureFromMemory(sheet.getData(), static_cast<size_t>(sheet.getWidth()),
+        static_cast<size_t>(sheet.getHeight()), 4, tr::data_format::RGBA);
 
     int pos_attr = 0;
     int tex_attr = 1;
@@ -433,9 +413,13 @@ map_layer::map_layer(const nlohmann::json& config, bool revealMap)
 
 glm::vec4 map_layer::getTileTextureCoords(const rl::dungeon_map* map, int x, int y) const
 {
-    // Choose a safe index within atlas bounds: 0 for floor, 1 for wall (or vice versa)
-    auto tile_type = map->getTileType(x, y);
-    const auto& coords = m_tile_mapping[static_cast<size_t>(tile_type)];
+    // Off the map counts as wall, so the outer walls close their outlines.
+    const auto isWall = [map](int cx, int cy) {
+        return !map->isValid({ cx, cy }) || map->getTileType(cx, cy) == rl::tile_type::wall;
+    };
+    const int index = m_tiles.mapTile(x, y, isWall);
+    const std::array<int, 4> coords { (index % lines::sheet_columns) * m_tile_size[0],
+        (index / lines::sheet_columns) * m_tile_size[1], m_tile_size[0], m_tile_size[1] };
     
     // Add small epsilon (0.5 pixels) to prevent texture bleeding at different zoom levels
     const float epsilon = 0.5f;

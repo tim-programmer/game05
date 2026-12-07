@@ -74,6 +74,15 @@ here, so nothing needs ticking twice.
   - Tests: every used trait changes the drawing and unused ones don't, frames stay transparent at 32-256px,
     random humanoids are never human.
 
+- [x] **M11 – Generated graphics in game**
+  - The map draws scribble tiles generated at startup (`"scribble": { "tile_size", "seed" }` in a map layer), with
+    walls auto-tiled from their 8 neighbours (`lines::mapTile`, shared with the Tile Preview).
+  - The player and each mob type are drawn from a `"look": { "kind", "seed" }` (`monster_spec::named`: any species or
+    creature name), as board game pieces (`drawStandee`: a white ink-edged card on an oval base), 1.5 tiles tall.
+    Tiles are 64px. Wren prefabs need a look instead of a render map.
+  - Sprites are still frames with procedural motion (`spriteMotion`): a hop and lean into each step, a flinch when hurt.
+  - The old sprite sheets and `RA_Caverns.png` are no longer loaded, but still in `resources/`.
+
 ## Future – needs design work first
 
 ### F1 – Multiple levels

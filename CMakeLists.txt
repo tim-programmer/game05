@@ -125,7 +125,7 @@ if(BUILD_TESTING)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(googletest)
 
-    add_executable(gameplay_tests tests/gameplay.cpp)
+    add_executable(gameplay_tests tests/gameplay.cpp tests/sprite_motion.cpp)
     target_include_directories(gameplay_tests PRIVATE src)
     target_link_libraries(gameplay_tests PRIVATE rl glm::glm GTest::gtest_main)
     game05_target_defaults(gameplay_tests)

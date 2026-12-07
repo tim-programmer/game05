@@ -3,7 +3,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string_view>
 
 #include "character.h"
 #include "ink.h"
@@ -46,6 +48,15 @@ struct monster_spec {
 
     /// Half humanoids, half creatures.
     static monster_spec random(uint32_t seed);
+    /// A species ("Human", "Goblin") or creature ("Wolf") by its display name, with the rest picked
+    /// from `seed`; nothing if no species or creature has that name.
+    static std::optional<monster_spec> named(std::string_view kind, uint32_t seed);
 };
 
 image drawMonster(const monster_spec&, int size = 128);
+
+/// Where a standee's base sits, as a fraction of its height from the top.
+constexpr float standee_ground = 0.9f;
+/// A monster mounted like a board game piece: the figure, a little smaller, on a white card cut
+/// around it and edged in ink, standing in an oval base centred at standee_ground.
+image drawStandee(const monster_spec&, int size = 128);

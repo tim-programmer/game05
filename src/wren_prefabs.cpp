@@ -138,8 +138,8 @@ WrenInterpretResult loadWrenPrefabs(WrenVM* vm, const std::string& module, const
         if (mob.is_null())
             mob = Json::object();
         mob.update(definition);
-        if (!mob.contains("render") || !mob["render"].is_object())
-            throw std::runtime_error("Wren prefab " + name + " requires a render map or an existing appearance in game.cfg.");
+        if (!mob.contains("look") || !mob["look"].is_object())
+            throw std::runtime_error("Wren prefab " + name + " requires a look map or an existing look in game.cfg.");
     }
     gameData["mobs"] = std::move(mobs);
     return result;

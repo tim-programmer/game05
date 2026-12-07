@@ -19,6 +19,8 @@
 #include "viewport_layout.h"
 #include "rng.h"
 #include "dice.h"
+#include "monster.h"
+#include "sprite_motion.h"
 
 #include "components/actor.h"
 #include "components/harmable.h"
@@ -47,6 +49,23 @@ struct movement_animation {
     float progress{ 0.0f };
     bool moving{ false };
 };
+
+namespace {
+
+/// Draw a look ({"kind": "Goblin", "seed": 3}) as a board game piece half again as tall as a tile,
+/// its base a little below the middle of its tile.
+void createLookSprite(renderer::animated_sprites& sprites, const std::string& name, const nlohmann::json& look, float tile)
+{
+    const auto kind = look.value("kind", std::string {});
+    const auto spec = monster_spec::named(kind, look.value("seed", 1u));
+    if (!spec)
+        log_throw("{} has no look, or an unknown kind '{}'.", name, kind);
+    const int size = static_cast<int>(tile * 1.5f);
+    const float ground = static_cast<float>(size) * (standee_ground - 0.5f);
+    sprites.createSprite(name, drawStandee(*spec, size), { 0.0f, tile * 0.3f - ground });
+}
+
+}
 
 /// Check if a location is within a certain range of a point.
 /// Uses squared distance to avoid a sqrt call.
@@ -180,8 +199,6 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     , m_game_data(game_data)
     , m_vm(createWrenVM(), wrenFreeVM)
 {
-    m_animated_sprite_renderer.createSprite("player", game_data["player"]["render"]);
-
     if(!game_data.contains("script")) {
         log_throw("Game data missing 'script' entry!");
     }
@@ -209,6 +226,7 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
     m_mr = std::make_unique<map_render>(m_map1, game_data["map"]["render"],
         m_drawable_map_size.x, m_drawable_map_size.y);
     m_logical_map_size = layout.logicalMapSize();
+    createLookSprite(m_animated_sprite_renderer, "player", game_data["player"].value("look", nlohmann::json::object()), m_mr->getTileHeight());
 
     // Optional: load targeting marker sprite if provided
     if(m_game_data.contains("targeting") && m_game_data["targeting"].contains("render")) {
@@ -224,9 +242,7 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
         log_throw("No mobs defined in game data!");
     }
     for (const auto& [name, data] : m_game_data["mobs"].items()) {
-        if (!data.contains("render"))
-            log_throw("Mob {} has no render data!", name);
-        m_animated_sprite_renderer.createSprite(name, data["render"]);
+        createLookSprite(m_animated_sprite_renderer, name, data.value("look", nlohmann::json::object()), m_mr->getTileHeight());
     }
 
     startRun();
@@ -238,12 +254,6 @@ game_layer::game_layer(std::string_view name, const nlohmann::json& game_data)
 void game_layer::startRun()
 {
     auto* player_sprite_instance = m_animated_sprite_renderer.createSpriteInstance("player");
-    player_sprite_instance->setAnimation("idle-east");
-    
-    // Connect animation finished signal to switch back to idle
-    player_sprite_instance->onAnimationFinished.connect([player_sprite_instance](const std::string&) {
-        player_sprite_instance->setAnimation("idle-east");
-    });
 
     // XXX The name should come from a character creation screen.
     std::string player_name { "Nameless Hero" };
@@ -277,7 +287,6 @@ void game_layer::startRun()
                 break;
             }
             auto* sprite = m_animated_sprite_renderer.createSpriteInstance(mob);
-            sprite->setAnimation("idle-east");
             auto entity = rl::spawnFromPrefab(m_world, m_prefabs, mob)
                 .set<location>({ *at, {} })
                 .set<movement_animation>({ mapToScreenCoords(*at), *at })
@@ -301,8 +310,6 @@ void game_layer::startRun()
             return;
         }
         entity.add<hurt_animation>();
-        if (auto* rend = entity.try_get_mut<renderable>(); rend && rend->sprite)
-            rend->sprite->setAnimation("hurt");
     };
     hooks.died = [this](flecs::entity entity) {
         if (auto* rend = entity.try_get_mut<renderable>(); rend && rend->sprite) {
@@ -330,14 +337,11 @@ void game_layer::startRun()
     // System to update hurt animation timers
     m_world.system<hurt_animation>("HurtAnimationSystem").kind(flecs::OnUpdate).each([this](flecs::entity e, hurt_animation& hurt) {
         hurt.timer += this->m_world.delta_time();
-        if (hurt.timer >= hurt.duration) {
+        if (hurt.timer >= hurt.duration)
             e.remove<hurt_animation>();
-            if (auto* rend = e.try_get_mut<renderable>(); rend && rend->sprite)
-                rend->sprite->setAnimation("idle-east");
-        }
     });
     
-    m_world.system<location, movement_animation, renderable>("RenderPositionUpdateSystem").kind(flecs::OnUpdate).each([this](flecs::entity e, location& loc, movement_animation& animation, renderable& rend) {
+    m_world.system<location, movement_animation, renderable>("RenderPositionUpdateSystem").kind(flecs::OnUpdate).each([this](flecs::entity e, location& loc, movement_animation& animation, renderable&) {
         // Handle movement interpolation
         if(animation.moving) {
             // Accumulate movement progress based on movement speed and delta time
@@ -350,11 +354,6 @@ void game_layer::startRun()
                 loc.move_queue.pop_front();
                 animation.moving = false;
                 animation.progress = 0.0f;
-                
-                // If player and no more moves queued, switch to idle
-                if(e.has<player_controlled>() && loc.move_queue.empty() && rend.sprite) {
-                    rend.sprite->setAnimation("idle-east");
-                }
 
                 if (e == m_player)
                     updatePlayerVisibility();
@@ -374,11 +373,6 @@ void game_layer::startRun()
             animation.origin = loc.cur_loc;
             animation.moving = true;
             animation.progress = 0.0f;
-            
-            // If player entity, switch to walk animation
-            if(e.has<player_controlled>() && rend.sprite) {
-                rend.sprite->setAnimation("walk-east");
-            }
         }
     });
     // Update the UI.
@@ -699,7 +693,14 @@ void game_layer::onUpdate(double delta)
             color = glm::u8vec4(red, other, other, 255);
         }
 
-        sprite->updateInstance(entity.get<movement_animation>().position, color);
+        // Hop and lean into a step, flinch when hurt.
+        const auto& animation = entity.get<movement_animation>();
+        const bool stepping = animation.moving && !loc.move_queue.empty();
+        const int stepX = stepping ? glm::sign(static_cast<int>(loc.move_queue.front().x - animation.origin.x)) : 0;
+        const auto* hurt = entity.try_get<hurt_animation>();
+        const auto motion = spriteMotion(stepping ? animation.progress : -1.0f, stepX, hurt ? hurt->timer / hurt->duration : -1.0f);
+        sprite->setLean(motion.lean);
+        sprite->updateInstance(glm::vec2(animation.position) + glm::vec2(0.0f, motion.bob * m_mr->getTileHeight()), color);
     }
 
     // Remove unalive enemies

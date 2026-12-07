@@ -543,6 +543,29 @@ image drawCreature(const creature_spec& spec, int size)
     return pixels;
 }
 
+std::optional<monster_spec> monster_spec::named(std::string_view kind, uint32_t seed)
+{
+    const auto species = featureOptions(feature::species);
+    for (size_t index = 0; index < species.size(); ++index) {
+        if (kind != species[index])
+            continue;
+        monster_spec spec;
+        spec.humanoid = true;
+        spec.body = index ? character_spec::randomMonster(seed) : character_spec::random(seed);
+        spec.body.set(feature::species, static_cast<int>(index)).suitSpecies();
+        return spec;
+    }
+    for (size_t index = 0; index < creature_count; ++index) {
+        if (kind != creature_names[index])
+            continue;
+        monster_spec spec;
+        spec.beast = creature_spec::random(seed);
+        spec.beast.kind = static_cast<creature>(index);
+        return spec;
+    }
+    return std::nullopt;
+}
+
 monster_spec monster_spec::random(uint32_t seed)
 {
     monster_spec spec;
@@ -557,4 +580,69 @@ monster_spec monster_spec::random(uint32_t seed)
 image drawMonster(const monster_spec& spec, int size)
 {
     return spec.humanoid ? drawCharacter(spec.body, size) : drawCreature(spec.beast, size);
+}
+
+image drawStandee(const monster_spec& spec, int size)
+{
+    const float scale = static_cast<float>(size) / 128;
+    const int inner = static_cast<int>(std::lround(size * 0.84f));
+    const image figure = drawMonster(spec, inner);
+    // Figures stand at 121 of 128, creatures on the ground at 118.
+    const float ground = (spec.humanoid ? 121.0f : 118.0f) / 128 * static_cast<float>(inner);
+    const glm::ivec2 offset { (size - inner) / 2, static_cast<int>(std::lround(standee_ground * static_cast<float>(size) - ground)) };
+    const auto solid = [&](int x, int y) { return figure.getPixel(x - offset.x, y - offset.y).a >= 128; };
+
+    image out(size, size, glm::u8vec4(0));
+    pen nib;
+    nib.seed(spec.humanoid ? spec.body.seed : spec.beast.seed);
+    nib.thickness = 1.55f * scale;
+    nib.amplitude = 0.5f * scale;
+    nib.frequency = 0.10f / scale;
+    nib.pressure = 0.35f;
+
+    // The card: the silhouette grown by `border`, then an ink edge fading over the next 1.5px.
+    const float border = 3.0f * scale;
+    const int reach = static_cast<int>(std::ceil(border + 1.5f));
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            float nearest = border + 2;
+            for (int dy = -reach; dy <= reach; ++dy) {
+                for (int dx = -reach; dx <= reach; ++dx) {
+                    if (solid(x + dx, y + dy))
+                        nearest = std::min(nearest, std::sqrt(static_cast<float>(dx * dx + dy * dy)));
+                }
+            }
+            if (nearest <= border)
+                out.setPixel(x, y, glm::u8vec4(250, 249, 245, 255));
+            else if (nearest < border + 1.5f)
+                out.ink(x, y, 1.0f - (nearest - border) / 1.5f);
+        }
+    }
+    out.compositeInk(ink_colour);
+
+    // The base the card stands in, in front of the card's foot.
+    const glm::vec2 centre { static_cast<float>(size) * 0.5f, standee_ground * static_cast<float>(size) };
+    const glm::vec2 radius { 0.3f * static_cast<float>(size), 0.06f * static_cast<float>(size) };
+    std::vector<glm::vec2> rim;
+    for (int step = 0; step < 48; ++step) {
+        const float angle = static_cast<float>(step) * 6.2831853f / 48;
+        rim.push_back(centre + radius * glm::vec2(std::cos(angle), std::sin(angle)));
+    }
+    out.fillPolygon(rim, { 0.33f, 0.34f, 0.38f, 1.0f });
+    nib.ellipse(out, centre, radius);
+    out.compositeInk(ink_colour);
+
+    // The figure over both.
+    for (int y = 0; y < inner; ++y) {
+        for (int x = 0; x < inner; ++x) {
+            const glm::vec4 top = glm::vec4(figure.getPixel(x, y)) / 255.0f;
+            if (top.a <= 0)
+                continue;
+            const glm::vec4 under = glm::vec4(out.getPixel(x + offset.x, y + offset.y)) / 255.0f;
+            const float alpha = top.a + under.a * (1 - top.a);
+            const glm::vec3 colour = (glm::vec3(top) * top.a + glm::vec3(under) * under.a * (1 - top.a)) / alpha;
+            out.setPixel(x + offset.x, y + offset.y, glm::u8vec4(glm::round(glm::vec4(colour, alpha) * 255.0f)));
+        }
+    }
+    return out;
 }

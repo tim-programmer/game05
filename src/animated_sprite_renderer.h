@@ -7,6 +7,8 @@
 #include "tr/tr_vertex.h"
 #include "signal_queue.h"
 
+class image;
+
 namespace renderer {
 
     class sprite_instance;
@@ -48,7 +50,7 @@ namespace renderer {
             glm::u8vec4 color;
         };
 
-        explicit sprite_info(std::size_t ox, std::size_t oy, const glm::vec2& scale, const glm::vec2& advance, tr::texture_object_ptr texture, const nlohmann::json& j);
+        explicit sprite_info(float ox, float oy, const glm::vec2& scale, const glm::vec2& advance, tr::texture_object_ptr texture, const nlohmann::json& j);
         ~sprite_info() = default;
 
         void addAnimation(const std::string& name, const sprite_drawable& drawable)
@@ -89,6 +91,10 @@ namespace renderer {
         std::any m_pos_offset_id;
         /// @brief Uniform id for color.
         std::any m_color_id;
+        /// @brief Uniform ids for the lean and the line it pivots on (the bottom of the frames).
+        std::any m_lean_id;
+        std::any m_foot_id;
+        float m_foot{ 0.0f };
         /// @brief Offset into the vertex buffer object for this sprite's vertices.
         std::size_t m_vto_offset{ 0 };
         /// @brief Instances of sprites using this sprite info.
@@ -113,6 +119,8 @@ namespace renderer {
         void setColor(const glm::u8vec4& color) { m_color = color; m_instance_updated = true; }
         const glm::u8vec4& getColor() const { return m_color; }
         void setVisible(bool visible) { m_visible = visible; }
+        /// Shear the top sideways against the feet, in pixels per pixel of height.
+        void setLean(float lean) { m_lean = lean; }
         void setAnimation(const std::string& name);
         void resetAnimation();
         void onRender() const;
@@ -134,6 +142,7 @@ namespace renderer {
         /// @brief Flag to indicate if instance data needs updating.
         bool m_instance_updated{ false };
         bool m_visible{ true };
+        float m_lean{ 0.0f };
         /// @brief Current frame in the animation.
         std::size_t m_current_frame{ 0 };
         /// @brief Whether the animation is playing.
@@ -150,6 +159,8 @@ namespace renderer {
 
         /// @brief Create a new sprite based on the provided JSON configuration.
         void createSprite(std::string_view name, const nlohmann::json& j);
+        /// @brief Create a one-frame sprite from a generated image, centred on its position plus `origin`.
+        void createSprite(std::string_view name, const image& picture, glm::vec2 origin);
         bool hasSprite(std::string_view name) const { return m_sprites.contains(std::string(name)); }
         /// @brief Create an instance of a sprite given a sprite index.
         // @param name Name of the sprite to create an instance of.
@@ -176,6 +187,7 @@ namespace renderer {
             }
         }
     private:
+        void addSprite(std::string_view name, const nlohmann::json& j, tr::texture_object_ptr texture, const std::string& texture_uniform_name);
         /// @brief Map of sprite information by name.
         std::map<std::string, std::unique_ptr<sprite_info>> m_sprites;
         /// @brief Projection matrix for rendering.

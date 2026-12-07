@@ -1,5 +1,6 @@
 #pragma once
 
+#include "lines.h"
 #include "rl_map.h"
 #include "tr_font.h"
 #include "tr_texture.h"
@@ -39,13 +40,10 @@ private:
 
     bool m_reveal_map;
 
-    // XXX need edge/corner mapping if not wang tiles.
     int m_zorder{ 0 };
 
-    // Mapping of cluster names to co-ordinates in the texture.
-    std::map<std::string, std::array<int, 4>> m_clusters;
-    // Realized array of tile_type -> co-ordinates in the texture.
-    std::vector<std::array<int, 4>> m_tile_mapping;
+    /// The scribble tile generator; its sheet is m_texture, and it picks each cell's tile.
+    lines m_tiles;
 
     tr::texture_object_ptr m_texture{ nullptr };
     tr::shader_ptr m_shader{ nullptr };

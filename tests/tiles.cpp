@@ -204,3 +204,15 @@ TEST(TileSheet, FloorsAndPropsKeepInkOffTheirEdges)
         }
     }
 }
+
+TEST(TileSheet, MapTilesFollowTheWallsAroundEachCell)
+{
+    lines generator;
+    // One wall pillar in open floor; everything off a 3x3 map is wall.
+    const auto pillar = [](int x, int y) { return x == 1 && y == 1; };
+    EXPECT_EQ(generator.mapTile(1, 1, pillar), generator.wallTile(0, lines::pickVariant(1, 1, generator.wallVariants())));
+    EXPECT_EQ(generator.mapTile(0, 0, pillar), generator.floorTile(lines::pickVariant(0, 0, generator.floorVariants())));
+    const auto walled = [](int x, int y) { return x < 0 || y < 0 || x > 2 || y > 2; };
+    EXPECT_EQ(generator.mapTile(-1, 1, walled),
+        generator.wallTile(lines::N | lines::S | lines::SW | lines::W | lines::NW, lines::pickVariant(-1, 1, generator.wallVariants())));
+}

@@ -128,18 +128,8 @@ image lines::assembleMap(const image& sheet, int tile_w, int tile_h, const std::
     image map(columns * tile_w, rows * tile_h);
     for (int y = 0; y < rows; ++y) {
         for (int x = 0; x < columns; ++x) {
-            int index = floorTile(pickVariant(x, y, m_floor_variants));
+            int index = mapTile(x, y, isWall);
             switch (cell(x, y)) {
-            case '#': {
-                const int offsets[8][2] = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } };
-                uint8_t mask = 0;
-                for (int bit = 0; bit < 8; ++bit) {
-                    if (isWall(x + offsets[bit][0], y + offsets[bit][1]))
-                        mask = static_cast<uint8_t>(mask | (1 << bit));
-                }
-                index = wallTile(mask, pickVariant(x, y, m_wall_variants));
-                break;
-            }
             case '+':
                 index = propTile(isWall(x - 1, y) && isWall(x + 1, y) ? prop::door_horizontal : prop::door_vertical);
                 break;

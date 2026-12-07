@@ -123,3 +123,61 @@ TEST(Monsters, RandomHumanoidsAreNeverHumanAndCharactersAlwaysAre)
         EXPECT_LT(character_spec::random(seed)[feature::clothing], 4) << "seed " << seed; // no loincloths on people
     }
 }
+
+TEST(Monsters, LooksAreNamedBySpeciesOrCreature)
+{
+    const auto human = monster_spec::named("Human", 5);
+    ASSERT_TRUE(human);
+    EXPECT_TRUE(human->humanoid);
+    EXPECT_EQ(human->body[feature::species], 0);
+
+    const auto goblin = monster_spec::named("Goblin", 5);
+    ASSERT_TRUE(goblin);
+    EXPECT_TRUE(goblin->humanoid);
+    EXPECT_STREQ(featureOptions(feature::species)[static_cast<size_t>(goblin->body[feature::species])], "Goblin");
+
+    const auto wolf = monster_spec::named("Wolf", 5);
+    ASSERT_TRUE(wolf);
+    EXPECT_FALSE(wolf->humanoid);
+    EXPECT_EQ(wolf->beast.kind, creature::wolf);
+
+    EXPECT_FALSE(monster_spec::named("Dragon", 5));
+    EXPECT_FALSE(monster_spec::named("", 5));
+    // The same name and seed always give the same look.
+    EXPECT_EQ(drawMonster(*goblin, 64).getData(), drawMonster(*monster_spec::named("Goblin", 5), 64).getData());
+}
+
+TEST(Monsters, StandeesStandOnABaseInsideATransparentFrame)
+{
+    for (int size : { 48, 96, 128 }) {
+        for (const char* kind : { "Goblin", "Wolf" }) {
+            const auto piece = drawStandee(*monster_spec::named(kind, 3), size);
+            ASSERT_EQ(piece.getWidth(), size);
+            EXPECT_TRUE(frameIsTransparent(piece)) << kind << " at " << size;
+            // The base spreads well beyond the feet at ground level.
+            const int ground = static_cast<int>(standee_ground * static_cast<float>(size));
+            EXPECT_EQ(piece.getPixel(size / 2 - size / 4, ground).a, 255) << kind << " at " << size;
+            EXPECT_EQ(piece.getPixel(size / 2 + size / 4, ground).a, 255) << kind << " at " << size;
+        }
+    }
+}
+
+TEST(Monsters, StandeeCardsAreWhiteAndEdgedInInk)
+{
+    // Across the middle of the figure, coming in from the left: transparent, then a dark edge, then
+    // white card before the figure itself.
+    const int size = 96;
+    const auto piece = drawStandee(*monster_spec::named("Orc", 2), size);
+    const int y = static_cast<int>(standee_ground * size * 0.6f);
+    int x = 0;
+    while (x < size && !piece.getPixel(x, y).a)
+        ++x;
+    ASSERT_LT(x, size);
+    EXPECT_LT(piece.getPixel(x, y).r, 128) << "edge at " << x;
+    bool white = false;
+    for (int step = 0; step < 6; ++step) {
+        const auto pixel = piece.getPixel(x + step, y);
+        white = white || (pixel.r > 240 && pixel.g > 240 && pixel.b > 235 && pixel.a == 255);
+    }
+    EXPECT_TRUE(white);
+}

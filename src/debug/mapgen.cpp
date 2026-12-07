@@ -236,11 +236,11 @@ namespace debug {
         m_map->generateArena(10, 10);
 
         json mr_config{ 
-            { "tile_width", 16 },
-            { "tile_height", 16 },
+            { "tile_width", 32 },
+            { "tile_height", 32 },
             { "scale", 1.0 },
             { "reveal_map", true },
-            { "layers", { { { "texture", "textures/RA_Caverns.png" }, { "region_size", { 16, 16 } }, { "clusters", { { "wall", { 64, 128 } }, { "floor", { 144, 16 } } } } } } },
+            { "layers", { { { "scribble", { { "tile_size", 32 } } } } } },
         };
         m_mr = std::make_unique<map_render>(m_map, mr_config, 512, 512);
 

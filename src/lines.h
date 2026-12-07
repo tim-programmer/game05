@@ -67,6 +67,22 @@ public:
     /// ',' rubble, 'x' crate, '$' chest, 'o' barrel. Variants are picked per cell.
     image assembleMap(const image& sheet, int tile_w, int tile_h, const std::vector<std::string>& layout) const;
 
+    /// Sheet index of the wall or floor at a map cell. `isWall(x, y)` says which cells are walls,
+    /// including those off the map.
+    template<typename IsWall>
+    int mapTile(int x, int y, IsWall isWall) const
+    {
+        if (!isWall(x, y))
+            return floorTile(pickVariant(x, y, m_floor_variants));
+        constexpr int offsets[8][2] = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } };
+        uint8_t mask = 0;
+        for (int bit = 0; bit < 8; ++bit) {
+            if (isWall(x + offsets[bit][0], y + offsets[bit][1]))
+                mask = static_cast<uint8_t>(mask | (1 << bit));
+        }
+        return wallTile(mask, pickVariant(x, y, m_wall_variants));
+    }
+
     /// A small dungeon using every kind of tile, for previews.
     static const std::vector<std::string>& previewLayout();
 
