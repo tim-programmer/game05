@@ -329,7 +329,8 @@ private:
             drawLoincloth(d);
             return;
         }
-        const float hem = std::array { 71.0f, 95.0f, 81.0f, 86.0f }[style];
+        // A long hem hitches up over a lifted foot so the boot still shows.
+        const float hem = std::min(std::array { 71.0f, 95.0f, 81.0f, 86.0f }[style], std::min(m_pose.nearFoot.y, m_pose.farFoot.y) - 4);
         const float width = m_hip + std::array { 2.0f, 5.0f, 7.0f, 4.0f }[style];
         const float shoulder = m_shoulder - (style == 2 ? 3 : 0);
         std::vector<glm::vec2> bodice { { -5, 30 }, { 4, 30 }, { shoulder, 33 }, { shoulder - 2, 39 },

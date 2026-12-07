@@ -113,6 +113,21 @@ TEST(Characters, StancesHaveDistinctLegSilhouettesAtSpriteSize)
     }
 }
 
+TEST(Characters, RobeLeavesALiftedBootVisible)
+{
+    // Compare the mid-step boot under a robe with the same boot under a short tunic.
+    auto spec = plainCharacter();
+    spec.set(feature::stance, 2);
+    const auto tunic = drawCharacter(spec.set(feature::clothing, 0));
+    const auto robe = drawCharacter(spec.set(feature::clothing, 1));
+    int differing = 0;
+    for (int y = 112; y < 117; ++y) {
+        for (int x = 46; x < 60; ++x)
+            differing += tunic.getPixel(x, y) != robe.getPixel(x, y);
+    }
+    EXPECT_EQ(differing, 0);
+}
+
 TEST(Characters, InkStaysInsideATransparentFrame)
 {
     for (int size : { 32, 64, 128, 256 }) {
