@@ -136,6 +136,9 @@ namespace rl {
             return (m_map_data[index] & tile_bit_mask) == 0 ? tile_type::floor : tile_type::wall;
         }
 
+        /// Visibility of tiles that were seen before but are out of sight now.
+        static constexpr float fog_visibility = 0.3f;
+
         void computeVisibility(int ox, int oy, int range_min, int range_max);
         bool visibleFrom(const map_location& from, const map_location& to) const;
 

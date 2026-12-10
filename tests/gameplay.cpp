@@ -90,6 +90,17 @@ TEST(Fireball, FogOfWarDoesNotCountAsCurrentVisibility)
     EXPECT_FALSE(map.isWalkable(-1, 2));
 }
 
+TEST(Visibility, EdgeOfSightIsNeverDarkerThanFog)
+{
+    rl::dungeon_map map;
+    map.generateArena(16, 16);
+    map.computeVisibility(4, 5, 2, 4);
+    ASSERT_TRUE(map.isVisible({ 8, 5 }));
+    EXPECT_FLOAT_EQ(map.visibility(8, 5), rl::dungeon_map::fog_visibility);
+    EXPECT_GT(map.visibility(7, 5), rl::dungeon_map::fog_visibility);
+    EXPECT_FLOAT_EQ(map.visibility(4, 5), 1.0f);
+}
+
 TEST(Equipment, LightComesFromEquippedItems)
 {
     rl::item torch{};

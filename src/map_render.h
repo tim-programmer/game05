@@ -13,7 +13,7 @@ class map_layer
 public:
     map_layer(const nlohmann::json& config, bool revealMap);
     ~map_layer() = default;
-    void onRender() const;
+    void onRender(float time) const;
     void build(float scale, const rl::dungeon_map* map);
     void setProjection(const glm::mat4& proj)
     {
@@ -85,6 +85,4 @@ private:
     tr::framebuffer_ptr m_fbo;
     tr::shader_ptr m_shader;
     float m_time{ 0.0f };
-    /// @brief Holds the light overlay.
-    tr::texture_object_ptr m_light_overlay;
 };

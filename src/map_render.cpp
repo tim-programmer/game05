@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <glad/gl.h>
 #include <spdlog/spdlog.h>
@@ -60,19 +61,37 @@ namespace {
             gl_Position = uProjection * uView * vec4(aPosition, 0.0, 1.0);
         })";
 
+    // Tiles are lit per vertex by map visibility: remembered tiles sit at uFogLevel and are drawn
+    // dim and cold, while tiles in sight are warmed by a torch whose brightness flickers over time.
     const char* const fragment_shader_src = R"(
         #version 330 core
         in vec2 vTexcoord;
         in vec4 vColor;
         out vec4 FragColor;
         uniform sampler2D uTexture;
-        
-        void main() {
-            // Just render tiles with visibility color - no lighting effects here
-            FragColor = texture(uTexture, vTexcoord) * vColor;
+        uniform float uTime;
+        uniform float uFogLevel;
+
+        float hash(float n) { return fract(sin(n) * 43758.5453); }
+        float noise(float x)
+        {
+            float i = floor(x);
+            float f = fract(x);
+            return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f));
+        }
+
+        void main()
+        {
+            vec4 texColor = texture(uTexture, vTexcoord);
+            float light = vColor.r;
+            float flicker = 0.8 + 0.14 * noise(uTime * 6.0) + 0.06 * noise(uTime * 17.0);
+            float torch = smoothstep(uFogLevel, 1.0, light) * flicker;
+            vec3 fog = vec3(0.26, 0.28, 0.34) * clamp(light / uFogLevel, 0.0, 1.0);
+            vec3 shade = mix(fog, vec3(1.0, 0.88, 0.68), torch);
+            FragColor = vec4(texColor.rgb * shade, texColor.a);
         })";
 
-    // Framebuffer lighting shader - applies torch flicker and color modulation
+    // Composites the premultiplied map framebuffer onto the screen.
     const char* const framebuffer_vertex_shader_src = R"(
         #version 330 core
         layout(location = 0) in vec3 aPosition;
@@ -88,65 +107,8 @@ namespace {
         in vec2 vTexcoord;
         out vec4 FragColor;
         uniform sampler2D uTexture;
-        uniform sampler2D uLightOverlay;
-        uniform float uTime;
-        uniform vec2 uResolution;
-        
-        // Simple noise function for flickering
-        float hash(vec2 p) {
-            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-        }
-        
-        float noise(vec2 p) {
-            vec2 i = floor(p);
-            vec2 f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            float a = hash(i);
-            float b = hash(i + vec2(1.0, 0.0));
-            float c = hash(i + vec2(0.0, 1.0));
-            float d = hash(i + vec2(1.0, 1.0));
-            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-        }
-        
-        // Sharp random flickering (chaotic, erratic)
-        float flicker_sharp(vec2 screenPos) {
-            float r1 = hash(screenPos + uTime * 0.5);
-            float r2 = hash(screenPos + uTime * 0.7);
-            return mix(r1, r2, fract(uTime * 0.3)) * 0.2 + 0.8;
-        }
-        
         void main() {
-            vec4 texColor = texture(uTexture, vTexcoord);
-            
-            // Sample light overlay (using red channel only)
-            float lightOverlay = texture(uLightOverlay, vTexcoord).r;
-            
-            // Calculate brightness from the rendered texture
-            float brightness = (texColor.r + texColor.g + texColor.b) / 3.0;
-            
-            // Only apply lighting effects to visible areas
-            if(brightness > 0.01) {
-                // Use screen-space position for consistent flicker across the map
-                vec2 screenPos = vTexcoord * uResolution;
-                
-                float flicker = flicker_sharp(screenPos);
-                
-                // Add color variation for torch effect (orange/yellow tints)
-                float colorShift = noise(screenPos * 0.04 + uTime * 1.5) * 0.5 + 0.5;
-                vec3 torchTint = mix(vec3(1.0, 0.6, 0.2), vec3(1.0, 0.9, 0.4), lightOverlay);
-                
-                // Apply flicker
-                float flickerAmount = brightness * (flicker - 1.0) + 1.0;
-                
-                // Blend torch tint based on brightness
-                vec3 finalTint = mix(vec3(1.0), torchTint, brightness * 0.3);
-                
-                // Apply light overlay to modulate the lighting effect
-                FragColor = vec4(texColor.rgb * flickerAmount * finalTint, texColor.a);
-            } else {
-                // Dark areas also affected by light overlay
-                FragColor = vec4(texColor.rgb * lightOverlay, texColor.a);
-            }
+            FragColor = texture(uTexture, vTexcoord);
         })";
 
     int GetAttribute(const tr::shader_ptr& m_shader, const std::string& name, const nlohmann::json& config, int default_value)
@@ -220,10 +182,6 @@ map_render::map_render(const std::shared_ptr<rl::dungeon_map>& map, const nlohma
     m_fbo->setClearColor(0.0f, 0.0f, 0.0f, 0.0f);  // Clear to transparent
     m_fbo->setBufferClear(tr::buffer_bits::color | tr::buffer_bits::depth);
     m_fbo->enableDepthTest(false);
-    glm::vec2 res(static_cast<float>(width), static_cast<float>(height));
-    m_fbo->setUniformForRender("uResolution", res, sizeof(glm::vec2));
-    
-    m_light_overlay = gfx.createTexture("textures/torch-overlay.png");
 
     if(config.contains("shader")) {
         if(config["shader"].is_string()) {
@@ -233,7 +191,7 @@ map_render::map_render(const std::shared_ptr<rl::dungeon_map>& map, const nlohma
         }
     }
     if(!m_shader) {
-        // Fall back to a default framebuffer shader with lighting effects
+        // Fall back to a plain compositing shader.
         std::vector<std::map<std::string, std::string>> shader_list;
         std::map<std::string, std::string> vs;
         vs["type"] = "vertex";
@@ -262,7 +220,7 @@ void map_render::build()
 
 bool map_render::onUpdate(float delta)
 {
-    m_time += delta;
+    m_time = std::fmod(m_time + delta, 1000.0f); // Keep flicker noise input small for float precision.
     
     for(const auto& layer : m_layers) {
         layer->rebuildIfDirty(m_scale, m_map.get());
@@ -290,28 +248,17 @@ void map_render::onRender() const
     {
         tr::scope_guard<tr::framebuffer> mapScope(*m_fbo);
         for (const auto& layer : m_layers)
-            layer->onRender();
+            layer->onRender(m_time);
     }
 
     // Composite the premultiplied texture into the caller's framebuffer.
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    m_fbo->setUniformForRender("uTime", m_time, sizeof(float));
-
-    // Bind light overlay texture to texture unit 1
-    m_shader->apply();
-    m_light_overlay->bind(1);
-    auto lightOverlayUniform = m_shader->getUniformId("uLightOverlay");
-    m_shader->setUniform(lightOverlayUniform, 1, sizeof(int));
-
-    // Render framebuffer to screen
     m_fbo->render(m_shader);
 }
 
 void map_render::onResize(int width, int height)
 {
     m_fbo->resize(width, height);
-    glm::vec2 res(static_cast<float>(width), static_cast<float>(height));
-    m_fbo->setUniformForRender("uResolution", res, sizeof(glm::vec2));
 }
 
 void map_render::setProjection(const glm::mat4& proj)
@@ -560,7 +507,7 @@ void map_layer::rebuildIfDirty(float scale, const rl::dungeon_map* map)
     }
 }
 
-void map_layer::onRender() const
+void map_layer::onRender(float time) const
 {
     // Skip rendering if no vertices (e.g., when viewport is outside map bounds)
     if(m_vertex_count == 0) {
@@ -570,6 +517,8 @@ void map_layer::onRender() const
     m_shader->apply();
     m_shader->setUniform(m_shader->getUniformId("uProjection"), m_projection, sizeof(glm::mat4));
     m_shader->setUniform(m_shader->getUniformId("uView"), m_view, sizeof(glm::mat4));
+    m_shader->setUniform(m_shader->getUniformId("uTime"), time, sizeof(float));
+    m_shader->setUniform(m_shader->getUniformId("uFogLevel"), rl::dungeon_map::fog_visibility, sizeof(float));
     m_vto.bind();
     m_texture->bind();
 

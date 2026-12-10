@@ -57,9 +57,10 @@ namespace rl {
                         m_visibilty[Y * m_width + X] = 1.0f;
                         m_map_data[Y * m_width + X] |= visited_bit; // mark as seen
                     } else if(dist_squared <= radius_squared_max) {
-                        m_visibilty[Y * m_width + X] = 
-                            1.0f - ((std::sqrt(dist_squared) - static_cast<float>(rmin)) 
-                            / (static_cast<float>(rmax) - static_cast<float>(rmin)));
+                        // Fade to fog rather than black, so the edge of sight is never darker than memory.
+                        const float fade = (std::sqrt(dist_squared) - static_cast<float>(rmin))
+                            / (static_cast<float>(rmax) - static_cast<float>(rmin));
+                        m_visibilty[Y * m_width + X] = 1.0f - fade * (1.0f - fog_visibility);
                         m_map_data[Y * m_width + X] |= visited_bit; // mark as seen
                     }
 
@@ -113,11 +114,11 @@ namespace rl {
             {  0,  1, -1,  0 }, // Octant 7
         };
 
-        // Clear visibility map: 0.0f = never seen, 0.3f = seen but not visible (fog-of-war)
+        // Clear visibility map: 0.0f = never seen, fog_visibility = seen but not visible (fog-of-war)
         for(size_t i = 0; i < m_visibilty.size(); ++i) {
             // Check if tile has been seen (has the 0x10000000 bit set)
             if(m_map_data[i] & visited_bit) {
-                m_visibilty[i] = 0.3f;  // Fog-of-war for seen tiles
+                m_visibilty[i] = fog_visibility;
             } else {
                 m_visibilty[i] = 0.0f;  // Never seen
             }
